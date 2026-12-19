@@ -119,6 +119,11 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          "span_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
           }
         }
       }
@@ -167,6 +172,33 @@
               "proposed",
               "approved"
             ]
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "enum": [
+              "epic",
+              "workstream"
+            ],
+            "default": "epic"
+          },
+          "child_issues": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            }
           }
         }
       }

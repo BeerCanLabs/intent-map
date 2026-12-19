@@ -174,8 +174,8 @@ def compute_epic_layout(doc: dict, theme: dict, *, show_pills: bool = True, show
 
     col_widths: dict[int, int] = {}
     for p in phase_list:
-        max_in_col = max((len(cells.get((l["id"], p), [])) for l in lanes), default=0)
-        if max_in_col == 2:
+        has_two = any(len(cells.get((l["id"], p), [])) == 2 for l in lanes)
+        if has_two:
             col_widths[p] = CARD_MIN_W * 2 + CARD_GAP_X + LANE_PAD_X * 2
         else:
             col_widths[p] = CARD_MIN_W + LANE_PAD_X * 2
@@ -196,7 +196,7 @@ def compute_epic_layout(doc: dict, theme: dict, *, show_pills: bool = True, show
             card_w = col_widths[p] - LANE_PAD_X * 2
         inner_w = card_w - CARD_PAD_X * 2
         for d in cell_demos:
-            title_lines = wrap_text(d["name"], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=3)
+            title_lines = wrap_text(d["name"], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=6)
             card_h = CARD_PAD_TOP + CARD_HEADER_H + 6 + len(title_lines) * TITLE_LINE_H + CARD_PAD_BOTTOM
             card_h = max(card_h, 76)
             card_layout[d["id"]] = {
@@ -468,11 +468,11 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
     for ep in epics:
         cells.setdefault((ep["track_id"], ep["layer"]), []).append(ep)
 
-    card_w_std = 236
+    card_w_std = 248
     col_widths: dict[int, int] = {}
     for layer in layer_list:
-        max_in_col = max((len(cells.get((tr["id"], layer), [])) for tr in tracks), default=0)
-        if max_in_col == 2:
+        has_multi = any(len(cells.get((tr["id"], layer), [])) >= 2 for tr in tracks)
+        if has_multi:
             col_widths[layer] = card_w_std * 2 + CARD_GAP_X + LANE_PAD_X * 2
         else:
             col_widths[layer] = card_w_std + LANE_PAD_X * 2
@@ -487,10 +487,10 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
     card_layout: dict[str, dict] = {}
     for (tid, layer), cell_epics in cells.items():
         n = len(cell_epics)
-        cw = (col_widths[layer] - LANE_PAD_X * 2 - CARD_GAP_X) // 2 if n == 2 else (col_widths[layer] - LANE_PAD_X * 2)
+        cw = (col_widths[layer] - LANE_PAD_X * 2 - CARD_GAP_X) // 2 if n >= 2 else (col_widths[layer] - LANE_PAD_X * 2)
         inner_w = cw - CARD_PAD_X * 2
         for ep in cell_epics:
-            title_lines = wrap_text(ep["title"], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=3)
+            title_lines = wrap_text(ep["title"], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=6)
             card_h = CARD_PAD_TOP + CARD_HEADER_H + 6 + len(title_lines) * TITLE_LINE_H + CARD_PAD_BOTTOM
             card_h = max(card_h, 78)
             card_layout[ep["id"]] = {
@@ -522,10 +522,14 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
             if not cell_epics:
                 continue
             track_layers.append(layer)
-            if len(cell_epics) <= 2:
-                cell_h = max(card_layout[ep["id"]]["h"] for ep in cell_epics)
+            if len(cell_epics) == 1:
+                cell_h = card_layout[cell_epics[0]["id"]]["h"]
             else:
-                cell_h = sum(card_layout[ep["id"]]["h"] for ep in cell_epics) + CARD_GAP_Y * (len(cell_epics) - 1)
+                row_heights = [
+                    max(card_layout[ep["id"]]["h"] for ep in cell_epics[i:i + 2])
+                    for i in range(0, len(cell_epics), 2)
+                ]
+                cell_h = sum(row_heights) + CARD_GAP_Y * (len(row_heights) - 1)
             max_cell_h = max(max_cell_h, cell_h)
 
         label_h = len(label_lines_map[tid]) * 18 + 20
@@ -576,20 +580,18 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
                 info = card_layout[cell_epics[0]["id"]]
                 info["x"] = col_x[layer] + LANE_PAD_X
                 info["y"] = lane_y + (lane_h - info["h"]) // 2
-            elif len(cell_epics) == 2:
-                x0 = col_x[layer] + LANE_PAD_X
-                for idx, ep in enumerate(cell_epics):
-                    info = card_layout[ep["id"]]
-                    info["x"] = x0 + idx * (info["w"] + CARD_GAP_X)
-                    info["y"] = lane_y + (lane_h - info["h"]) // 2
             else:
-                total_stack_h = sum(card_layout[ep["id"]]["h"] for ep in cell_epics) + CARD_GAP_Y * (len(cell_epics) - 1)
-                cy = lane_y + (lane_h - total_stack_h) // 2
-                for ep in cell_epics:
-                    info = card_layout[ep["id"]]
-                    info["x"] = col_x[layer] + LANE_PAD_X
-                    info["y"] = cy
-                    cy += info["h"] + CARD_GAP_Y
+                x0 = col_x[layer] + LANE_PAD_X
+                rows = [cell_epics[i:i + 2] for i in range(0, len(cell_epics), 2)]
+                row_heights = [max(card_layout[ep["id"]]["h"] for ep in row) for row in rows]
+                total_grid_h = sum(row_heights) + CARD_GAP_Y * (len(rows) - 1)
+                cy = lane_y + (lane_h - total_grid_h) // 2
+                for row, rh in zip(rows, row_heights):
+                    for col_idx, ep in enumerate(row):
+                        info = card_layout[ep["id"]]
+                        info["x"] = x0 + col_idx * (info["w"] + CARD_GAP_X)
+                        info["y"] = cy + (rh - info["h"]) // 2
+                    cy += rh + CARD_GAP_Y
 
         y += lane_h + LANE_GAP
 

@@ -23,7 +23,13 @@ def load_theme(source=None) -> dict:
         return source
     if isinstance(source, str) and source in BUILTIN_THEMES:
         return json.loads((_THEMES_DIR / f"{source}.json").read_text(encoding="utf-8"))
-    data = json.loads(Path(source).read_text(encoding="utf-8"))
+    path = Path(source)
+    if not path.is_file():
+        raise ValueError(
+            f"Unknown theme {source!r}. Built-in themes: {', '.join(BUILTIN_THEMES)} "
+            f"(or pass a path to a theme JSON file)."
+        )
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("theme file must be a JSON object")
     return data

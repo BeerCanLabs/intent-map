@@ -48,6 +48,12 @@ def derive_epic_schedule(data: dict) -> dict:
     lanes = out.get("lanes") or []
     lane_order = {lane["id"]: idx for idx, lane in enumerate(lanes) if isinstance(lane, dict) and "id" in lane}
 
+    old_members: dict[int, set[str]] = {}
+    for d in demos:
+        old_ph = d.get("phase")
+        if isinstance(old_ph, int) and not isinstance(old_ph, bool):
+            old_members.setdefault(old_ph, set()).add(d["id"])
+
     ids = [d["id"] for d in demos]
     depths = longest_chain_depths(ids, edges)
     for d in demos:
@@ -63,16 +69,36 @@ def derive_epic_schedule(data: dict) -> dict:
     for num, (_, demo) in enumerate(indexed, start=1):
         demo["demo"] = num
 
+    new_members: dict[int, set[str]] = {}
+    demos_by_phase: dict[int, list[dict]] = {}
+    for _, demo in indexed:
+        ph = demo["phase"]
+        new_members.setdefault(ph, set()).add(demo["id"])
+        demos_by_phase.setdefault(ph, []).append(demo)
+
     max_phase = max(depths.values()) if depths else 0
     existing_working = {
         p["phase"]: p["working"]
         for p in (out.get("phases") or [])
         if isinstance(p, dict) and isinstance(p.get("phase"), int) and isinstance(p.get("working"), str)
     }
+
+    def _phase_working(ph: int) -> str:
+        if ph in existing_working and old_members.get(ph) == new_members.get(ph):
+            return existing_working[ph]
+        names = [d.get("name") or d["id"] for d in demos_by_phase.get(ph, [])]
+        if not names:
+            return f"All phase {ph} demonstrations can be shown and verified."
+        joined = "; ".join(names)
+        text = f"Phase {ph} delivers: {joined}."
+        if len(text) > 290:
+            text = text[:287].rstrip(" ;,") + "..."
+        return text
+
     out["phases"] = [
         {
             "phase": ph,
-            "working": existing_working.get(ph, f"All phase {ph} demonstrations can be shown and verified."),
+            "working": _phase_working(ph),
         }
         for ph in range(1, max_phase + 1)
     ]
@@ -95,20 +121,44 @@ def derive_initiative_layers(data: dict) -> dict:
     out = json.loads(json.dumps(data))
     epics = out.get("epics") or []
     edges = out.get("edges") or []
+    old_members: dict[int, set[str]] = {}
+    for epic in epics:
+        old_ly = epic.get("layer")
+        if isinstance(old_ly, int) and not isinstance(old_ly, bool):
+            old_members.setdefault(old_ly, set()).add(epic["id"])
+
     ids = [e["id"] for e in epics]
     depths = longest_chain_depths(ids, edges)
+    new_members: dict[int, set[str]] = {}
+    epics_by_layer: dict[int, list[dict]] = {}
     for epic in epics:
-        epic["layer"] = depths[epic["id"]]
+        ly = depths[epic["id"]]
+        epic["layer"] = ly
+        new_members.setdefault(ly, set()).add(epic["id"])
+        epics_by_layer.setdefault(ly, []).append(epic)
+
     max_layer = max(depths.values()) if depths else 0
     existing = {
         l["layer"]: l["summary"]
         for l in (out.get("layers") or [])
         if isinstance(l, dict) and isinstance(l.get("layer"), int) and isinstance(l.get("summary"), str)
     }
+
+    def _layer_summary(ly: int) -> str:
+        if ly in existing and old_members.get(ly) == new_members.get(ly):
+            return existing[ly]
+        titles = [e.get("title") or e["id"] for e in epics_by_layer.get(ly, [])]
+        if not titles:
+            return f"Layer {ly} epics can run in parallel once earlier dependencies finish."
+        text = f"Layer {ly}: {'; '.join(titles)}."
+        if len(text) > 290:
+            text = text[:287].rstrip(" ;,") + "..."
+        return text
+
     out["layers"] = [
         {
             "layer": ly,
-            "summary": existing.get(ly, f"Layer {ly} epics can run in parallel once earlier dependencies finish."),
+            "summary": _layer_summary(ly),
         }
         for ly in range(1, max_layer + 1)
     ]

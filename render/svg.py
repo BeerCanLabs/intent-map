@@ -4,7 +4,7 @@ from __future__ import annotations
 from html import escape
 from core.classify import demo_execution
 from render.layout import (
-    compute_epic_layout, compute_initiative_layout, approx_text_w, PILL_H,
+    compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
     INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
 )
@@ -34,13 +34,26 @@ def neutral_badge(colors: dict) -> dict:
 
 
 def _icon_svg(kind: str, x: float, y: float, color_cls: str = "pill-icon") -> str:
-    """Small geometric icon: check-in-box for DETERMINISTIC, pointer cursor for INTERACTIVE."""
+    """Small geometric icon for execution badges (check-box, cursor) and status badges (check, dot)."""
     if kind == "DETERMINISTIC":
         return (
             f'<g class="{color_cls}" data-icon="check-box" aria-hidden="true">'
             f'<rect x="{x + 0.8:.2f}" y="{y + 0.8:.2f}" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>'
             f'<path d="M {x + 3.0:.2f} {y + 5.7:.2f} L {x + 4.8:.2f} {y + 7.5:.2f} L {x + 8.1:.2f} {y + 3.6:.2f}" '
             f'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'</g>'
+        )
+    if kind == "APPROVED":
+        return (
+            f'<g class="{color_cls}" data-icon="check" aria-hidden="true">'
+            f'<path d="M {x + 1.8:.2f} {y + 5.8:.2f} L {x + 4.4:.2f} {y + 8.4:.2f} L {x + 9.2:.2f} {y + 2.8:.2f}" '
+            f'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'</g>'
+        )
+    if kind == "PROPOSED":
+        return (
+            f'<g class="{color_cls}" data-icon="dot" aria-hidden="true">'
+            f'<circle cx="{x + 5.5:.2f}" cy="{y + 5.5:.2f}" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/>'
             f'</g>'
         )
     return (
@@ -78,6 +91,109 @@ def _pill_svg(x_right: float, y: float, label: str, badge: dict, cls: str = "") 
     return "".join(parts)
 
 
+def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Render a compact Shared Contract table for standalone SVG output."""
+    items = doc.get("shared_contract") or []
+    if not items:
+        return [], 0
+    colors = theme["colors"]
+    mono = theme["typography"]["monoFamily"]
+    lane_colors = lane_color_map(doc.get("lanes") or [], theme)
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 16
+    inner_w = bw - 2 * pad
+    # Column widths: Name, Kind (generous so no mid-word wrap), Value, Owner, Consumers
+    c_name = max(140, int(inner_w * 0.19))
+    c_kind = max(135, int(inner_w * 0.16))
+    c_owner = max(110, int(inner_w * 0.12))
+    c_cons = max(165, int(inner_w * 0.19))
+    c_val = max(180, inner_w - c_name - c_kind - c_owner - c_cons)
+    xs = [bx + pad, bx + pad + c_name, bx + pad + c_name + c_kind, bx + pad + c_name + c_kind + c_val, bx + pad + c_name + c_kind + c_val + c_owner]
+
+    row_layouts = []
+    for item in items:
+        name_lines = wrap_text(item.get("name", ""), c_name - 12, font_size=11.0, bold=True, max_lines=3)
+        kind_lines = wrap_text(item.get("kind", ""), c_kind - 12, font_size=11.0, bold=False, max_lines=3)
+        val_txt = item.get("value_or_signature") or item.get("value") or ""
+        val_lines = wrap_text(val_txt, c_val - 12, font_size=11.0, bold=False, max_lines=4)
+        cons = item.get("consumers") or []
+        n_lines = max(len(name_lines), len(kind_lines), len(val_lines), max(1, (len(cons) + 1) // 2))
+        rh = max(30, n_lines * 16 + 14)
+        row_layouts.append((item, name_lines, kind_lines, val_lines, rh))
+
+    header_h = 34 + 24
+    total_h = header_h + sum(r[4] for r in row_layouts) + 14
+    parts: list[str] = [f'<g class="shared-contract-svg" aria-label="Shared Contract">']
+    parts.append(
+        f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
+        f'fill="{colors["surface"]}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 26}" font-size="14" font-weight="800" fill="{colors["text"]}">Shared Contract</text>'
+    )
+    hy = start_y + 48
+    headers = ("NAME", "KIND", "VALUE / SIGNATURE", "OWNER SLICE", "CONSUMERS")
+    for hx, hlabel in zip(xs, headers):
+        parts.append(
+            f'<text x="{hx}" y="{hy}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">{hlabel}</text>'
+        )
+    parts.append(
+        f'<line x1="{bx + pad}" y1="{hy + 8}" x2="{bx + bw - pad}" y2="{hy + 8}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+
+    def _chip_svg(cx: float, cy: float, sid: str) -> tuple[str, float]:
+        accent = lane_colors.get(sid) or colors["panelBorder"]
+        tw = approx_text_w(sid, font_size=10.5, bold=True)
+        cw = max(54, int(round(tw + 22)))
+        ch = 19
+        g = (
+            f'<g class="slice-chip-svg" data-slice-id="{_esc(sid)}">'
+            f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cw}" height="{ch}" rx="{ch / 2:.1f}" '
+            f'fill="{colors["surface"]}" stroke="{accent}" stroke-width="1.3"/>'
+            f'<circle cx="{cx + 8.5:.1f}" cy="{cy + ch / 2:.1f}" r="3.0" fill="{accent}"/>'
+            f'<text x="{cx + 15:.1f}" y="{cy + 13.2:.1f}" font-size="10.5" font-weight="600" '
+            f'font-family="{mono}" fill="{colors["text"]}">{_esc(sid)}</text></g>'
+        )
+        return g, cw + 5
+
+    ry = hy + 10
+    for idx, (item, name_lines, kind_lines, val_lines, rh) in enumerate(row_layouts):
+        if idx > 0:
+            parts.append(
+                f'<line x1="{bx + pad}" y1="{ry}" x2="{bx + bw - pad}" y2="{ry}" stroke="{colors["panelBorder"]}" stroke-opacity="0.55" stroke-width="1"/>'
+            )
+        for i, ln in enumerate(name_lines):
+            parts.append(
+                f'<text x="{xs[0]}" y="{ry + 18 + i * 15}" font-size="11" font-weight="600" font-family="{mono}" fill="{colors["text"]}">{_esc(ln)}</text>'
+            )
+        for i, ln in enumerate(kind_lines):
+            parts.append(
+                f'<text x="{xs[1]}" y="{ry + 18 + i * 15}" font-size="11" font-weight="500" fill="{colors["text"]}">{_esc(ln)}</text>'
+            )
+        for i, ln in enumerate(val_lines):
+            parts.append(
+                f'<text x="{xs[2]}" y="{ry + 18 + i * 15}" font-size="11" font-weight="500" font-family="{mono}" fill="{colors["text"]}">{_esc(ln)}</text>'
+            )
+        chip_g, _ = _chip_svg(xs[3], ry + 6, str(item.get("owner_slice", "")))
+        parts.append(chip_g)
+        cx_cur = xs[4]
+        cy_cur = ry + 6
+        max_x = bx + bw - pad
+        for cid in item.get("consumers") or []:
+            cg, adv = _chip_svg(cx_cur, cy_cur, str(cid))
+            if cx_cur + adv > max_x + 2 and cx_cur > xs[4]:
+                cx_cur = xs[4]
+                cy_cur += 22
+                cg, adv = _chip_svg(cx_cur, cy_cur, str(cid))
+            parts.append(cg)
+            cx_cur += adv
+        ry += rh
+
+    parts.append("</g>")
+    return parts, total_h
+
+
 def render_svg(
     doc: dict,
     *,
@@ -106,7 +222,11 @@ def render_svg(
         layout = compute_epic_layout(doc, th, show_pills=show_pills, show_title=show_title)
 
     w = layout["width"]
-    h = layout["height"]
+    contract_parts: list[str] = []
+    contract_h = 0
+    if not embedded and kind == "epic-map" and doc.get("shared_contract"):
+        contract_parts, contract_h = _render_svg_shared_contract(doc, th, w, layout["height"] - 8)
+    h = layout["height"] + (contract_h + 16 if contract_h else 0)
     out: list[str] = []
 
     title_txt, sub_txt = map_heading(doc)
@@ -336,10 +456,11 @@ def render_svg(
                 f'data-card-id="{_esc(cid)}" data-exec="{_esc(exec_kind)}" '
                 f'data-accent="{_esc(accent)}" aria-label="{_esc(label)}">'
             )
-            out.append(
-                f'<rect class="card-focus" aria-hidden="true" x="{cx - 4}" y="{cy - 4}" width="{cw + 8}" height="{ch + 8}" '
-                f'rx="{br + 4}" fill="none" stroke="{colors["text"]}" stroke-width="3"/>'
-            )
+            if embedded:
+                out.append(
+                    f'<rect class="card-focus" aria-hidden="true" opacity="0" x="{cx - 4}" y="{cy - 4}" width="{cw + 8}" height="{ch + 8}" '
+                    f'rx="{br + 4}" fill="none" stroke="{colors["text"]}" stroke-width="3"/>'
+                )
             out.append(
                 f'<rect class="card-bg" x="{cx}" y="{cy}" width="{cw}" height="{ch}" rx="{br}" '
                 f'fill="{colors["boxFill"]}" stroke="{accent}" stroke-width="{bw}"/>'
@@ -360,7 +481,17 @@ def render_svg(
         else:
             ep = card["epic"]
             cid = ep["id"]
-            coord = f'Epic #{ep["number"]}' if ep.get("number") is not None else ep["id"]
+            if ep.get("kind") == "workstream":
+                if ep.get("number") is not None:
+                    coord = f'Workstream · #{ep["number"]}'
+                elif ep.get("child_issues"):
+                    coord = f'Workstream · {len(ep["child_issues"])} issues'
+                else:
+                    coord = "Workstream"
+            elif ep.get("number") is not None:
+                coord = f'Epic #{ep["number"]}'
+            else:
+                coord = ep["id"].replace("-", " ").title()
             astate = (ep.get("approval_state") or "").upper()
             track_name = lane_names.get(ep["track_id"], ep["track_id"])
             state_txt = f' {astate.capitalize()}.' if astate in ("APPROVED", "PROPOSED") else ""
@@ -373,10 +504,11 @@ def render_svg(
                 f'data-card-id="{_esc(cid)}" data-accent="{_esc(accent)}" '
                 f'aria-label="{_esc(label)}">'
             )
-            out.append(
-                f'<rect class="card-focus" aria-hidden="true" x="{cx - 4}" y="{cy - 4}" width="{cw + 8}" height="{ch + 8}" '
-                f'rx="{br + 4}" fill="none" stroke="{colors["text"]}" stroke-width="3"/>'
-            )
+            if embedded:
+                out.append(
+                    f'<rect class="card-focus" aria-hidden="true" opacity="0" x="{cx - 4}" y="{cy - 4}" width="{cw + 8}" height="{ch + 8}" '
+                    f'rx="{br + 4}" fill="none" stroke="{colors["text"]}" stroke-width="3"/>'
+                )
             out.append(
                 f'<rect class="card-bg" x="{cx}" y="{cy}" width="{cw}" height="{ch}" rx="{br}" '
                 f'fill="{colors["boxFill"]}" stroke="{accent}" stroke-width="{bw}"/>'
@@ -397,5 +529,7 @@ def render_svg(
             out.append("</g>")
     out.append("</g>")
 
+    if contract_parts:
+        out.extend(contract_parts)
     out.append("</svg>")
     return "\n".join(out)

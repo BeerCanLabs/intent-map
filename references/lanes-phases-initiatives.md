@@ -5,6 +5,11 @@
 - **Merge (`kind: "merge"`):** A convergence lane that waits for 2+ slices to complete before running integration or release verification.
   - Set `span: [1, k]` where `k` is the last phase before the merge demo lands, and `span_label` (e.g. `"Wait for Slice 1 & Slice 2 to finish"`).
 
+- **A slice is independent from other slices — that is its defining character.** Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
+- Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as hard errors; a `slice` lane that starts after Phase 1 is also a hard error. Allowed: `slice-X -> slice-X`, `slice-X -> merge-Y`, `merge-Y -> merge-Z`.
+- If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge at a **Merge** row.
+- **Initiative Map tracks are different:** on an Initiative Map, cross-track dependencies between epics are valid and expected, because epics in one cohesive initiative converge toward one shared outcome.
+
 ## 2. Front-Loaded (ASAP) Phase Scheduling
 Phases are computed deterministically from the dependency graph (`core/derive.py`):
 - A demo with **no incoming edges** has `phase = 1`.
@@ -21,3 +26,8 @@ Phases are computed deterministically from the dependency graph (`core/derive.py
 | Columns | `Phase 1..N` | `Layer 1..N` |
 | Cards | Demonstrations (`Demo N`) | Epics (`Epic #N`) with optional `approval_state` |
 | Approval gate | Yes (a human approves the epic map) | **No** (`approval.required: false` — informational only) |
+
+## 4. One Cohesive Outcome per Initiative Map & Backlog Triage
+- **One Cohesive Outcome per Initiative Map:** An Initiative Map models **one cohesive multi-epic initiative** whose tracks converge toward a single shared outcome (with real cross-layer or cross-track dependencies).
+- **Never dump an entire repository backlog into one Initiative Map:** When triaging a large backlog spanning multiple distinct product areas or programs (for example: Installers & Landing Zones, Console & Channels, Agents & Memory, Platform APIs), **split each cohesive area into its own separate Initiative Map**. Stuffing 15–20 unrelated epics into a single Layer-1 stack hides dependencies and turns every track into an unreadable vertical column. `core/validate.py` emits a warning when an Initiative Map looks like a whole-backlog dump.
+- **Workstreams (`kind: "workstream"`):** When triaging ungrouped backlog issues that lack an umbrella epic, group related issues into a workstream card with `"kind": "workstream"` and optional `"child_issues": ["#101", "#102"]`. Workstreams render cleanly as `Workstream · #N` or `Workstream · N issues` instead of fake `Epic #N` labels or raw slug IDs.

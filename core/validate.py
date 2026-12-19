@@ -9,7 +9,7 @@ from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
 
 _SLUG = re.compile(r"\A[a-z][a-z0-9-]{0,48}\Z")
-_STORY = re.compile(r"\A(#[0-9]+|[A-Z][A-Z0-9]+-[0-9]+)\Z")
+_STORY = re.compile(r"\A(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+|[A-Z][A-Z0-9]*[0-9]+(?:\.[0-9]+)*)\Z")
 _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|value)", re.IGNORECASE)
 
 _V3_KEYS = {
@@ -24,6 +24,11 @@ _DEMO_KEYS = {
 }
 _ACTION_KEYS = {"id", "summary", "driver", "execution", "surfaces", "intervention", "ambiguous", "human_eyes"}
 _INIT_KEYS = {"kind", "template", "version", "initiative", "approval", "layers", "tracks", "epics", "edges"}
+_INIT_META_KEYS = {"id", "title", "summary"}
+_INIT_LAYER_KEYS = {"layer", "summary"}
+_INIT_TRACK_KEYS = {"id", "kind", "name", "span", "span_label"}
+_INIT_EPIC_KEYS = {"id", "number", "kind", "title", "track_id", "layer", "summary", "epic_map", "approval_state", "child_issues"}
+_INIT_EDGE_KEYS = {"from", "to", "label", "intent"}
 
 NO_APPROVAL_GATE = (
     "An initiative map is informational only and has no approval gate. "
@@ -200,6 +205,26 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     if errors:
         return _fail(errors, warnings)
 
+    # Slice independence (HARD errors). A slice is independent from other slices —
+    # that is its defining character. Allowed: slice-X -> slice-X, slice-X -> merge-Y,
+    # merge-Y -> merge-Z. Illegal: slice-X -> slice-Y (X != Y) and merge-Y -> slice-X.
+    def _lane_kind(demo_id: str) -> str:
+        return lane_by_id[demo_by_id[demo_id]["lane_id"]].get("kind")
+
+    for edge in edges:
+        src, dst = edge["from"], edge["to"]
+        if src == dst:
+            continue
+        src_kind, dst_kind = _lane_kind(src), _lane_kind(dst)
+        src_lane = demo_by_id[src]["lane_id"]
+        dst_lane = demo_by_id[dst]["lane_id"]
+        if dst_kind == "slice" and (src_kind == "merge" or (src_kind == "slice" and src_lane != dst_lane)):
+            errors.append(
+                f"Cross-slice dependency `{src} -> {dst}` (`{src_lane}` -> `{dst_lane}`) violates slice "
+                "independence: slices must be independent parallel lanes. Either put both demos in the same slice, "
+                f"decouple them via the Shared Contract so both start in Phase 1, or move `{dst}` to a `merge` row."
+            )
+
     try:
         want = longest_chain_depths(list(demo_by_id), edges)
     except ValueError as exc:
@@ -224,8 +249,21 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     for lane in lanes:
         if lane["kind"] == "merge" and "span" not in lane:
             errors.append(f"merge lane {lane['id']} needs a span of two phase integers [start, end]")
+    # Rule B: every slice lane with demos starts in Phase 1.
+    for lane in lanes:
+        if lane["kind"] != "slice":
+            continue
+        lane_phases = [d.get("phase") for d in demos if d.get("lane_id") == lane["id"] and _is_int(d.get("phase"))]
+        if lane_phases and min(lane_phases) != 1:
+            errors.append(
+                f"Slice `{lane['id']}` starts in Phase {min(lane_phases)} instead of Phase 1: every slice is an "
+                "independent parallel lane that starts immediately in Phase 1. Decouple it from other slices via the "
+                "Shared Contract (fixtures/stubs), fold it into the slice it waits on, or move its demos to a `merge` row."
+            )
+
     if errors:
         return _fail(errors, warnings)
+
 
     chain = max(want.values()) if want else 0
     nums = sorted(p.get("phase") for p in phases if isinstance(p, dict) and _is_int(p.get("phase")))
@@ -319,6 +357,25 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
         exec_cls, reasons = demo_execution(demo.get("actions"))
         demo["execution"] = exec_cls
         demo["execution_reasons"] = reasons
+    # Slice consolidation guardrail (advisory warning, non-fatal)
+    slice_lanes = [l for l in lanes if isinstance(l, dict) and l.get("kind") == "slice"]
+    if slice_lanes:
+        demos_per_slice = {
+            l["id"]: sum(1 for d in demos if isinstance(d, dict) and d.get("lane_id") == l["id"])
+            for l in slice_lanes
+        }
+        single_demo_slices = sum(1 for cnt in demos_per_slice.values() if cnt == 1)
+        if len(slice_lanes) > 6:
+            warnings.append(
+                f"Epic map has {len(slice_lanes)} parallel slices (recommended: 2-5 slices + 1 optional merge row). "
+                "Group sequential or related stories into cohesive parallel slices instead of 1-demo-per-story lanes."
+            )
+        elif len(slice_lanes) >= 4 and single_demo_slices > len(slice_lanes) / 2:
+            warnings.append(
+                f"{single_demo_slices} of {len(slice_lanes)} slices contain only 1 demo. "
+                "Consider consolidating related sequential demos into 2-5 cohesive parallel slices."
+            )
+
     return {"ok": not errors, "errors": errors, "warnings": warnings, "view": view}
 
 
@@ -349,7 +406,7 @@ def check_epic_map(data: dict) -> dict:
 
 
 def check_initiative_map(data: dict) -> dict:
-    """Validate an initiative-map-v1 object."""
+    """Validate an initiative-map-v1 object strictly against initiative-map-v1.schema.json."""
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(data, dict):
@@ -368,12 +425,21 @@ def check_initiative_map(data: dict) -> dict:
     if init is None:
         errors.append("initiative object is missing")
     else:
+        extra_init = set(init) - _INIT_META_KEYS
+        if extra_init:
+            errors.append(f"initiative has unknown fields: {', '.join(sorted(extra_init))}")
         if not isinstance(init.get("id"), str) or not _SLUG.fullmatch(init.get("id") or ""):
             errors.append("initiative.id must be a lowercase slug")
-        if not isinstance(init.get("title"), str) or len(init.get("title", "").strip()) < 3:
+        title = init.get("title")
+        if not isinstance(title, str) or len(title.strip()) < 3:
             errors.append("initiative.title is missing")
-        if not isinstance(init.get("summary"), str) or len(init.get("summary", "").strip()) < 10:
+        elif len(title) > 140:
+            errors.append("initiative.title must be at most 140 characters")
+        summary = init.get("summary")
+        if not isinstance(summary, str) or len(summary.strip()) < 10:
             errors.append("initiative.summary must describe the outcome")
+        elif len(summary) > 500:
+            errors.append("initiative.summary must be at most 500 characters")
 
     if "approval" in data:
         ap = data["approval"]
@@ -400,12 +466,22 @@ def check_initiative_map(data: dict) -> dict:
         if not isinstance(tr, dict) or not _SLUG.fullmatch(str(tr.get("id") or "")):
             errors.append("each track needs a lowercase slug id")
             continue
+        extra_tr = set(tr) - _INIT_TRACK_KEYS
+        if extra_tr:
+            errors.append(f"track {tr['id']} has unknown fields: {', '.join(sorted(extra_tr))}")
         if tr["id"] in track_by_id:
             errors.append(f"track {tr['id']} is used twice")
         if tr.get("kind") not in ("track", "merge"):
             errors.append(f"track {tr['id']} kind must be 'track' or 'merge'")
-        if not isinstance(tr.get("name"), str) or not tr["name"].strip():
+        tname = tr.get("name")
+        if not isinstance(tname, str) or not tname.strip():
             errors.append(f"track {tr['id']} needs a name")
+        elif len(tname) > 60:
+            errors.append(f"track {tr['id']} name must be at most 60 characters")
+        if "span_label" in tr:
+            sl = tr["span_label"]
+            if not isinstance(sl, str) or not sl.strip() or len(sl) > 120:
+                errors.append(f"track {tr['id']} span_label must be a non-empty string (<= 120 chars)")
         track_by_id[tr["id"]] = tr
 
     epic_by_id: dict[str, dict] = {}
@@ -414,47 +490,76 @@ def check_initiative_map(data: dict) -> dict:
             errors.append("each epic needs a lowercase slug id")
             continue
         eid = ep["id"]
+        extra_ep = set(ep) - _INIT_EPIC_KEYS
+        if extra_ep:
+            errors.append(f"epic {eid} has unknown fields: {', '.join(sorted(extra_ep))}")
         if eid in epic_by_id:
             errors.append(f"epic {eid} is used twice")
         epic_by_id[eid] = ep
         if ep.get("track_id") not in track_by_id:
             errors.append(f"epic {eid} references unknown track_id {ep.get('track_id')!r}")
-        if not isinstance(ep.get("title"), str) or len(ep["title"].strip()) < 3:
+        etitle = ep.get("title")
+        if not isinstance(etitle, str) or len(etitle.strip()) < 3:
             errors.append(f"epic {eid} needs a title")
-        if not isinstance(ep.get("summary"), str) or len(ep["summary"].strip()) < 10:
+        elif len(etitle) > 90:
+            errors.append(f"epic {eid} title must be at most 90 characters")
+        esum = ep.get("summary")
+        if not isinstance(esum, str) or len(esum.strip()) < 10:
             errors.append(f"epic {eid} needs a summary")
+        elif len(esum) > 320:
+            errors.append(f"epic {eid} summary is {len(esum)} characters (maximum is 320)")
+        if "number" in ep and (not _is_int(ep["number"]) or ep["number"] < 1):
+            errors.append(f"epic {eid} number must be an integer >= 1")
+        if "kind" in ep and ep["kind"] not in ("epic", "workstream"):
+            errors.append(f"epic {eid} kind must be 'epic' or 'workstream'")
         if "approval_state" in ep and ep["approval_state"] not in ("proposed", "approved"):
             errors.append(f"epic {eid} approval_state must be 'proposed' or 'approved'")
+        if "epic_map" in ep:
+            em = ep["epic_map"]
+            if not isinstance(em, str) or not em.strip() or len(em) > 300:
+                errors.append(f"epic {eid} epic_map must be a non-empty string (<= 300 chars)")
+        if "child_issues" in ep:
+            ci = ep["child_issues"]
+            if not isinstance(ci, list) or any(
+                not ((isinstance(x, str) and 1 <= len(x.strip()) <= 40) or (_is_int(x) and x >= 1))
+                for x in ci
+            ):
+                errors.append(f"epic {eid} child_issues must be a list of non-empty strings or positive integers")
 
     for edge in edges:
         if not isinstance(edge, dict):
             errors.append("each edge must be an object")
             continue
+        extra_ed = set(edge) - _INIT_EDGE_KEYS
+        if extra_ed:
+            errors.append(f"edge has unknown fields: {', '.join(sorted(extra_ed))}")
         src, dst = edge.get("from"), edge.get("to")
         if src not in epic_by_id or dst not in epic_by_id:
-            errors.append(f"edge {src} -> {dst} must name two epics on this map")
-            continue
-        if src == dst:
-            errors.append(f"epic {src} depends on itself")
-        if not isinstance(edge.get("intent"), str) or len(edge["intent"].strip()) < 10:
-            errors.append(f"edge {src} -> {dst} needs an intent")
+            errors.append(f"edge {src!r} -> {dst!r} references an unknown epic")
+        elabel = edge.get("label")
+        if not isinstance(elabel, str) or not elabel.strip() or len(elabel) > 60:
+            errors.append(f"edge {src} -> {dst} needs a label (1..60 chars)")
+        eintent = edge.get("intent")
+        if not isinstance(eintent, str) or len(eintent.strip()) < 10 or len(eintent) > 320:
+            errors.append(f"edge {src} -> {dst} needs an intent (10..320 chars)")
+
     if errors:
         return _fail(errors, warnings)
 
     try:
-        want = longest_chain_depths(list(epic_by_id), edges)
+        want = longest_chain_depths([e["id"] for e in epics], edges)
     except ValueError as exc:
         return _fail([str(exc)], warnings)
 
     for ep in epics:
         got = ep.get("layer")
-        need = want[ep["id"]]
-        if got != need:
-            errors.append(f"epic {ep['id']} is in layer {got} but front-loaded dependencies require layer {need}")
+        exp = want[ep["id"]]
+        if not _is_int(got) or got != exp:
+            errors.append(f"epic {ep['id']} is in layer {got}, expected layer {exp} (longest dependency chain)")
         tr = track_by_id[ep["track_id"]]
         if tr["kind"] == "merge":
             span = tr.get("span")
-            if not (isinstance(span, list) and len(span) == 2 and all(_is_int(n) for n in span)):
+            if not (isinstance(span, list) and len(span) == 2 and all(_is_int(x) and x >= 1 for x in span) and span[0] <= span[1]):
                 errors.append(f"merge track {tr['id']} needs a span of two layer integers [start, end]")
             elif _is_int(got) and not span[0] <= got <= span[1]:
                 errors.append(f"epic {ep['id']} is in layer {got}, outside merge track {tr['id']} span {span[0]}-{span[1]}")
@@ -474,10 +579,35 @@ def check_initiative_map(data: dict) -> dict:
         if not isinstance(l, dict):
             errors.append("each layer must be an object")
             continue
+        extra_l = set(l) - _INIT_LAYER_KEYS
+        if extra_l:
+            errors.append(f"layer {l.get('layer')} has unknown fields: {', '.join(sorted(extra_l))}")
         if not any(e.get("layer") == l.get("layer") for e in epics):
             errors.append(f"layer {l.get('layer')} has no epic")
-        if not isinstance(l.get("summary"), str) or len(l["summary"].strip()) < 10:
+        lsum = l.get("summary")
+        if not isinstance(lsum, str) or len(lsum.strip()) < 10:
             errors.append(f"layer {l.get('layer')} needs a summary")
+        elif len(lsum) > 300:
+            errors.append(f"layer {l.get('layer')} summary must be at most 300 characters")
+
+    # Whole-backlog-dump advisory warning (non-fatal)
+    if not errors:
+        layer1_count = sum(1 for e in epics if e.get("layer") == 1)
+        parallel_tracks = [t for t in tracks if t.get("kind") == "track"]
+        cross_track_edges = sum(
+            1 for ed in edges
+            if epic_by_id[ed["from"]]["track_id"] != epic_by_id[ed["to"]]["track_id"]
+        )
+        if len(epics) > 10 and (layer1_count / len(epics) >= 0.8 or len(edges) <= 1):
+            warnings.append(
+                f"Initiative map has {len(epics)} items with {layer1_count} stacked in Layer 1 and only {len(edges)} edge(s). "
+                "An Initiative Map should represent one cohesive multi-epic outcome; split each unrelated track/program into its own Initiative Map."
+            )
+        elif len(parallel_tracks) > 3 and cross_track_edges == 0:
+            warnings.append(
+                f"Initiative map has {len(parallel_tracks)} tracks with zero cross-track dependencies. "
+                "Consider splitting each independent track/program into its own Initiative Map."
+            )
 
     return {"ok": not errors, "errors": errors, "warnings": warnings, "view": json.loads(json.dumps(data))}
 
