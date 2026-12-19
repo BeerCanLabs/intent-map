@@ -29,9 +29,11 @@ Accept either:
 
 Before drawing anything, extract:
 1. **The Client-Facing Outcome** — one plain sentence naming *who* gets *what* observable capability when the epic ships. Never write internal engineering jargon ("refactor module X", "wire up hooks").
-2. **Scope Check: Single Epic vs. Initiative**
+2. **Scope Check: Single Epic vs. Initiative Map (and Backlog Triage)**
    - **1 cohesive client-facing outcome** → build an **Epic Map** (`epic-map-v3`).
-   - **2 or more independently shippable epics** sharing a larger goal → build an **Initiative Map** (`initiative-map-v1`) showing tracks, layers, and cross-epic dependencies, plus individual Epic Maps for each epic.
+   - **2 or more independently shippable epics** converging toward **one cohesive shared outcome** (with real cross-layer or cross-track dependencies) → build an **Initiative Map** (`initiative-map-v1`), plus individual Epic Maps for each epic.
+   - **One Cohesive Outcome per Initiative Map (Never a Whole-Backlog Dump):** When given a large repository backlog spanning multiple distinct product areas or programs (e.g., Installers, Console/UI, Agents, Platform APIs), **split each cohesive product area/program into its own separate Initiative Map**. Do NOT stuff unrelated epics into one giant backlog-dump Initiative Map where every track is just a vertical stack in Layer 1.
+   - **Non-epic workstreams:** When grouping standalone issues that do not have an umbrella epic, set `"kind": "workstream"` and optional `"child_issues": ["#101", "#102"]` on the item in `epics[]` so it renders as a `Workstream` card instead of a fake `Epic #N` or raw slug.
    - **Rule:** Initiative maps are **informational only** (`approval.required: false`). Approval always happens on each individual Epic Map.
 
 ---
@@ -47,7 +49,22 @@ For every Demo, write:
 - `observable`: Concrete walkthrough of **what you see when you watch this demo**. For `INTERACTIVE` demos, explicitly name the **human action** and the **screen / UI surface**.
 - `sample_output` *(optional, strongly recommended)*: Concrete CLI output, API payload, or step-by-step UI state transcript shown in the detail panel
 - `acceptance_criteria` *(optional)*: Short bulleted list of pass/fail conditions
-- `actions[]`: Ordered list of `{ kind: "do" | "see" | "assert" | "command", text: "..." }`
+- `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
+- `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (all 6 fields required):
+  ```json
+  {
+    "id": "d1-a1",
+    "summary": "Concrete action description (at least 10 characters)",
+    "driver": "harness-driven",
+    "execution": "DETERMINISTIC",
+    "surfaces": ["api"],
+    "intervention": "none"
+  }
+  ```
+  - `driver`: `"harness-driven"` | `"human-driven"`
+  - `execution`: `"DETERMINISTIC"` | `"INTERACTIVE"` (must match `core/classify.py`)
+  - `surfaces`: non-empty list from `["api", "config", "ui", "display", "badge", "console", "message"]`
+  - `intervention`: `"none"` | `"person"` (optional booleans: `ambiguous`, `human_eyes`)
 
 See `references/breakdown-rules.md` for good vs. bad demo examples.
 
@@ -55,7 +72,7 @@ See `references/breakdown-rules.md` for good vs. bad demo examples.
 
 ## Step 3: Classify Execution (`DETERMINISTIC` vs `INTERACTIVE`)
 
-Every Demo is classified strictly from its `actions[]` and `observable`:
+Every Demo is classified strictly from its `actions[]` (`driver`, `surfaces`, `intervention`, `summary`, and optional `ambiguous` / `human_eyes`):
 - **`DETERMINISTIC`** — Every action is machine-verifiable without human eyes: CLI command, exit code, HTTP/API status & JSON payload, schema check, DB/file assertion, automated test suite.
 - **`INTERACTIVE`** — *Any* action involves a browser/UI screen, clicking, typing, visual layout, audio/video, human judgment, or live human-in-the-loop sign-off.
 - **Gray-area tie-breaker:** Whenever an action is ambiguous or could require human eyes, classify it as **`INTERACTIVE`**.
@@ -71,10 +88,17 @@ See `references/classification.md` for the full decision table.
 
 ## Step 4: Derive Slices, Merge Rows, Edges & Front-Loaded Phases
 
-1. **Slices (Lanes):** Group demos into parallel `slice` lanes that independent agent teams can implement concurrently without stepping on each other.
+> **A slice is independent from other slices — that is its defining character.**
+>
+> - Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
+> - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as **hard errors**, as is any `slice` lane that starts after Phase 1. Allowed edges: `slice-X -> slice-X` (serial chain inside one slice), `slice-X -> merge-Y` (slices converging into a Merge row), and `merge-Y -> merge-Z`.
+> - If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or you need to define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge at a **Merge** row.
+> - This rule is about Epic Map **slices**. Initiative Map **tracks** are different: cross-track dependencies between epics are valid there.
+
+1. **Slices (Lanes) — Consolidation Rule:** A slice is a **parallel agent-team lane** (typically **2–5 slices** + 1 optional Merge row), NEVER 1-demo-per-story! When an epic has 10–15 stories, group sequential or tightly related stories into cohesive parallel slices so each slice represents a real team track — never create a 15-lane diagonal staircase.
 2. **Merge Rows:** When 2+ slices must join for end-to-end integration or release verification, add a `merge` lane with `span: [1, N]` (wait bar across earlier phases) and `span_label`.
 3. **Edges:** Connect prerequisite demos with `{ from, to, label, intent }`, where `intent` states the exact **behavioral boundary** (what the upstream demo proves or supplies that the downstream demo relies on).
-4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value`, `owner_slice`, `consumers[]`).
+4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`).
 5. **Front-Loaded Phases (ASAP):** Every demo sits in `phase = 1` if it has no incoming edges, or `phase = 1 + max(dep.phase)` otherwise. Never leave idle gaps. Number demos `1..N` in strict phase order (`(phase, lane_index, id)`).
 
 Compute phases and demo numbers automatically:

@@ -168,7 +168,14 @@ _INTERACTIVE_JS = r"""
         esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
     });
 
-    var coordPrefix = epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id);
+    var coordPrefix = epic.kind === "workstream"
+      ? (epic.number != null ? ("Workstream · #" + esc(epic.number)) : (epic.child_issues && epic.child_issues.length ? ("Workstream · " + epic.child_issues.length + " issues") : "Workstream"))
+      : (epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id));
+    var childHtml = "";
+    if (epic.child_issues && epic.child_issues.length) {
+      childHtml = '<div class="detail-block"><h3>Child Issues</h3><p>' +
+        epic.child_issues.map(function (c) { return '<code>' + esc(c) + '</code>'; }).join(" ") + '</p></div>';
+    }
     panel.innerHTML =
       '<div class="detail-header">' +
         '<div>' +
@@ -185,6 +192,7 @@ _INTERACTIVE_JS = r"""
         '<div class="detail-block">' +
           '<h3>Client-Facing Outcome</h3>' +
           '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          childHtml +
           mapRef +
         '</div>' +
         '<div class="detail-block">' +
@@ -671,6 +679,16 @@ button:focus-visible {{
   text-align: left;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}}
+.contract-table th:nth-child(2), .contract-table td:nth-child(2) {{
+  min-width: 130px;
+  white-space: nowrap;
+}}
+.contract-table td:nth-child(3) {{
+  overflow-wrap: break-word;
 }}
 .contract-table th {{
   font-size: 11px;

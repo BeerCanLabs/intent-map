@@ -36,12 +36,21 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             print(f"INVALID: {args.file}", file=sys.stderr)
             for err in res["errors"]:
                 print(f"  - {err}", file=sys.stderr)
+        for warn in res.get("warnings") or []:
+            print(f"WARNING: {warn}", file=sys.stderr)
     return 0 if res["ok"] else 1
 
 
 def _cmd_classify(args: argparse.Namespace) -> int:
     if args.file:
-        doc, _ = normalize_epic_map(load_map_file(args.file))
+        raw = load_map_file(args.file)
+        if isinstance(raw, dict) and raw.get("kind") == "initiative-map":
+            print(
+                "Initiative Maps do not have demo execution classifications; classify applies to Epic Maps.",
+                file=sys.stderr,
+            )
+            return 1
+        doc, _ = normalize_epic_map(raw)
         rows = []
         for d in doc.get("demos", []):
             ex, rules = demo_execution(d.get("actions"))
@@ -122,10 +131,14 @@ def _cmd_render(args: argparse.Namespace) -> int:
     show_title = not args.no_title
     theme = args.theme
 
-    if args.format == "svg":
-        content = render_svg(doc, theme=theme, show_pills=show_pills, show_title=show_title)
-    else:
-        content = render_html(doc, theme=theme, show_pills=show_pills, show_title=show_title)
+    try:
+        if args.format == "svg":
+            content = render_svg(doc, theme=theme, show_pills=show_pills, show_title=show_title)
+        else:
+            content = render_html(doc, theme=theme, show_pills=show_pills, show_title=show_title)
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
     if args.out:
         out_path = Path(args.out)

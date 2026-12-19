@@ -308,6 +308,16 @@ button:focus-visible {
   text-align: left;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.contract-table th:nth-child(2), .contract-table td:nth-child(2) {
+  min-width: 130px;
+  white-space: nowrap;
+}
+.contract-table td:nth-child(3) {
+  overflow-wrap: break-word;
 }
 .contract-table th {
   font-size: 11px;
@@ -448,42 +458,42 @@ button:focus-visible {
 </g>
 <g class="cards">
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d1" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 1, Phase 1, Slice Signing &amp; Delivery Worker: Sign and deliver an event. Deterministic demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="225" y="207" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="225" y="207" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="229" y="211" width="224" height="76" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
 <text class="card-coord" x="241" y="234" font-size="12.5" font-weight="800" fill="#1084FE">Demo 1</text>
 <g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="336.0" y="221.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="343.80" y="225.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 346.00 230.20 L 347.80 232.00 L 351.10 228.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="358.0" y="233.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
 <text class="card-title" x="241" y="255" font-size="12.5" font-weight="600" fill="#111827">Sign and deliver an event</text>
 </g>
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d2" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 2, Phase 1, Slice Dead-Letter Queue &amp; Replay CLI: Retry failures into dead-letter. Deterministic demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="225" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="225" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="229" y="337" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
 <text class="card-coord" x="241" y="360" font-size="12.5" font-weight="800" fill="#FF9800">Demo 2</text>
 <g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="336.0" y="347.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="343.80" y="351.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 346.00 356.20 L 347.80 358.00 L 351.10 354.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="358.0" y="359.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
 <text class="card-title" x="241" y="381" font-size="12.5" font-weight="600" fill="#111827">Retry failures into dead-letter</text>
 </g>
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d3" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 3, Phase 1, Slice Endpoint Health &amp; Delivery Log UI: Browse the delivery log. Interactive demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="225" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="225" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="229" y="463" width="224" height="76" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
 <text class="card-coord" x="241" y="486" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 3</text>
 <g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="347.0" y="473.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 356.20 477.30 L 356.20 486.10 L 358.50 483.90 L 360.10 486.90 L 361.70 486.10 L 360.10 483.20 L 363.20 483.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="369.0" y="485.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
 <text class="card-title" x="241" y="507" font-size="12.5" font-weight="600" fill="#111827">Browse the delivery log</text>
 </g>
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d4" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 4, Phase 2, Slice Dead-Letter Queue &amp; Replay CLI: Replay dead-lettered events. Deterministic demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="505" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="505" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="509" y="337" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
 <text class="card-coord" x="521" y="360" font-size="12.5" font-weight="800" fill="#FF9800">Demo 4</text>
 <g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="616.0" y="347.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="623.80" y="351.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 626.00 356.20 L 627.80 358.00 L 631.10 354.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="638.0" y="359.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
 <text class="card-title" x="521" y="381" font-size="12.5" font-weight="600" fill="#111827">Replay dead-lettered events</text>
 </g>
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d5" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 5, Phase 2, Slice Endpoint Health &amp; Delivery Log UI: Spot unhealthy endpoints. Interactive demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="505" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="505" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="509" y="463" width="224" height="76" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
 <text class="card-coord" x="521" y="486" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 5</text>
 <g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="627.0" y="473.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 636.20 477.30 L 636.20 486.10 L 638.50 483.90 L 640.10 486.90 L 641.70 486.10 L 640.10 483.20 L 643.20 483.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="649.0" y="485.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
 <text class="card-title" x="521" y="507" font-size="12.5" font-weight="600" fill="#111827">Spot unhealthy endpoints</text>
 </g>
 <g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d6" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 6, Phase 3, End-to-End Webhook Verification: Verify outage and recovery. Deterministic demo. Press Enter to view details.">
-<rect class="card-focus" aria-hidden="true" x="785" y="585" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-focus" aria-hidden="true" opacity="0" x="785" y="585" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
 <rect class="card-bg" x="789" y="589" width="224" height="76" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
 <text class="card-coord" x="801" y="612" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 6</text>
 <g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="896.0" y="599.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="903.80" y="603.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 906.00 608.20 L 907.80 610.00 L 911.10 606.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="918.0" y="611.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
@@ -660,7 +670,14 @@ button:focus-visible {
         esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
     });
 
-    var coordPrefix = epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id);
+    var coordPrefix = epic.kind === "workstream"
+      ? (epic.number != null ? ("Workstream · #" + esc(epic.number)) : (epic.child_issues && epic.child_issues.length ? ("Workstream · " + epic.child_issues.length + " issues") : "Workstream"))
+      : (epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id));
+    var childHtml = "";
+    if (epic.child_issues && epic.child_issues.length) {
+      childHtml = '<div class="detail-block"><h3>Child Issues</h3><p>' +
+        epic.child_issues.map(function (c) { return '<code>' + esc(c) + '</code>'; }).join(" ") + '</p></div>';
+    }
     panel.innerHTML =
       '<div class="detail-header">' +
         '<div>' +
@@ -677,6 +694,7 @@ button:focus-visible {
         '<div class="detail-block">' +
           '<h3>Client-Facing Outcome</h3>' +
           '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          childHtml +
           mapRef +
         '</div>' +
         '<div class="detail-block">' +
