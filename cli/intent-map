@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Intent Map CLI wrapper. Equivalent to `python3 cli/map.py`; kept so the original entry point keeps working."""
+import sys
+from pathlib import Path
+
+_target = Path(__file__).resolve().parent / "map.py"
+sys.argv[0] = str(Path(sys.argv[0]).name or "intent-map")
+_globals = {"__name__": "__main__", "__file__": str(_target), "__package__": None}
+exec(compile(_target.read_text(encoding="utf-8"), str(_target), "exec"), _globals)

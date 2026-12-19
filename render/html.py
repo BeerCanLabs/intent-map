@@ -1,0 +1,741 @@
+"""Deterministic, 100% self-contained interactive HTML renderer."""
+from __future__ import annotations
+
+import json
+from html import escape
+from core.classify import demo_execution
+from render.svg import render_svg
+from render.theme import resolve_theme
+
+
+_INTERACTIVE_JS = r"""
+(function () {
+  var data = JSON.parse(document.getElementById("map-data").textContent);
+  var panel = document.getElementById("detail-panel");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".map-card"));
+  var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
+  var selectedId = null;
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setExpanded(cid, open) {
+    cards.forEach(function (c) {
+      c.setAttribute("aria-expanded", (open && c.getAttribute("data-card-id") === cid) ? "true" : "false");
+    });
+  }
+
+  function cardById(cid) {
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-card-id") === cid) return cards[i];
+    }
+    return null;
+  }
+
+  function clearSelection(returnFocus) {
+    var prev = selectedId;
+    selectedId = null;
+    setExpanded(null, false);
+    cards.forEach(function (c) { c.classList.remove("is-selected"); });
+    edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
+    panel.hidden = true;
+    panel.innerHTML = "";
+    if (returnFocus && prev) {
+      var el = cardById(prev);
+      if (el) el.focus();
+    }
+  }
+
+  function renderEpicDetail(demo, accent) {
+    var lanes = data.lanes || [];
+    var lane = null;
+    for (var i = 0; i < lanes.length; i++) {
+      if (lanes[i].id === demo.lane_id) { lane = lanes[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === demo.id; });
+    var outgoing = edges.filter(function (e) { return e.from === demo.id; });
+    var byId = {};
+    (data.demos || []).forEach(function (d) { byId[d.id] = d; });
+
+    var execKind = demo.execution || "INTERACTIVE";
+    var execLower = String(execKind).toLowerCase();
+    var reasons = demo.execution_reasons || [];
+    var reasonText = reasons.length
+      ? reasons.join(" ")
+      : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
+    var statusHtml = demo.status
+      ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
+      : "";
+
+    var sampleHtml = "";
+    if (demo.sample_output) {
+      var sHead = typeof demo.sample_output === "object" ? (demo.sample_output.heading || "Sample Output") : "Sample Output";
+      var sBody = typeof demo.sample_output === "object" ? (demo.sample_output.body || "") : String(demo.sample_output);
+      sampleHtml = '<div class="detail-block"><h3>' + esc(sHead) + '</h3>' +
+        '<pre class="sample-output">' + esc(sBody) + '</pre></div>';
+    }
+
+    var criteriaHtml = "";
+    if (demo.acceptance_criteria && demo.acceptance_criteria.length) {
+      var items = demo.acceptance_criteria.map(function (c) {
+        return "<li>" + esc(c) + "</li>";
+      }).join("");
+      criteriaHtml = '<div class="detail-block"><h3>Acceptance Criteria</h3>' +
+        '<ul class="detail-list">' + items + '</ul></div>';
+    }
+
+    var edgesHtml = "";
+    if (incoming.length || outgoing.length) {
+      var parts = [];
+      incoming.forEach(function (e) {
+        var src = byId[e.from];
+        var srcLabel = src ? ("Demo " + src.demo + " (" + src.name + ")") : e.from;
+        parts.push('<div class="edge-chip"><strong>From ' + esc(srcLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      outgoing.forEach(function (e) {
+        var dst = byId[e.to];
+        var dstLabel = dst ? ("Demo " + dst.demo + " (" + dst.name + ")") : e.to;
+        parts.push('<div class="edge-chip"><strong>To ' + esc(dstLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      edgesHtml = '<div class="detail-block"><h3>Connected Edges</h3>' + parts.join("") + '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">Demo ' + esc(demo.demo) +
+            ' · Phase ' + esc(demo.phase) + ' · ' + esc(lane ? lane.name : demo.lane_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(demo.name) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          statusHtml +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Value Statement</h3>' +
+          '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
+          '<h3>What you see when you watch this demo</h3>' +
+          '<p>' + esc(demo.observable) + '</p>' +
+          '<h3>Execution Classification</h3>' +
+          '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+        '</div>' +
+        '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
+      '</div>';
+  }
+
+  function renderInitiativeDetail(epic, accent) {
+    var tracks = data.tracks || [];
+    var track = null;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i].id === epic.track_id) { track = tracks[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === epic.id; });
+    var outgoing = edges.filter(function (e) { return e.from === epic.id; });
+    var byId = {};
+    (data.epics || []).forEach(function (ep) { byId[ep.id] = ep; });
+
+    var statePill = epic.approval_state
+      ? '<span class="html-pill neutral">' + esc(String(epic.approval_state).toUpperCase()) + '</span>'
+      : "";
+    var mapRef = "";
+    if (typeof epic.epic_map === "string" && epic.epic_map) {
+      mapRef = '<p><a href="' + esc(epic.epic_map) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>';
+    } else if (epic.epic_map && epic.epic_map.url) {
+      mapRef = '<p><a href="' + esc(epic.epic_map.url) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>';
+    }
+
+    var edgeItems = [];
+    incoming.forEach(function (e) {
+      var src = byId[e.from];
+      edgeItems.push('<div class="edge-chip"><strong>After ' + esc(src ? src.title : e.from) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+    outgoing.forEach(function (e) {
+      var dst = byId[e.to];
+      edgeItems.push('<div class="edge-chip"><strong>Unblocks ' + esc(dst ? dst.title : e.to) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+
+    var coordPrefix = epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id);
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">' + coordPrefix +
+            ' · Layer ' + esc(epic.layer) + ' · ' + esc(track ? track.name : epic.track_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(epic.title) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          statePill +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Client-Facing Outcome</h3>' +
+          '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          mapRef +
+        '</div>' +
+        '<div class="detail-block">' +
+          '<h3>Cross-Epic Dependencies</h3>' +
+          (edgeItems.length ? edgeItems.join("") : "<p>No cross-epic dependencies.</p>") +
+        '</div>' +
+      '</div>';
+  }
+
+  function execIcon(kind) {
+    if (kind === "DETERMINISTIC") {
+      return '<svg class="pill-icon" data-icon="check-box" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+        '<rect x="0.8" y="0.8" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+        '<path d="M 3.0 5.7 L 4.8 7.5 L 8.1 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    return '<svg class="pill-icon" data-icon="cursor" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+      '<path d="M 2.2 0.8 L 2.2 9.6 L 4.5 7.4 L 6.1 10.4 L 7.7 9.6 L 6.1 6.7 L 9.2 6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg>';
+  }
+
+  function selectCard(cardEl) {
+    var cid = cardEl.getAttribute("data-card-id");
+    if (selectedId === cid) {
+      clearSelection(false);
+      return;
+    }
+    selectedId = cid;
+    setExpanded(cid, true);
+    cards.forEach(function (c) {
+      if (c.getAttribute("data-card-id") === cid) {
+        c.classList.add("is-selected");
+      } else {
+        c.classList.remove("is-selected");
+      }
+    });
+    edgeEls.forEach(function (e) {
+      var connected = e.getAttribute("data-from") === cid || e.getAttribute("data-to") === cid;
+      e.classList.toggle("is-connected", connected);
+      e.classList.toggle("is-dimmed", !connected);
+    });
+
+    var accent = cardEl.getAttribute("data-accent") || "#1084FE";
+    if (data.kind === "initiative-map") {
+      var epics = data.epics || [];
+      for (var i = 0; i < epics.length; i++) {
+        if (epics[i].id === cid) { renderInitiativeDetail(epics[i], accent); break; }
+      }
+    } else {
+      var demos = data.demos || [];
+      for (var j = 0; j < demos.length; j++) {
+        if (demos[j].id === cid) { renderEpicDetail(demos[j], accent); break; }
+      }
+    }
+    panel.hidden = false;
+    var closeBtn = document.getElementById("close-detail");
+    if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
+  }
+
+  cards.forEach(function (cardEl) {
+    cardEl.addEventListener("click", function () { selectCard(cardEl); });
+    cardEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selectCard(cardEl);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+})();
+"""
+
+
+def _enrich_doc(doc: dict) -> dict:
+    """Ensure every epic-map demo carries computed execution & execution_reasons."""
+    out = json.loads(json.dumps(doc))
+    if out.get("kind", "epic-map") == "epic-map":
+        for d in out.get("demos") or []:
+            if "execution" not in d or "execution_reasons" not in d:
+                ex, reasons = demo_execution(d.get("actions"))
+                d["execution"] = ex
+                d["execution_reasons"] = reasons
+    return out
+
+
+def render_html(
+    doc: dict,
+    *,
+    theme=None,
+    show_pills: bool = True,
+    show_title: bool = True,
+) -> str:
+    """Render a validated epic-map-v3 view or initiative-map-v1 document to self-contained HTML."""
+    resolved = resolve_theme(theme)
+    if not resolved["ok"]:
+        raise ValueError("Invalid theme: " + "; ".join(resolved["errors"]))
+    th = resolved["theme"]
+    colors = th["colors"]
+    shapes = th["shapes"]
+    font = th["typography"]["fontFamily"]
+    mono = th["typography"]["monoFamily"]
+
+    enriched = _enrich_doc(doc)
+    svg_markup = render_svg(enriched, theme=th, show_pills=show_pills, show_title=show_title, embedded=True)
+    kind = enriched.get("kind", "epic-map")
+    if kind == "initiative-map":
+        page_title = f'Intent Map · {enriched["initiative"]["id"]} — {enriched["initiative"]["title"]}'
+    else:
+        ep = enriched["epic"]
+        ref = f'#{ep["number"]} ' if ep.get("number") is not None else ""
+        page_title = f'Intent Map · Epic Map {ref}— {ep["title"]}'
+
+    int_b = colors["badges"]["INTERACTIVE"]
+    det_b = colors["badges"]["DETERMINISTIC"]
+
+    from render.layout import map_heading
+    heading_title, heading_sub = map_heading(enriched)
+    legend_html = ""
+    if kind == "epic-map" and show_pills:
+        legend_html = (
+            '<ul class="legend-inline sr-only" aria-label="Demo type legend">'
+            '<li>INTERACTIVE: a person takes part or checks the result with their own eyes.</li>'
+            '<li>DETERMINISTIC: verified automatically by commands, tests or checks.</li>'
+            '</ul>'
+        )
+
+    embedded_json = json.dumps(enriched, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
+
+    banner_html = ""
+    if kind == "initiative-map":
+        banner_html = (
+            '<div class="initiative-banner" role="note" aria-label="Initiative map notice">'
+            '<strong>Informational only. No approval gate.</strong> '
+            'Each epic below is approved on its own epic map before implementation begins.'
+            '</div>'
+        )
+
+    from render.layout import lane_color_map
+    lane_colors = lane_color_map(enriched.get("lanes") or [], th) if kind == "epic-map" else {}
+
+    def slice_chip(slice_id: str) -> str:
+        sid = str(slice_id)
+        color = lane_colors.get(sid)
+        if not color:
+            return f'<span class="slice-chip slice-chip-plain">{escape(sid)}</span>'
+        return (
+            f'<span class="slice-chip" data-slice-id="{escape(sid)}" style="--chip-accent: {escape(color)}">'
+            f'<span class="slice-chip-dot" aria-hidden="true"></span>{escape(sid)}</span>'
+        )
+
+    contract_html = ""
+    if kind == "epic-map" and enriched.get("shared_contract"):
+        rows = []
+        for item in enriched["shared_contract"]:
+            consumer_ids = item.get("consumers") or []
+            consumers = " ".join(slice_chip(c) for c in consumer_ids)
+            val = item.get("value_or_signature") or item.get("value") or ""
+            rows.append(
+                "<tr>"
+                f'<td><code>{escape(item["name"])}</code></td>'
+                f'<td>{escape(item["kind"])}</td>'
+                f'<td><code>{escape(val)}</code></td>'
+                f'<td>{slice_chip(item["owner_slice"])}</td>'
+                f'<td><span class="slice-chips">{consumers}</span></td>'
+                "</tr>"
+            )
+        contract_html = (
+            '<section class="contract-section" aria-labelledby="shared-contract-title">'
+            '<h2 id="shared-contract-title">Shared Contract</h2>'
+            '<div class="table-wrap"><table class="contract-table">'
+            '<caption class="sr-only">Names, schemas and settings shared across slices, with the slice that owns each and the slices that consume it.</caption><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Value / Signature</th><th scope="col">Owner Slice</th><th scope="col">Consumers</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody>'
+            '</table></div></section>'
+        )
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(page_title)}</title>
+<style>
+:root {{
+  --bg: {colors["background"]};
+  --surface: {colors["surface"]};
+  --surface-subtle: {colors["surfaceSubtle"]};
+  --text: {colors["text"]};
+  --text-muted: {colors["textMuted"]};
+  --border: {colors["panelBorder"]};
+  --code-bg: {colors["codeBg"]};
+  --arrow: {colors["arrow"]};
+  --arrow-active: {colors["arrowActive"]};
+  --int-fill: {int_b["fill"]};
+  --int-ink: {int_b["ink"]};
+  --int-border: {int_b["border"]};
+  --int-sel-fill: {int_b["selectedFill"]};
+  --int-sel-ink: {int_b["selectedInk"]};
+  --int-sel-border: {int_b["selectedBorder"]};
+  --int-sel-dot: {int_b["selectedDot"]};
+  --det-fill: {det_b["fill"]};
+  --det-ink: {det_b["ink"]};
+  --det-border: {det_b["border"]};
+  --det-sel-fill: {det_b["selectedFill"]};
+  --det-sel-ink: {det_b["selectedInk"]};
+  --det-sel-border: {det_b["selectedBorder"]};
+  --det-sel-dot: {det_b["selectedDot"]};
+  --font: {font};
+  --mono: {mono};
+}}
+* {{ box-sizing: border-box; }}
+body {{
+  margin: 0;
+  padding: 20px 24px 40px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}}
+.page-shell {{
+  max-width: 1440px;
+  margin: 0 auto;
+}}
+.initiative-banner {{
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+}}
+.map-frame {{
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  padding: 6px;
+}}
+.epic-map-svg {{
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}}
+.sr-only {{
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}}
+.page-header {{ margin: 0 0 12px; }}
+.page-header h1 {{
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}}
+.page-header .page-outcome {{
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}}
+.legend-inline {{
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}}
+.map-card {{
+  cursor: pointer;
+  outline: none;
+}}
+.map-card .card-focus {{
+  opacity: 0;
+  pointer-events: none;
+}}
+.map-card:focus-visible .card-focus {{
+  opacity: 1;
+}}
+.close-btn:focus-visible,
+a:focus-visible,
+button:focus-visible {{
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}}
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{
+    transition: none !important;
+    animation: none !important;
+  }}
+}}
+.map-card .card-bg {{
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}}
+.map-card:hover .card-bg,
+.map-card:focus-visible .card-bg {{
+  filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.14));
+}}
+.map-card.is-selected .card-bg {{
+  stroke-width: {shapes["selectedBorderWidth"] + 0.7};
+  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.18));
+}}
+.map-card.is-selected .card-pill .pill-bg {{
+  fill: var(--text);
+  stroke: var(--text);
+}}
+.map-card.is-selected .card-pill .pill-text {{
+  fill: var(--bg);
+}}
+.map-card.is-selected .card-pill {{
+  color: var(--bg) !important;
+}}
+.edge-path {{
+  transition: stroke 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
+}}
+.edge-path.is-connected {{
+  stroke: var(--arrow-active);
+  stroke-width: 2.5;
+  marker-end: url(#arrow-head-active);
+}}
+.edge-path.is-dimmed {{
+  opacity: 0.28;
+}}
+.hint-bar {{
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}}
+.detail-panel {{
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}}
+.detail-panel[hidden] {{ display: none; }}
+.detail-header {{
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}}
+.detail-coord {{
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}}
+.detail-title {{
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}}
+.detail-badges {{
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}}
+.html-pill {{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid transparent;
+}}
+.html-pill.interactive,
+.html-pill.deterministic,
+.html-pill.exec-pill {{
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--text-muted);
+}}
+.html-pill .pill-icon {{ flex: none; }}
+.html-pill.neutral {{
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border);
+}}
+.close-btn {{
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}}
+.detail-grid {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}}
+.detail-block h3 {{
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}}
+.detail-block p {{
+  margin: 0 0 10px;
+  font-size: 14px;
+}}
+.sample-output {{
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}}
+.detail-list {{
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}}
+.detail-list li {{
+  margin-bottom: 5px;
+}}
+.edge-chip {{
+  display: block;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}}
+.edge-chip strong {{ color: var(--text); }}
+.edge-chip .edge-intent {{
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}}
+.contract-section {{
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+}}
+.contract-section h2 {{
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}}
+.table-wrap {{ overflow-x: auto; }}
+.contract-table {{
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}}
+.contract-table th, .contract-table td {{
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}}
+.contract-table th {{
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}}
+.slice-chips {{
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}}
+.slice-chip {{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--chip-accent, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--chip-accent, transparent) 10%, transparent);
+}}
+.slice-chip-dot {{
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-accent, var(--text-muted));
+  flex: none;
+}}
+.slice-chip-plain {{ border-style: dashed; }}
+.contract-table code {{
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  padding: 2px 5px;
+  border-radius: 4px;
+}}
+</style>
+</head>
+<body>
+<main class="page-shell" id="main">
+  <header class="page-header sr-only">
+    <h1>{escape(heading_title)}</h1>
+    <p class="page-outcome">{escape(heading_sub)}</p>
+  </header>
+  {legend_html}
+  {banner_html}
+  <div class="map-frame">
+    {svg_markup}
+  </div>
+  <div class="hint-bar">
+    <span>Click any card to inspect its walkthrough, value statement, sample output, and connected edges. Press <strong>Esc</strong> to close.</span>
+    <span>Intent Map · Theme: <strong>{escape(th["name"])}</strong></span>
+  </div>
+  <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
+  {contract_html}
+</main>
+<script type="application/json" id="map-data">{embedded_json}</script>
+<script>{_INTERACTIVE_JS}</script>
+</body>
+</html>
+"""

@@ -1,0 +1,9 @@
+# Grok & Cursor Adapter
+
+Unpack the **Intent Map** package `intent-map.tar.gz` (from `BeerCanLabs/intent-map`) into `.cursor/skills/intent-map/` (per-repo) or `~/.cursor/skills/intent-map/` (global):
+```bash
+mkdir -p ~/.cursor/skills/intent-map
+tar -xzf intent-map.tar.gz -C ~/.cursor/skills/intent-map --strip-components=1
+```
+
+Both Cursor and Grok automatically detect `SKILL.md` via its YAML frontmatter (`name: intent-map`) and run `python3 cli/map.py validate` and `render` with zero external dependencies.

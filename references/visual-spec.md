@@ -1,0 +1,41 @@
+# Visual Specification & Themes
+
+## Default Theme: `default` (`render/themes/default.json`)
+The built-in light default theme:
+- **Canvas background:** `#fcfcfc`
+- **Phase headers:** Bold rounded pill boxes (`Phase 1`, `Phase 2`, ...) with faint dashed vertical column guides
+- **Lane bands:** Tinted horizontal rounded containers with thick 7px colored left accent bars:
+  - Slices cycle Blue `#1084FE`, Orange `#FF9800`, Purple `#8B5CF6`, Rose `#E11D48`, Sky `#0EA5E9`
+  - Merge rows: teal `#00BCA6`
+- **Merge convergence rail:** A slim dotted rail with small nodes and a compact label pill across the phases before the merge demo
+- **Demo cards:** Crisp white rounded cards with colored lane borders, bold `Demo N` header, wrapped title (zero overflow), and neutral, high-contrast execution pills (cool-gray surface, dark text, gray border) with a small geometric icon: a check-in-box for `DETERMINISTIC` and a pointer cursor for `INTERACTIVE`. A selected card's pill inverts to dark fill with light text. The top-right legend uses the same pills.
+- **Selection guarantee:** Clicking a demo highlights ONLY that card and its connected edges using explicit selected-state CSS tokens; non-selected cards and pills never turn black or lose contrast.
+- **WCAG 4.5 contrast:** Enforced programmatically on both unselected and selected badge colors by `python3 cli/map.py check-theme <theme>`.
+
+## Additional Built-in Themes
+- `paper` (`#f7f4ef` warm paper background, deep forest/rust high-contrast badges)
+- `dark` (`#0d1117` dark canvas with luminous lane accents and high-contrast pills)
+
+## Lane Colors: Slices vs Merge
+The merge color must never appear in the slice or track palette, so merge rows are always visually distinct. `check-theme` rejects any theme that reuses the merge color.
+- `default`: Merge teal `#00BCA6`; slices cycle Blue `#1084FE`, Orange `#FF9800`, Purple `#8B5CF6`, Rose `#E11D48`, Sky `#0EA5E9`.
+- `dark`: Merge `#26d0be`; slices `#3b9eff`, `#ffa726`, `#a78bfa`, `#fb7185`, `#38bdf8`.
+- `paper`: Merge `#78716c`; slices/tracks `#0f766e`, `#1d4ed8`, `#b45309`, `#6d28d9`.
+
+## Header
+The outcome/intent statement sits under the title in a tinted lead block with an `INTENT` eyebrow label, larger semibold text, and a left accent bar. The title and the intent statement are shown in full. Long subtitles wrap onto more lines and the header grows to fit; they are never cut off with an ellipsis.
+
+## Accessibility (WCAG 2.1 AA)
+- Headings: `<h1>` map title (visually hidden; the SVG shows the same title), `<h2>` detail panel title and Shared Contract, `<h3>` detail subsections.
+- SVG: `role="img"` standalone, `role="group"` when embedded in HTML (so button cards stay exposed), with `<title>` and `<desc>` (title, outcome, lane/phase/demo counts).
+- Cards: `role="button"`, `tabindex="0"`, `aria-expanded`, `aria-controls="detail-panel"`, and an `aria-label` such as "Demo 4, Phase 2, Slice Dead-Letter Queue & Replay CLI: …. Deterministic demo. Press Enter to view details." Cards appear in DOM/Tab order Demo 1 → N.
+- Detail panel: `role="region"`, `aria-live="polite"`, `aria-labelledby="detail-title"`; Close button `aria-label="Close demo details"`.
+- Keyboard: Tab / Shift+Tab, Enter / Space toggle, Escape closes and returns focus to the card.
+- Focus: 3px high-contrast focus ring (card outline rect + CSS `:focus-visible`) on cards, buttons and links.
+- Tables: `<caption>` and `<th scope="col">`. Initiative banner: `role="note"`.
+- Motion: `@media (prefers-reduced-motion: reduce)` disables transitions.
+
+## Edges, Badges & Shared Contract
+- **Edges:** Dependencies are rounded orthogonal paths routed through the gaps between phase columns and lane bands, so no edge passes behind a card that is not one of its endpoints. Cards with several incoming edges get spaced entry ports on their left edge.
+- **Execution badges:** Neutral pills with distinct icons, legible in grayscale and for color-blind viewers, and never colored like a lane.
+- **Shared Contract chips:** Slice IDs in the Owner Slice and Consumers columns render as pill chips with a border and dot in that lane's accent color; the IDs themselves are unchanged.

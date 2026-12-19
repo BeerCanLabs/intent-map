@@ -1,0 +1,90 @@
+{
+  "kind": "map-theme",
+  "template": "map-theme-v1",
+  "name": "default",
+  "colors": {
+    "background": "#fcfcfc",
+    "surface": "#ffffff",
+    "surfaceSubtle": "#f3f4f6",
+    "text": "#111827",
+    "textMuted": "#4b5563",
+    "textOnAccent": "#ffffff",
+    "phaseHeaderFill": "#ffffff",
+    "phaseHeaderBorder": "#9ca3af",
+    "phaseHeaderInk": "#111827",
+    "columnGuide": "#d1d5db",
+    "arrow": "#6b7280",
+    "arrowActive": "#111827",
+    "boxFill": "#ffffff",
+    "panelBorder": "#d1d5db",
+    "codeBg": "#f3f4f6",
+    "lanes": {
+      "slice": [
+        "#1084FE",
+        "#FF9800",
+        "#8B5CF6",
+        "#E11D48",
+        "#0EA5E9"
+      ],
+      "track": [
+        "#1084FE",
+        "#FF9800",
+        "#8B5CF6",
+        "#0EA5E9",
+        "#EC4899"
+      ],
+      "merge": "#00BCA6",
+      "bandOpacity": 0.08,
+      "bandBorderOpacity": 0.3,
+      "mergeBarOpacity": 0.12
+    },
+    "badges": {
+      "INTERACTIVE": {
+        "fill": "#FEF3C7",
+        "ink": "#92400E",
+        "border": "#D97706",
+        "dot": "#D97706",
+        "selectedFill": "#B45309",
+        "selectedInk": "#FFFFFF",
+        "selectedBorder": "#FEF3C7",
+        "selectedDot": "#FEF3C7",
+        "icon": "eye"
+      },
+      "DETERMINISTIC": {
+        "fill": "#DBEAFE",
+        "ink": "#1E40AF",
+        "border": "#2563EB",
+        "dot": "#2563EB",
+        "selectedFill": "#1D4ED8",
+        "selectedInk": "#FFFFFF",
+        "selectedBorder": "#DBEAFE",
+        "selectedDot": "#DBEAFE",
+        "icon": "gear"
+      },
+      "APPROVED": {
+        "fill": "#DCFCE7",
+        "ink": "#166534",
+        "border": "#16A34A"
+      },
+      "PROPOSED": {
+        "fill": "#FEF3C7",
+        "ink": "#92400E",
+        "border": "#D97706"
+      }
+    }
+  },
+  "shapes": {
+    "boxRadius": 10,
+    "laneRadius": 12,
+    "headerRadius": 8,
+    "borderWidth": 1.8,
+    "selectedBorderWidth": 2.5,
+    "mergeBarDash": "6 4",
+    "columnGuideDash": "3 4",
+    "phaseHeaderWeight": 800
+  },
+  "typography": {
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    "monoFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  }
+}

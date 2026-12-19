@@ -1,0 +1,12 @@
+# Claude / Claude Code Adapter
+
+Install the **Intent Map** skill (`intent-map`, from `BeerCanLabs/intent-map`) into your Claude skills directory:
+```bash
+mkdir -p ~/.claude/skills/intent-map
+tar -xzf intent-map.tar.gz -C ~/.claude/skills/intent-map --strip-components=1
+```
+
+Then invoke naturally in Claude Code:
+> "Use the Intent Map skill to turn this PRD into a validated epic map and render the HTML."
+
+Claude reads `SKILL.md`, drafts the `epic-map-v3` JSON, runs `python3 ~/.claude/skills/intent-map/cli/map.py validate`, and renders the interactive HTML.

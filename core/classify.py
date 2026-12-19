@@ -1,0 +1,99 @@
+"""Strict DETERMINISTIC vs INTERACTIVE classification for demo actions."""
+from __future__ import annotations
+
+import re
+
+HARNESS_RULE = (
+    "A harness-driven action is DETERMINISTIC only when it is config-only or API-driven, "
+    "executable end to end with no human intervention, and neither its input nor its output "
+    "is meant for human eyes."
+)
+HUMAN_RULE = "A human-driven action is INTERACTIVE."
+UI_RULE = "Any UI interaction is INTERACTIVE, even when a backend check is automatable."
+GRAY_RULE = "Any gray area between DETERMINISTIC and INTERACTIVE is INTERACTIVE."
+EYES_RULE = (
+    "Any step whose input or output is meant for human eyes, including a status badge, "
+    "a rendered refusal message, or a console display, is INTERACTIVE."
+)
+CLASSIFICATION_RULES = (HARNESS_RULE, HUMAN_RULE, UI_RULE, GRAY_RULE, EYES_RULE)
+
+HARNESS_SURFACES = {"api", "config"}
+UI_SURFACES = {"ui", "display"}
+EYES_SURFACES = {"badge", "console", "message", "display"}
+KNOWN_SURFACES = HARNESS_SURFACES | UI_SURFACES | EYES_SURFACES
+
+_EYES_TEXT = re.compile(
+    r"status badge|\bbadge\b|\brendered\b|refusal message|\bconsole\b|\bon screen\b|\bclick\b|\bbutton\b|"
+    r"\bform\b|human eyes|\bfor a person\b|\ba person\b",
+    re.IGNORECASE,
+)
+
+
+def _add(rules: list[str], rule: str) -> None:
+    if rule not in rules:
+        rules.append(rule)
+
+
+def classify_action(action: object) -> tuple[str, list[str]]:
+    """Return (DETERMINISTIC|INTERACTIVE, rules that forced INTERACTIVE).
+
+    The tie-breaker is strict: a missing driver, surface, intervention, or summary, an unknown
+    surface, or ambiguous=true is a gray area and classifies as INTERACTIVE.
+    """
+    rules: list[str] = []
+    if not isinstance(action, dict):
+        return "INTERACTIVE", [GRAY_RULE]
+    driver = action.get("driver")
+    surfaces = action.get("surfaces")
+    intervention = action.get("intervention", None)
+    summary = action.get("summary") if isinstance(action.get("summary"), str) else ""
+
+    if driver == "human-driven" or intervention == "person":
+        _add(rules, HUMAN_RULE)
+    if driver not in ("harness-driven", "human-driven"):
+        _add(rules, GRAY_RULE)
+    if action.get("ambiguous") is True:
+        _add(rules, GRAY_RULE)
+    if action.get("human_eyes") is True:
+        _add(rules, EYES_RULE)
+    if not isinstance(surfaces, list) or not surfaces:
+        _add(rules, GRAY_RULE)
+        surfaces = []
+    else:
+        if any(s not in KNOWN_SURFACES for s in surfaces):
+            _add(rules, GRAY_RULE)
+        if any(s in UI_SURFACES for s in surfaces):
+            _add(rules, UI_RULE)
+        if any(s in EYES_SURFACES for s in surfaces):
+            _add(rules, EYES_RULE)
+    if _EYES_TEXT.search(summary):
+        _add(rules, EYES_RULE)
+    if intervention not in ("none", "person"):
+        _add(rules, GRAY_RULE)
+    if len(summary.strip()) < 10:
+        _add(rules, GRAY_RULE)
+    if rules:
+        return "INTERACTIVE", rules
+    if not set(surfaces) <= HARNESS_SURFACES:
+        return "INTERACTIVE", [GRAY_RULE]
+    return "DETERMINISTIC", []
+
+
+def demo_execution(actions: object) -> tuple[str, list[str]]:
+    """Return (DETERMINISTIC|INTERACTIVE, combined triggering rules) for a demo's actions.
+
+    A demo is DETERMINISTIC only when every action is DETERMINISTIC. Empty or invalid actions
+    are treated as a gray area (INTERACTIVE).
+    """
+    if not isinstance(actions, list) or not actions:
+        return "INTERACTIVE", [GRAY_RULE]
+    all_rules: list[str] = []
+    classes: list[str] = []
+    for action in actions:
+        cls, rules = classify_action(action)
+        classes.append(cls)
+        for r in rules:
+            _add(all_rules, r)
+    if classes and all(c == "DETERMINISTIC" for c in classes):
+        return "DETERMINISTIC", []
+    return "INTERACTIVE", all_rules or [GRAY_RULE]

@@ -1,0 +1,129 @@
+# Intent Map
+
+**Intent made visible.**
+
+Turn any PRD, GitHub issue, or rough conversation into an interactive, visual build map of watchable demos — organized into parallel slices, front-loaded phases, and explicit merge points — before a single line of code gets written.
+
+A portable, zero-dependency skill for **Claude**, **Cursor**, **Gemini**, and **Grok**.
+
+![Intent Map example](docs/intent-map-example.png)
+
+---
+
+## Why Intent Map?
+
+Most teams try to control AI coding agents by piling on more guardrails, longer rules, and tighter step-by-step checklists.
+
+Guardrails tell an agent what *not* to do. They don't show either of you what you're actually trying to build.
+
+Intent Map flips the workflow: **make the intent visible first, align on observable outcomes, then let agents build.**
+
+- **Every card is a watchable demo, not a ticket.** No internal engineering tasks or code layers — every box describes something a human can watch run or click through, with a value statement, walkthrough, sample output, and pass/fail criteria.
+- **Parallel slices for real throughput.** Work splits into independent lanes with explicit behavioral boundaries and a **Shared Contract** table, so multiple agents can build simultaneously without stepping on each other and join cleanly at **Merge** rows.
+- **Automated vs. human checks separated up front.** Every demo is strictly classified as `DETERMINISTIC` (machine-verifiable CLI, API, or test suite) or `INTERACTIVE` (requires human eyes, UI clicks, or judgment).
+- **Front-loaded phases, no idle gaps.** Demos schedule automatically as early as their dependencies allow.
+- **Built for alignment, not one-shot generation.** A mandatory **Revision Loop** treats the first render as a draft for discussion — split slices, reclassify demos, adjust edges, and re-render deterministically until the map matches your intent.
+
+Works for a single cohesive outcome (**Epic Map**) or multi-epic efforts (**Initiative Map**).
+
+---
+
+## Quick Start (Claude / Claude Code)
+
+Install the skill into your Claude skills directory:
+
+```bash
+git clone https://github.com/BeerCanLabs/intent-map.git ~/.claude/skills/intent-map
+```
+
+Or unpack a release archive:
+
+```bash
+mkdir -p ~/.claude/skills/intent-map
+tar -xzf intent-map.tar.gz -C ~/.claude/skills/intent-map --strip-components=1
+```
+
+Then prompt Claude naturally:
+
+> "Use the `intent-map` skill to turn this PRD into a validated Intent Map and render the interactive HTML."
+
+Claude reads `SKILL.md`, extracts the outcome and demos, classifies each demo, derives front-loaded phases, validates the JSON, and renders a self-contained HTML map you can click through and revise.
+
+*(Adapters for **Cursor / Grok**, **Gemini**, and **GitHub Issues** live in [`adapters/`](adapters/).)*
+
+---
+
+## CLI Reference
+
+Everything runs locally with **Python 3 standard library only** — zero external packages, zero API keys, byte-identical deterministic output.
+
+```bash
+# Validate a map against the schema and rules
+python3 cli/map.py validate examples/webhook-delivery.json
+
+# Verify DETERMINISTIC vs INTERACTIVE demo classifications
+python3 cli/map.py classify --file examples/webhook-delivery.json
+
+# Compute front-loaded ASAP phases and phase-ordered demo numbers
+python3 cli/map.py derive my-map.json --out my-map.json
+
+# Render self-contained interactive HTML (themes: default, paper, dark, or custom JSON)
+python3 cli/map.py render examples/webhook-delivery.json --format html --theme default --out rendered/webhook-delivery.html
+
+# Render static SVG
+python3 cli/map.py render examples/webhook-delivery.json --format svg --theme default --out rendered/webhook-delivery.svg
+
+# Check theme tokens and WCAG >= 4.5 contrast
+python3 cli/map.py check-theme default
+
+# Upgrade legacy v1 YAML / v2 JSON maps
+python3 cli/map.py convert old-map.yaml --out new-map.json
+
+# Run the test suite
+python3 -m unittest discover -s tests -v
+```
+
+---
+
+## How the Revision Loop Works
+
+The first map is a draft to react to, never a final decree:
+
+1. **Review the rendered map** — click through demos, check the Shared Contract, and spot missing edges or slices that should split or merge.
+2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 interactive."*
+3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically.
+4. **Repeat until aligned** — then hand each slice to an agent (or a fleet) and let them run.
+
+---
+
+## Accessible by Default
+
+Every rendered HTML map targets **WCAG 2.1 AA**:
+
+- Clean `<h1>`–`<h3>` heading hierarchy and semantic landmarks
+- SVG `<title>` and `<desc>` summaries plus descriptive `aria-label`, `aria-expanded`, and `aria-controls` on every demo card
+- Full keyboard navigation (`Tab` in demo order, `Enter` / `Space` to inspect, `Escape` to close and return focus) with high-contrast 3px `:focus-visible` rings
+- `aria-live="polite"` detail panel, captioned Shared Contract table with `<th scope="col">`, `prefers-reduced-motion` support, and automated WCAG ≥ 4.5 contrast checks across all themes
+
+---
+
+## Repository Layout
+
+```text
+intent-map/
+├── SKILL.md        # Portable agent skill instructions
+├── cli/map.py      # Single CLI entrypoint (validate, classify, derive, convert, render, check-theme)
+├── core/           # Stdlib-only classifier, scheduler, converter, and validator
+├── render/         # Deterministic SVG & interactive HTML renderer + themes (default, paper, dark)
+├── schemas/        # JSON schemas for Epic Maps, Initiative Maps, and themes
+├── references/     # Breakdown rules, classification rubric, lanes/phases, visual spec
+├── adapters/       # Thin setup guides for Claude, Cursor/Grok, Gemini, and GitHub Issues
+├── examples/       # Fictional Epic Map and Initiative Map examples
+└── tests/          # Unit test suite
+```
+
+---
+
+## Built at BeerCanLabs
+
+**Intent Map** is built and maintained by [BeerCanLabs](https://github.com/BeerCanLabs).

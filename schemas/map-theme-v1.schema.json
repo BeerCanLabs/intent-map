@@ -1,0 +1,309 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:epic-map:schema:map-theme-v1",
+  "title": "Map Theme v1",
+  "description": "Design tokens for epic maps and initiative maps, including explicit unselected and selected states.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "template",
+    "name",
+    "colors",
+    "shapes"
+  ],
+  "properties": {
+    "kind": {
+      "const": "map-theme"
+    },
+    "template": {
+      "const": "map-theme-v1"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "surface",
+        "surfaceSubtle",
+        "text",
+        "textMuted",
+        "textOnAccent",
+        "phaseHeaderFill",
+        "phaseHeaderBorder",
+        "phaseHeaderInk",
+        "columnGuide",
+        "arrow",
+        "arrowActive",
+        "boxFill",
+        "panelBorder",
+        "codeBg",
+        "lanes",
+        "badges"
+      ],
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/hex"
+        },
+        "surface": {
+          "$ref": "#/$defs/hex"
+        },
+        "surfaceSubtle": {
+          "$ref": "#/$defs/hex"
+        },
+        "text": {
+          "$ref": "#/$defs/hex"
+        },
+        "textMuted": {
+          "$ref": "#/$defs/hex"
+        },
+        "textOnAccent": {
+          "$ref": "#/$defs/hex"
+        },
+        "phaseHeaderFill": {
+          "$ref": "#/$defs/hex"
+        },
+        "phaseHeaderBorder": {
+          "$ref": "#/$defs/hex"
+        },
+        "phaseHeaderInk": {
+          "$ref": "#/$defs/hex"
+        },
+        "columnGuide": {
+          "$ref": "#/$defs/hex"
+        },
+        "arrow": {
+          "$ref": "#/$defs/hex"
+        },
+        "arrowActive": {
+          "$ref": "#/$defs/hex"
+        },
+        "boxFill": {
+          "$ref": "#/$defs/hex"
+        },
+        "panelBorder": {
+          "$ref": "#/$defs/hex"
+        },
+        "codeBg": {
+          "$ref": "#/$defs/hex"
+        },
+        "lanes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "slice",
+            "track",
+            "merge",
+            "bandOpacity",
+            "bandBorderOpacity",
+            "mergeBarOpacity"
+          ],
+          "properties": {
+            "slice": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/hex"
+              }
+            },
+            "track": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/hex"
+              }
+            },
+            "merge": {
+              "$ref": "#/$defs/hex"
+            },
+            "bandOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "bandBorderOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "mergeBarOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "badges": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "INTERACTIVE",
+            "DETERMINISTIC"
+          ],
+          "properties": {
+            "INTERACTIVE": {
+              "$ref": "#/$defs/badge"
+            },
+            "DETERMINISTIC": {
+              "$ref": "#/$defs/badge"
+            },
+            "APPROVED": {
+              "$ref": "#/$defs/simpleBadge"
+            },
+            "PROPOSED": {
+              "$ref": "#/$defs/simpleBadge"
+            }
+          }
+        }
+      }
+    },
+    "shapes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "boxRadius",
+        "laneRadius",
+        "headerRadius",
+        "borderWidth",
+        "selectedBorderWidth",
+        "mergeBarDash",
+        "columnGuideDash",
+        "phaseHeaderWeight"
+      ],
+      "properties": {
+        "boxRadius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "laneRadius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "headerRadius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "borderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "selectedBorderWidth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "mergeBarDash": {
+          "type": "string",
+          "pattern": "^[0-9]+( [0-9]+)*$"
+        },
+        "columnGuideDash": {
+          "type": "string",
+          "pattern": "^[0-9]+( [0-9]+)*$"
+        },
+        "phaseHeaderWeight": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1
+        },
+        "monoFamily": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "badge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fill",
+        "ink",
+        "border",
+        "dot",
+        "selectedFill",
+        "selectedInk",
+        "selectedBorder",
+        "selectedDot",
+        "icon"
+      ],
+      "properties": {
+        "fill": {
+          "$ref": "#/$defs/hex"
+        },
+        "ink": {
+          "$ref": "#/$defs/hex"
+        },
+        "border": {
+          "$ref": "#/$defs/hex"
+        },
+        "dot": {
+          "$ref": "#/$defs/hex"
+        },
+        "selectedFill": {
+          "$ref": "#/$defs/hex"
+        },
+        "selectedInk": {
+          "$ref": "#/$defs/hex"
+        },
+        "selectedBorder": {
+          "$ref": "#/$defs/hex"
+        },
+        "selectedDot": {
+          "$ref": "#/$defs/hex"
+        },
+        "icon": {
+          "enum": [
+            "eye",
+            "gear",
+            "person",
+            "diamond"
+          ]
+        }
+      }
+    },
+    "simpleBadge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fill",
+        "ink",
+        "border"
+      ],
+      "properties": {
+        "fill": {
+          "$ref": "#/$defs/hex"
+        },
+        "ink": {
+          "$ref": "#/$defs/hex"
+        },
+        "border": {
+          "$ref": "#/$defs/hex"
+        }
+      }
+    }
+  }
+}
