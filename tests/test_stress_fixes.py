@@ -324,5 +324,146 @@ class TestSliceIndependenceHardRule(unittest.TestCase):
 
 
 
+
+class TestV3RetestFixes(unittest.TestCase):
+    def _epic_doc(self):
+        return copy.deepcopy(load_map_file(ROOT / "examples" / "webhook-delivery.json"))
+
+    def _run_cli(self, *args):
+        return subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True)
+
+    def test_uniform_phase_columns_and_vertical_parallel_stacking(self):
+        from render.layout import compute_epic_layout
+        doc = self._epic_doc()
+        d1b = copy.deepcopy(doc["demos"][0])
+        d1b["id"] = "d1b"
+        d1b["demo"] = 7
+        d1b["name"] = "Parallel sibling demo"
+        d1b["actions"][0]["id"] = "d1b-a1"
+        d1b["actions"][1]["id"] = "d1b-a2"
+        d1b.pop("stories", None)
+        doc["demos"].append(d1b)
+        doc = derive_epic_schedule(doc)
+        res = check_epic_map(doc)
+        self.assertTrue(res["ok"], res["errors"])
+        layout = compute_epic_layout(res["view"], load_theme("default"))
+        col_ws = {ph["w"] for ph in layout["phase_headers"]}
+        self.assertEqual(len(col_ws), 1, f"Phase columns must have uniform width, got {col_ws}")
+        card_map = {c["demo"]["id"]: c for c in layout["cards"]}
+        c1, c2 = card_map["d1"], card_map["d1b"]
+        self.assertEqual(c1["x"], c2["x"])
+        self.assertGreaterEqual(c2["y"], c1["y"] + c1["h"] + 8)
+        slice1_lane = next(l for l in layout["lanes"] if l["lane"]["id"] == "slice-1")
+        self.assertGreaterEqual(slice1_lane["h"], c1["h"] + c2["h"] + 20)
+
+    def test_merge_choke_point_centered_and_feeding_bands_terminate(self):
+        from render.layout import compute_epic_layout
+        doc = self._epic_doc()
+        layout = compute_epic_layout(doc, load_theme("default"))
+        self.assertEqual(len(layout["merge_gates"]), 1)
+        gate = layout["merge_gates"][0]
+        feed_lanes = [l for l in layout["lanes"] if l["lane"]["kind"] != "merge"]
+        merge_lane = next(l for l in layout["lanes"] if l["lane"]["kind"] == "merge")
+        for fl in feed_lanes:
+            self.assertLessEqual(fl["x"] + fl["w"], gate["x"])
+        self.assertGreaterEqual(merge_lane["x"], gate["x"])
+        feed_mid = (min(l["y"] for l in feed_lanes) + max(l["y"] + l["h"] for l in feed_lanes)) / 2.0
+        merge_mid = merge_lane["y"] + merge_lane["h"] / 2.0
+        self.assertAlmostEqual(merge_mid, feed_mid, delta=2.0)
+        self.assertEqual(len(gate["in_nodes"]), 3)
+        self.assertEqual(len(gate["out_nodes"]), 1)
+
+    def test_orphan_slice_rejected_when_merge_lane_exists(self):
+        doc = self._epic_doc()
+        doc["edges"] = [e for e in doc["edges"] if e["from"] != "d1"]
+        res = check_epic_map(doc)
+        self.assertFalse(res["ok"])
+        self.assertTrue(
+            any("has no dependency edge into any Merge lane demo" in e and "`slice-1`" in e for e in res["errors"]),
+            res["errors"],
+        )
+
+    def test_span_label_valid_in_epic_v3_and_schema(self):
+        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        self.assertIn("span_label", schema["properties"]["lanes"]["items"]["properties"])
+        doc = self._epic_doc()
+        for l in doc["lanes"]:
+            if l["kind"] == "merge":
+                l["span_label"] = "Wait for all 3 slices to finish"
+        res = check_epic_map(doc)
+        self.assertTrue(res["ok"], res["errors"])
+
+    def test_strict_unknown_fields_rejected_in_epic_nested_objects(self):
+        for mutator, needle in (
+            (lambda d: d["lanes"][0].__setitem__("bogus_lane_key", 1), "unknown fields"),
+            (lambda d: d["phases"][0].__setitem__("bogus_phase_key", 1), "unknown fields"),
+            (lambda d: d["edges"][0].__setitem__("bogus_edge_key", 1), "unknown fields"),
+            (lambda d: d["shared_contract"][0].__setitem__("value", "old"), "unknown fields"),
+        ):
+            doc = self._epic_doc()
+            mutator(doc)
+            res = check_epic_map(doc)
+            self.assertFalse(res["ok"])
+            self.assertTrue(any(needle in e for e in res["errors"]), res["errors"])
+
+    def test_cli_missing_and_malformed_files_friendly_errors_no_traceback(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tf:
+            tf.write("{bad json")
+            bad_path = tf.name
+        try:
+            for cmd in (
+                ("validate", "/nonexistent/does-not-exist.json"),
+                ("classify", "--file", "/nonexistent/does-not-exist.json"),
+                ("derive", "/nonexistent/does-not-exist.json"),
+                ("convert", "/nonexistent/does-not-exist.json"),
+                ("render", "/nonexistent/does-not-exist.json"),
+                ("validate", bad_path),
+                ("render", bad_path),
+            ):
+                r = self._run_cli(*cmd)
+                self.assertNotEqual(r.returncode, 0, cmd)
+                self.assertNotIn("Traceback", r.stderr, cmd)
+                self.assertIn("Error:", r.stderr, cmd)
+        finally:
+            Path(bad_path).unlink(missing_ok=True)
+
+    def test_derive_phase_descriptions_never_truncate_with_ellipsis(self):
+        doc = self._epic_doc()
+        for i in range(10):
+            dm = copy.deepcopy(doc["demos"][0])
+            dm["id"] = f"extra-{i}"
+            dm["demo"] = 10 + i
+            dm["name"] = f"Very long demonstration title number {i} covering extensive system behavior"
+            dm["actions"][0]["id"] = f"extra-{i}-a1"
+            dm["actions"][1]["id"] = f"extra-{i}-a2"
+            dm.pop("stories", None)
+            doc["demos"].append(dm)
+        derived = derive_epic_schedule(doc)
+        for ph in derived["phases"]:
+            self.assertNotIn("...", ph["working"])
+            self.assertLessEqual(len(ph["working"]), 290)
+
+    def test_ui_inspection_console_phrase_interactive_vs_config_deterministic(self):
+        cls_ui, _ = classify_action({
+            "driver": "harness-driven",
+            "surfaces": ["api"],
+            "intervention": "none",
+            "summary": "Open the console and check the fleet list is shown",
+        })
+        self.assertEqual(cls_ui, "INTERACTIVE")
+
+        for summary in (
+            "Verify config.json sets console origin in CORS",
+            "Check deployment output for console CDN URL",
+        ):
+            cls_det, rules = classify_action({
+                "driver": "harness-driven",
+                "surfaces": ["config"],
+                "intervention": "none",
+                "summary": summary,
+            })
+            self.assertEqual(cls_det, "DETERMINISTIC", (summary, rules))
+
 if __name__ == "__main__":
     unittest.main()

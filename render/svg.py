@@ -369,17 +369,28 @@ def render_svg(
         )
         lines = lr_info["label_lines"]
         kind_tag = lane.get("kind", "slice").upper()
-        total_txt_h = len(lines) * 18 + 16
-        ty0 = ly + (lh - total_txt_h) / 2.0 + 11
-        out.append(
-            f'<text x="{lx + 18}" y="{ty0:.1f}" font-size="10" font-weight="700" '
-            f'letter-spacing="0.6" fill="{c}">{_esc(kind_tag)}</text>'
-        )
-        for i, line in enumerate(lines):
+        if lr_info.get("header_layout") == "top":
             out.append(
-                f'<text x="{lx + 18}" y="{ty0 + 17 + i * 18:.1f}" font-size="13" '
-                f'font-weight="700" fill="{colors["text"]}">{_esc(line)}</text>'
+                f'<text x="{lx + 18}" y="{ly + 20:.1f}" font-size="10" font-weight="700" '
+                f'letter-spacing="0.6" fill="{c}">{_esc(kind_tag)}</text>'
             )
+            title_txt = " ".join(lines)
+            out.append(
+                f'<text x="{lx + 64}" y="{ly + 20:.1f}" font-size="12.5" font-weight="700" '
+                f'fill="{colors["text"]}">{_esc(title_txt)}</text>'
+            )
+        else:
+            total_txt_h = len(lines) * 18 + 16
+            ty0 = ly + (lh - total_txt_h) / 2.0 + 11
+            out.append(
+                f'<text x="{lx + 18}" y="{ty0:.1f}" font-size="10" font-weight="700" '
+                f'letter-spacing="0.6" fill="{c}">{_esc(kind_tag)}</text>'
+            )
+            for i, line in enumerate(lines):
+                out.append(
+                    f'<text x="{lx + 18}" y="{ty0 + 17 + i * 18:.1f}" font-size="13" '
+                    f'font-weight="700" fill="{colors["text"]}">{_esc(line)}</text>'
+                )
         out.append("</g>")
     out.append("</g>")
 
@@ -418,12 +429,60 @@ def render_svg(
 
     out.append('<g class="edges">')
     for ep in layout["edges"]:
+        ekind = ep.get("kind", "regular")
+        marker = "" if ekind == "merge-in" else ' marker-end="url(#arrow-head)"'
         out.append(
-            f'<path class="edge-path" data-from="{_esc(ep["from"])}" data-to="{_esc(ep["to"])}" '
-            f'd="{ep["d"]}" fill="none" stroke="{colors["arrow"]}" stroke-width="1.7" '
-            f'marker-end="url(#arrow-head)"/>'
+            f'<path class="edge-path" data-edge-kind="{_esc(ekind)}" data-from="{_esc(ep["from"])}" data-to="{_esc(ep["to"])}" '
+            f'd="{ep["d"]}" fill="none" stroke="{colors["arrow"]}" stroke-width="1.7"{marker}/>'
         )
     out.append("</g>")
+
+    if layout.get("merge_gates"):
+        out.append('<g class="merge-gates">')
+        for mg in layout["merge_gates"]:
+            if "y" not in mg or "h" not in mg:
+                continue
+            gx = mg["x"]
+            gw = mg["w"]
+            gy = mg["y"]
+            gh = mg["h"]
+            gc = mg["color"]
+            out.append(f'<g class="merge-gate" data-lane-id="{_esc(mg["lane_id"])}">')
+            out.append(
+                f'<rect class="merge-gate-bar" x="{gx - gw / 2.0:.1f}" y="{gy:.1f}" width="{gw:.1f}" '
+                f'height="{gh:.1f}" rx="{gw / 2.0:.1f}" fill="{gc}"/>'
+            )
+            pill_txt = mg.get("label") or "MERGE"
+            pw = approx_text_w(pill_txt, 9.5, True) + 16
+            ph = 18
+            px = gx - pw / 2.0
+            steep_from_above = any(
+                ep.get("kind") == "merge-in" and ep.get("gate_lane") == mg["lane_id"]
+                and ep.get("points") and ep["points"][0][1] < gy - 45.0
+                and ep["points"][0][0] > gx - 180.0
+                for ep in layout["edges"]
+            )
+            py = (gy + gh + 6.0) if steep_from_above else max(layout["grid_top"] + 2.0, gy - ph - 6.0)
+            out.append(
+                f'<rect class="merge-gate-pill-bg" x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" '
+                f'height="{ph}" rx="{ph / 2.0:.1f}" fill="{colors["surface"]}" stroke="{gc}" stroke-width="1.4"/>'
+            )
+            out.append(
+                f'<text class="merge-gate-pill" x="{gx:.1f}" y="{py + 12.5:.1f}" text-anchor="middle" '
+                f'font-size="9.5" font-weight="800" letter-spacing="0.6" fill="{colors["text"]}">{_esc(pill_txt)}</text>'
+            )
+            for nd in mg.get("in_nodes") or []:
+                out.append(
+                    f'<circle class="merge-gate-node merge-gate-in" cx="{nd["x"]:.1f}" cy="{nd["y"]:.1f}" r="3.4" '
+                    f'fill="{colors["surface"]}" stroke="{gc}" stroke-width="1.8"/>'
+                )
+            for nd in mg.get("out_nodes") or []:
+                out.append(
+                    f'<circle class="merge-gate-node merge-gate-out" cx="{nd["x"]:.1f}" cy="{nd["y"]:.1f}" r="3.4" '
+                    f'fill="{gc}" stroke="{colors["surface"]}" stroke-width="1.2"/>'
+                )
+            out.append("</g>")
+        out.append("</g>")
 
     out.append('<g class="cards">')
     br = shapes["boxRadius"]

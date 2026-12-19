@@ -75,52 +75,47 @@ class TestIntentHeader(unittest.TestCase):
 
 
 class TestGutterRouting(unittest.TestCase):
-    def test_edges_are_orthogonal_polylines(self):
+    def test_edges_are_smooth_curved_beziers(self):
         for name in MAPS:
-            for e in _layout(name)["edges"]:
-                pts = e["points"]
-                self.assertGreaterEqual(len(pts), 2)
-                for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
-                    self.assertTrue(abs(x1 - x2) < 0.05 or abs(y1 - y2) < 0.05, f"{name}: diagonal segment")
-                self.assertNotIn(" C ", e["d"], "curved bezier edges should be gone")
+            edges = _layout(name)["edges"]
+            self.assertTrue(edges)
+            for e in edges:
+                self.assertIn(" C ", e["d"], f"{name}: edge {e['from']}->{e['to']} must use smooth cubic Bezier")
+                self.assertGreaterEqual(len(e["points"]), 5)
 
     def test_no_edge_crosses_non_endpoint_cards(self):
         for name in MAPS:
             layout = _layout(name)
             boxes = _boxes(layout)
             for e in layout["edges"]:
-                pts = e["points"]
-                for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+                endpoints = set(e["from"].split()) | set(e["to"].split())
+                for sx, sy in e["points"]:
                     for cid, (bx, by, bw, bh) in boxes.items():
-                        if cid in (e["from"], e["to"]):
+                        if cid in endpoints:
                             continue
-                        hit = (min(x1, x2) < bx + bw - 0.5 and max(x1, x2) > bx + 0.5
-                               and min(y1, y2) < by + bh - 0.5 and max(y1, y2) > by + 0.5)
-                        self.assertFalse(hit, f"{name}: edge {e['from']}->{e['to']} crosses card {cid}")
+                        hit = (bx + 1.0 < sx < bx + bw - 1.0 and by + 1.0 < sy < by + bh - 1.0)
+                        self.assertFalse(hit, f"{name}: edge {e['from']}->{e['to']} crosses card {cid} at {(sx, sy)}")
 
-    def test_edges_enter_left_side_horizontally(self):
+    def test_no_stacked_coincident_vertical_segments(self):
         for name in MAPS:
             layout = _layout(name)
-            boxes = _boxes(layout)
+            vert_xs = []
             for e in layout["edges"]:
                 pts = e["points"]
-                (x1, y1), (x2, y2) = pts[-2], pts[-1]
-                bx = boxes[e["to"]][0]
-                if x2 >= boxes[e["from"]][0] + boxes[e["from"]][2]:
-                    self.assertAlmostEqual(x2, bx, places=1)
-                    self.assertAlmostEqual(y1, y2, places=1, msg=f"{name}: {e['from']}->{e['to']} must enter horizontally")
-                    self.assertLess(x1, x2)
+                for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+                    if abs(x1 - x2) < 0.2 and abs(y2 - y1) > 12.0:
+                        vert_xs.append((round(x1, 1), min(y1, y2), max(y1, y2)))
+            self.assertEqual(vert_xs, [], f"{name}: found stacked vertical spine segments {vert_xs}")
 
-    def test_merge_card_incoming_ports_are_spaced(self):
-        for name, target in (("webhook-delivery", "d6"), ("webhook-delivery", "d6"), ("platform-modernization", "launch-readiness")):
+    def test_merge_gate_incoming_nodes_are_spaced(self):
+        for name in MAPS:
             layout = _layout(name)
-            ys = sorted(e["points"][-1][1] for e in layout["edges"] if e["to"] == target)
+            self.assertTrue(layout["merge_gates"], name)
+            gate = layout["merge_gates"][0]
+            ys = sorted(nd["y"] for nd in gate["in_nodes"])
             self.assertGreaterEqual(len(ys), 3, name)
             for a, b in zip(ys, ys[1:]):
-                self.assertGreaterEqual(b - a, 10.0, f"{name}: incoming ports on {target} are bunched")
-            bx, by, bw, bh = _boxes(layout)[target]
-            self.assertGreaterEqual(ys[0], by + 8)
-            self.assertLessEqual(ys[-1], by + bh - 8)
+                self.assertGreaterEqual(b - a, 12.0, f"{name}: merge gate arrival nodes are bunched")
 
     def test_routing_deterministic(self):
         for name in MAPS:
@@ -193,17 +188,21 @@ class TestContractChipsAndRail(unittest.TestCase):
             c = load_theme(t)["colors"]
             self.assertGreaterEqual(contrast_ratio(c["text"], c["surface"]), 4.5, t)
 
-    def test_merge_rail_replaces_wait_box(self):
+    def test_merge_choke_point_gate_replaces_wait_rail(self):
         for name in MAPS:
             svg = render_svg(_doc(name), theme="default")
-            self.assertIn('class="merge-rail"', svg, name)
-            self.assertIn('class="merge-rail-line"', svg, name)
-            self.assertNotIn('class="merge-bars"', svg, name)
+            self.assertIn('class="merge-gate"', svg, name)
+            self.assertIn('class="merge-gate-bar"', svg, name)
+            self.assertIn('class="merge-gate-pill"', svg, name)
+            self.assertNotIn('class="merge-rail"', svg, name)
+            self.assertNotIn("Wait for earlier", svg, name)
             layout = _layout(name)
-            for mb in layout["merge_bars"]:
-                self.assertLessEqual(mb["h"], 26)
-            self.assertIn("Wait for earlier", svg)
-
+            gate = layout["merge_gates"][0]
+            for ln in layout["lanes"]:
+                if ln["lane"]["kind"] == "merge":
+                    self.assertGreaterEqual(ln["x"], gate["x"], name)
+                else:
+                    self.assertLessEqual(ln["x"] + ln["w"], gate["x"], name)
 
 if __name__ == "__main__":
     unittest.main()

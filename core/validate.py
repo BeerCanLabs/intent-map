@@ -23,6 +23,11 @@ _DEMO_KEYS = {
     "stories", "actions",
 }
 _ACTION_KEYS = {"id", "summary", "driver", "execution", "surfaces", "intervention", "ambiguous", "human_eyes"}
+_APPROVAL_KEYS = {"required", "state", "approver"}
+_LANE_KEYS = {"id", "kind", "name", "span", "span_label"}
+_PHASE_KEYS = {"phase", "working"}
+_EDGE_KEYS = {"from", "to", "label", "intent"}
+_CONTRACT_KEYS = {"name", "kind", "value_or_signature", "owner_slice", "consumers", "notes"}
 _INIT_KEYS = {"kind", "template", "version", "initiative", "approval", "layers", "tracks", "epics", "edges"}
 _INIT_META_KEYS = {"id", "title", "summary"}
 _INIT_LAYER_KEYS = {"layer", "summary"}
@@ -93,6 +98,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     if approval is None or approval.get("required") is not True:
         errors.append("an epic map requires product-team approval (approval.required must be true)")
     else:
+        if set(approval) - _APPROVAL_KEYS:
+            errors.append(f"approval has unknown fields: {', '.join(sorted(set(approval) - _APPROVAL_KEYS))}")
         if approval.get("state") not in ("proposed", "approved"):
             errors.append("approval.state must be 'proposed' or 'approved'")
 
@@ -120,8 +127,12 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append(f"lane {lane['id']} is used twice")
         if lane.get("kind") not in ("slice", "merge"):
             errors.append(f"lane {lane['id']} kind must be 'slice' or 'merge'")
+        if set(lane) - _LANE_KEYS:
+            errors.append(f"lane {lane['id']} has unknown fields: {', '.join(sorted(set(lane) - _LANE_KEYS))}")
         if not isinstance(lane.get("name"), str) or not lane["name"].strip():
             errors.append(f"lane {lane['id']} needs a name")
+        if "span_label" in lane and (not isinstance(lane["span_label"], str) or not lane["span_label"].strip() or len(lane["span_label"]) > 120):
+            errors.append(f"lane {lane['id']} span_label must be a non-empty string (max 120 chars)")
         lane_by_id[lane["id"]] = lane
     if errors:
         return _fail(errors, warnings)
@@ -200,6 +211,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append(f"demo {src} depends on itself")
         if not isinstance(edge.get("label"), str) or not edge["label"].strip():
             errors.append(f"edge {src} -> {dst} needs a label")
+        if set(edge) - _EDGE_KEYS:
+            errors.append(f"edge {src} -> {dst} has unknown fields: {', '.join(sorted(set(edge) - _EDGE_KEYS))}")
         if not isinstance(edge.get("intent"), str) or len(edge["intent"].strip()) < 10:
             errors.append(f"edge {src} -> {dst} needs an intent stating the behavioral boundary")
     if errors:
@@ -261,9 +274,34 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 "Shared Contract (fixtures/stubs), fold it into the slice it waits on, or move its demos to a `merge` row."
             )
 
+    # Rule C: when a Merge lane exists with demos, every slice lane with demos must feed into Merge.
+    merge_lane_ids = {l["id"] for l in lanes if l["kind"] == "merge"}
+    merge_demo_ids = {d["id"] for d in demos if d.get("lane_id") in merge_lane_ids}
+    if merge_demo_ids:
+        rev_edges: dict[str, list[str]] = {}
+        for edge in edges:
+            rev_edges.setdefault(edge["to"], []).append(edge["from"])
+        reaches_merge = set(merge_demo_ids)
+        stack = list(merge_demo_ids)
+        while stack:
+            cur = stack.pop()
+            for prev in rev_edges.get(cur, []):
+                if prev not in reaches_merge:
+                    reaches_merge.add(prev)
+                    stack.append(prev)
+        for lane in lanes:
+            if lane["kind"] != "slice":
+                continue
+            slice_demos = [d["id"] for d in demos if d.get("lane_id") == lane["id"]]
+            if slice_demos and not any(did in reaches_merge for did in slice_demos):
+                errors.append(
+                    f"Slice `{lane['id']}` has no dependency edge into any Merge lane demo; while slices build "
+                    "independently against the Shared Contract, Merge cutover/verification demos must explicitly "
+                    "depend on every slice they integrate."
+                )
+
     if errors:
         return _fail(errors, warnings)
-
 
     chain = max(want.values()) if want else 0
     nums = sorted(p.get("phase") for p in phases if isinstance(p, dict) and _is_int(p.get("phase")))
@@ -275,6 +313,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
         if not isinstance(phase, dict):
             errors.append("each phase must be an object")
             continue
+        if set(phase) - _PHASE_KEYS:
+            errors.append(f"phase {phase.get('phase')} has unknown fields: {', '.join(sorted(set(phase) - _PHASE_KEYS))}")
         if not any(d.get("phase") == phase.get("phase") for d in demos):
             errors.append(f"phase {phase.get('phase')} has no demo")
         working = phase.get("working")
@@ -333,6 +373,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 if not isinstance(item, dict):
                     errors.append("each shared_contract entry must be an object")
                     continue
+                if set(item) - _CONTRACT_KEYS:
+                    errors.append(f"shared_contract {item.get('name')!r} has unknown fields: {', '.join(sorted(set(item) - _CONTRACT_KEYS))}")
                 for req in ("name", "kind", "value_or_signature", "owner_slice", "consumers"):
                     if req not in item:
                         errors.append(f"shared_contract entry missing {req!r}")

@@ -25,6 +25,8 @@ KNOWN_SURFACES = HARNESS_SURFACES | UI_SURFACES | EYES_SURFACES
 _EYES_TEXT = re.compile(
     r"status badge|\bbadge\b|\brendered\b|refusal message|"
     r"\bconsole\s+(?:display|output|view|screen|ui|switcher)\b|\bbrowser\s+console\b|"
+    r"\bopen\s+the\b[^\n]{0,40}\b(?:console|page|app|ui|screen|view|dashboard|browser|portal)\b|"
+    r"\b(?:is|are)\s+shown\b|\bdisplayed\s+(?:on|in)\b|\bvisible\s+(?:on|in)\b|"
     r"\bon screen\b|\bclick\b|\bbutton\b|\bform\b|human eyes|\bfor a person\b|\ba person\b",
     re.IGNORECASE,
 )

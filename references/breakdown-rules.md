@@ -23,7 +23,7 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 - `value_statement`: Why this demo matters to the user/adopter
 - `demo_line`: One-sentence summary
 - `observable`: Step-by-step description of **what you see when you watch this demo**. For `INTERACTIVE` demos, explicitly name the **human action** (click, type, open) and the **screen/UI surface**.
-- `actions[]`: Concrete list of `{ kind, text }` steps (`do`, `see`, `assert`, `command`)
+- `actions[]`: Concrete list of 6-field action objects: `{ id, summary, driver, execution, surfaces, intervention }` (`driver`: `harness-driven` | `human-driven`; `execution`: `DETERMINISTIC` | `INTERACTIVE`; `surfaces`: subset of `api`, `config`, `ui`, `console`, `badge`, `message`, `display`; `intervention`: `none` | `person`; optional `ambiguous`, `human_eyes`).
 - Optional but strongly recommended: `sample_output` (verbatim CLI output, API JSON, or UI state walkthrough) and `acceptance_criteria[]`.
 
 ## 4. Behavioral Edges & Shared Contracts
@@ -43,6 +43,7 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 - Allowed edges: `slice-X -> slice-X` (serial chain within one independent slice), `slice-X -> merge-Y` (slices converging into a Merge row), `merge-Y -> merge-Z`.
 - If you are tempted to draw a waterfall / Gantt-chart staircase (Slice 1 in Phase 1 → Slice 2 in Phase 2 → Slice 3 in Phase 3 …), **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs, then converge at a **Merge** row.
 - Consolidating slices must never turn independent slices into a sequence: 2–5 consolidated slices still each start in Phase 1.
+- **Merge integration rule:** While parallel slices build independently against the Shared Contract, Merge cutover/verification demos MUST carry explicit dependency edges from every slice they integrate (an orphan slice with no path to Merge is a hard validation error), and `span_label` must accurately match the actual incoming slice dependencies.
 
 ## 5. Revision Loop Checklist (mandatory)
 Present every rendered map to the human stakeholder and invite targeted feedback. For each round of feedback:
