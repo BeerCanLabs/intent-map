@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intent Map · Epic Map #104 — Reliable Webhook Delivery &amp; Retry System</title>
+<style>
+:root {
+  --bg: #fcfcfc;
+  --surface: #ffffff;
+  --surface-subtle: #f3f4f6;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --border: #d1d5db;
+  --code-bg: #f3f4f6;
+  --arrow: #6b7280;
+  --arrow-active: #111827;
+  --int-fill: #FEF3C7;
+  --int-ink: #92400E;
+  --int-border: #D97706;
+  --int-sel-fill: #B45309;
+  --int-sel-ink: #FFFFFF;
+  --int-sel-border: #FEF3C7;
+  --int-sel-dot: #FEF3C7;
+  --det-fill: #DBEAFE;
+  --det-ink: #1E40AF;
+  --det-border: #2563EB;
+  --det-sel-fill: #1D4ED8;
+  --det-sel-ink: #FFFFFF;
+  --det-sel-border: #DBEAFE;
+  --det-sel-dot: #DBEAFE;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px 24px 40px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+.page-shell {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.initiative-banner {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+}
+.map-frame {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  padding: 6px;
+}
+.epic-map-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.page-header { margin: 0 0 12px; }
+.page-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+.page-header .page-outcome {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.legend-inline {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.map-card {
+  cursor: pointer;
+  outline: none;
+}
+.map-card .card-focus {
+  opacity: 0;
+  pointer-events: none;
+}
+.map-card:focus-visible .card-focus {
+  opacity: 1;
+}
+.close-btn:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.map-card .card-bg {
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}
+.map-card:hover .card-bg,
+.map-card:focus-visible .card-bg {
+  filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.14));
+}
+.map-card.is-selected .card-bg {
+  stroke-width: 3.2;
+  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.18));
+}
+.map-card.is-selected .card-pill .pill-bg {
+  fill: var(--text);
+  stroke: var(--text);
+}
+.map-card.is-selected .card-pill .pill-text {
+  fill: var(--bg);
+}
+.map-card.is-selected .card-pill {
+  color: var(--bg) !important;
+}
+.edge-path {
+  transition: stroke 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
+}
+.edge-path.is-connected {
+  stroke: var(--arrow-active);
+  stroke-width: 2.5;
+  marker-end: url(#arrow-head-active);
+}
+.edge-path.is-dimmed {
+  opacity: 0.28;
+}
+.hint-bar {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail-panel {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+.detail-panel[hidden] { display: none; }
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.detail-coord {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.detail-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+.detail-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.html-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid transparent;
+}
+.html-pill.interactive,
+.html-pill.deterministic,
+.html-pill.exec-pill {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.html-pill .pill-icon { flex: none; }
+.html-pill.neutral {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border);
+}
+.close-btn {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.detail-block h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+.detail-block p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.sample-output {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.detail-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.detail-list li {
+  margin-bottom: 5px;
+}
+.edge-chip {
+  display: block;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.edge-chip strong { color: var(--text); }
+.edge-chip .edge-intent {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.contract-section {
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.contract-section h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.table-wrap { overflow-x: auto; }
+.contract-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.contract-table th, .contract-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.contract-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}
+.slice-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.slice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--chip-accent, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--chip-accent, transparent) 10%, transparent);
+}
+.slice-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-accent, var(--text-muted));
+  flex: none;
+}
+.slice-chip-plain { border-style: dashed; }
+.contract-table code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<main class="page-shell" id="main">
+  <header class="page-header sr-only">
+    <h1>#104 · Reliable Webhook Delivery &amp; Retry System</h1>
+    <p class="page-outcome">A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter queue when the endpoint fails, and can replay missed events from a CLI or the delivery log.</p>
+  </header>
+  <ul class="legend-inline sr-only" aria-label="Demo type legend"><li>INTERACTIVE: a person takes part or checks the result with their own eyes.</li><li>DETERMINISTIC: verified automatically by commands, tests or checks.</li></ul>
+  
+  <div class="map-frame">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1051 707" width="1051" height="707" class="epic-map-svg" data-kind="epic-map" role="group" aria-labelledby="map-svg-title" aria-describedby="map-svg-desc" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fcfcfc;">
+<title id="map-svg-title">#104 · Reliable Webhook Delivery &amp; Retry System</title>
+<desc id="map-svg-desc">Epic map with 4 lanes, 3 phases and 6 demos (2 interactive, 4 deterministic). Outcome: A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter queue when the endpoint fails, and can replay missed events from a CLI or the delivery log.</desc>
+<defs>
+<marker id="arrow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6b7280"/></marker>
+<marker id="arrow-head-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#111827"/></marker>
+</defs>
+<rect x="0" y="0" width="1051" height="707" fill="#fcfcfc"/>
+<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="#111827">#104 · Reliable Webhook Delivery &amp; Retry System</text>
+<g class="intent-block" role="note" aria-label="Intent">
+<rect class="intent-bg" x="24" y="48" width="1003" height="75" rx="10" fill="#f3f4f6"/>
+<rect class="intent-accent" x="24" y="48" width="10" height="75" rx="3" fill="#111827"/>
+<rect class="intent-bg-cover" x="28" y="48" width="8" height="75" fill="#f3f4f6"/>
+<text class="intent-eyebrow" x="44.0" y="67.0" font-size="10" font-weight="800" letter-spacing="1.6" fill="#111827">INTENT</text>
+<text class="map-subtitle" x="44.0" y="86.5" font-size="14.5" font-weight="600" fill="#111827">A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter</text>
+<text class="map-subtitle" x="44.0" y="106.5" font-size="14.5" font-weight="600" fill="#111827">queue when the endpoint fails, and can replay missed events from a CLI or the delivery log.</text>
+</g>
+<g class="pill legend-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="920.0" y="20.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="927.80" y="24.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 930.00 29.20 L 931.80 31.00 L 935.10 27.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="942.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<g class="pill legend-pill" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="816.0" y="20.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 825.20 24.30 L 825.20 33.10 L 827.50 30.90 L 829.10 33.90 L 830.70 33.10 L 829.10 30.20 L 832.20 30.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="838.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<g class="column-guides">
+<line x1="341.0" y1="183" x2="341.0" y2="683" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="621.0" y1="183" x2="621.0" y2="683" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="901.0" y1="183" x2="901.0" y2="683" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+</g>
+<g class="phase-headers">
+<rect x="215" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="341.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 1</text>
+<rect x="495" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="621.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 2</text>
+<rect x="775" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="901.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 3</text>
+</g>
+<g class="lanes">
+<g class="lane-band" data-lane-id="slice-1">
+<rect x="24" y="193" width="1003" height="112" rx="12" fill="#1084FE" fill-opacity="0.08"/>
+<rect x="24" y="193" width="1003" height="112" rx="12" fill="none" stroke="#1084FE" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="193" width="7" height="112" rx="3.5" fill="#1084FE"/>
+<text x="42" y="234.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">SLICE</text>
+<text x="42" y="251.0" font-size="13" font-weight="700" fill="#111827">Signing &amp; Delivery</text>
+<text x="42" y="269.0" font-size="13" font-weight="700" fill="#111827">Worker</text>
+</g>
+<g class="lane-band" data-lane-id="slice-2">
+<rect x="24" y="319" width="1003" height="112" rx="12" fill="#FF9800" fill-opacity="0.08"/>
+<rect x="24" y="319" width="1003" height="112" rx="12" fill="none" stroke="#FF9800" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="319" width="7" height="112" rx="3.5" fill="#FF9800"/>
+<text x="42" y="360.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">SLICE</text>
+<text x="42" y="377.0" font-size="13" font-weight="700" fill="#111827">Dead-Letter Queue &amp;</text>
+<text x="42" y="395.0" font-size="13" font-weight="700" fill="#111827">Replay CLI</text>
+</g>
+<g class="lane-band" data-lane-id="slice-3">
+<rect x="24" y="445" width="1003" height="112" rx="12" fill="#8B5CF6" fill-opacity="0.08"/>
+<rect x="24" y="445" width="1003" height="112" rx="12" fill="none" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="445" width="7" height="112" rx="3.5" fill="#8B5CF6"/>
+<text x="42" y="486.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">SLICE</text>
+<text x="42" y="503.0" font-size="13" font-weight="700" fill="#111827">Endpoint Health &amp;</text>
+<text x="42" y="521.0" font-size="13" font-weight="700" fill="#111827">Delivery Log UI</text>
+</g>
+<g class="lane-band" data-lane-id="merge-1">
+<rect x="24" y="571" width="1003" height="112" rx="12" fill="#00BCA6" fill-opacity="0.08"/>
+<rect x="24" y="571" width="1003" height="112" rx="12" fill="none" stroke="#00BCA6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="571" width="7" height="112" rx="3.5" fill="#00BCA6"/>
+<text x="42" y="612.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">MERGE</text>
+<text x="42" y="629.0" font-size="13" font-weight="700" fill="#111827">End-to-End Webhook</text>
+<text x="42" y="647.0" font-size="13" font-weight="700" fill="#111827">Verification</text>
+</g>
+</g>
+<g class="merge-rails">
+<g class="merge-rail" data-lane-id="merge-1">
+<line class="merge-rail-line" x1="229.0" y1="627.0" x2="733.0" y2="627.0" stroke="#00BCA6" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round"/>
+<circle class="merge-rail-node" cx="229.0" cy="627.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="341.0" cy="627.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="621.0" cy="627.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="733.0" cy="627.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<rect class="merge-rail-label-bg" x="380.8" y="616.0" width="200.4" height="22" rx="11.0" fill="#ffffff" stroke="#00BCA6" stroke-width="1.2"/>
+<text class="merge-rail-label" x="481.0" y="631.0" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">Wait for earlier slices to finish</text>
+</g>
+</g>
+<g class="edges">
+<path class="edge-path" data-from="d1" data-to="d6" d="M 453.0 249.0 L 772.0 249.0 Q 779.0 249.0 779.0 256.0 L 779.0 598.0 Q 779.0 603.0 784.0 603.0 L 789.0 603.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="d2" data-to="d4" d="M 453.0 375.0 L 509.0 375.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="d3" data-to="d5" d="M 453.0 501.0 L 509.0 501.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="d4" data-to="d6" d="M 733.0 375.0 L 772.0 375.0 Q 779.0 375.0 779.0 382.0 L 779.0 622.0 Q 779.0 627.0 784.0 627.0 L 789.0 627.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="d5" data-to="d6" d="M 733.0 501.0 L 772.0 501.0 Q 779.0 501.0 779.0 508.0 L 779.0 646.0 Q 779.0 651.0 784.0 651.0 L 789.0 651.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+</g>
+<g class="cards">
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d1" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 1, Phase 1, Slice Signing &amp; Delivery Worker: Sign and deliver an event. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="225" y="207" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="229" y="211" width="224" height="76" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="241" y="234" font-size="12.5" font-weight="800" fill="#1084FE">Demo 1</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="336.0" y="221.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="343.80" y="225.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 346.00 230.20 L 347.80 232.00 L 351.10 228.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="358.0" y="233.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="241" y="255" font-size="12.5" font-weight="600" fill="#111827">Sign and deliver an event</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d2" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 2, Phase 1, Slice Dead-Letter Queue &amp; Replay CLI: Retry failures into dead-letter. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="225" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="229" y="337" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="241" y="360" font-size="12.5" font-weight="800" fill="#FF9800">Demo 2</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="336.0" y="347.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="343.80" y="351.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 346.00 356.20 L 347.80 358.00 L 351.10 354.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="358.0" y="359.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="241" y="381" font-size="12.5" font-weight="600" fill="#111827">Retry failures into dead-letter</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d3" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 3, Phase 1, Slice Endpoint Health &amp; Delivery Log UI: Browse the delivery log. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="225" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="229" y="463" width="224" height="76" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="241" y="486" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 3</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="347.0" y="473.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 356.20 477.30 L 356.20 486.10 L 358.50 483.90 L 360.10 486.90 L 361.70 486.10 L 360.10 483.20 L 363.20 483.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="369.0" y="485.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="241" y="507" font-size="12.5" font-weight="600" fill="#111827">Browse the delivery log</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d4" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 4, Phase 2, Slice Dead-Letter Queue &amp; Replay CLI: Replay dead-lettered events. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="505" y="333" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="509" y="337" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="521" y="360" font-size="12.5" font-weight="800" fill="#FF9800">Demo 4</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="616.0" y="347.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="623.80" y="351.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 626.00 356.20 L 627.80 358.00 L 631.10 354.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="638.0" y="359.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="521" y="381" font-size="12.5" font-weight="600" fill="#111827">Replay dead-lettered events</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d5" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 5, Phase 2, Slice Endpoint Health &amp; Delivery Log UI: Spot unhealthy endpoints. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="505" y="459" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="509" y="463" width="224" height="76" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="521" y="486" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 5</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="627.0" y="473.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 636.20 477.30 L 636.20 486.10 L 638.50 483.90 L 640.10 486.90 L 641.70 486.10 L 640.10 483.20 L 643.20 483.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="649.0" y="485.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="521" y="507" font-size="12.5" font-weight="600" fill="#111827">Spot unhealthy endpoints</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d6" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 6, Phase 3, End-to-End Webhook Verification: Verify outage and recovery. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="785" y="585" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="789" y="589" width="224" height="76" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="801" y="612" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 6</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="896.0" y="599.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="903.80" y="603.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 906.00 608.20 L 907.80 610.00 L 911.10 606.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="918.0" y="611.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="801" y="633" font-size="12.5" font-weight="600" fill="#111827">Verify outage and recovery</text>
+</g>
+</g>
+</svg>
+  </div>
+  <div class="hint-bar">
+    <span>Click any card to inspect its walkthrough, value statement, sample output, and connected edges. Press <strong>Esc</strong> to close.</span>
+    <span>Intent Map · Theme: <strong>default</strong></span>
+  </div>
+  <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
+  <section class="contract-section" aria-labelledby="shared-contract-title"><h2 id="shared-contract-title">Shared Contract</h2><div class="table-wrap"><table class="contract-table"><caption class="sr-only">Names, schemas and settings shared across slices, with the slice that owns each and the slices that consume it.</caption><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Value / Signature</th><th scope="col">Owner Slice</th><th scope="col">Consumers</th></tr></thead><tbody><tr><td><code>X-Webhook-Signature</code></td><td>header</td><td><code>v1=HMAC-SHA256(secret, timestamp + &#x27;.&#x27; + body)</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span> <span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr><tr><td><code>delivery_attempt</code></td><td>schema</td><td><code>{ delivery_id, event_id, endpoint_id, attempt, status_code, attempted_at, next_retry_at }</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span> <span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr><tr><td><code>dead_letter_entry</code></td><td>schema</td><td><code>{ event_id, endpoint_id, attempts, last_error, dead_lettered_at }</code></td><td><span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr><tr><td><code>endpoint_health</code></td><td>status</td><td><code>healthy | failing | paused</code></td><td><span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr></tbody></table></div></section>
+</main>
+<script type="application/json" id="map-data">{"approval": {"required": true, "state": "proposed"}, "demos": [{"acceptance_criteria": ["Each delivery carries X-Webhook-Id, X-Webhook-Timestamp and X-Webhook-Signature headers.", "The signature verifies with the endpoint's current secret.", "A successful 2xx response marks the delivery as delivered."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d1-a1", "intervention": "none", "summary": "Publish an order.paid event and run the delivery worker once", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d1-a2", "intervention": "none", "summary": "Assert the receiver got a POST whose signature verifies and the delivery is marked delivered", "surfaces": ["api"]}], "demo": 1, "demo_line": "Publish an order.paid event and watch the delivery worker POST it to the test receiver with a valid signature header.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d1", "lane_id": "slice-1", "name": "Sign and deliver an event", "observable": "Run the delivery worker against a local test receiver, publish an order.paid event, and observe the receiver log the POST with an X-Webhook-Signature header that verifies against the endpoint secret.", "phase": 1, "sample_output": {"body": "$ webhook-worker --once\n[worker] picked up evt_7f3a (order.paid) for endpoint ep_42\n[receiver] POST /hooks/orders 200 OK\n  X-Webhook-Id: evt_7f3a\n  X-Webhook-Timestamp: 1797696000\n  X-Webhook-Signature: v1=5f2c...9ab1\n[receiver] signature verified (HMAC-SHA256)\n[worker] delivery dlv_1001 marked delivered in 412 ms", "heading": "Receiver log for a signed delivery"}, "status": "Planned", "status_tone": "neutral", "value_statement": "Receivers can trust that every webhook really came from the platform and was not altered in transit."}, {"acceptance_criteria": ["Failed deliveries retry on the documented backoff schedule.", "After the final failed attempt the event is stored in the dead-letter queue with the last error.", "No event is dropped without a delivery record."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d2-a1", "intervention": "none", "summary": "Run the worker against a receiver returning 500 and assert the retry attempts and backoff", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d2-a2", "intervention": "none", "summary": "Assert the event is present in the dead-letter queue with its failure reason", "surfaces": ["api"]}], "demo": 2, "demo_line": "Point an endpoint at a receiver that returns 500 and watch the worker retry with backoff, then move the event to the dead-letter queue.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d2", "lane_id": "slice-2", "name": "Retry failures into dead-letter", "observable": "Configure the test receiver to return HTTP 500, publish an event, and observe the retry schedule in the worker log followed by the event appearing in the dead-letter queue after the final attempt.", "phase": 1, "sample_output": {"body": "[worker] dlv_1002 attempt 1 -> 500 (retry in 30s)\n[worker] dlv_1002 attempt 2 -> 500 (retry in 2m)\n[worker] dlv_1002 attempt 3 -> 500 (retry in 10m)\n[worker] dlv_1002 attempt 4 -> 500 (retry in 1h)\n[worker] dlv_1002 attempt 5 -> 500 (giving up)\n[dlq] evt_8b10 moved to dead-letter: endpoint ep_43 returned 500 on 5 attempts", "heading": "Retry schedule and dead-letter entry"}, "status": "Planned", "status_tone": "neutral", "value_statement": "Temporary endpoint outages never silently lose events; failed deliveries are retried and then kept for later replay."}, {"acceptance_criteria": ["The log lists deliveries with status, event type and attempt count.", "Filtering by endpoint and status narrows the list.", "Opening a delivery shows every attempt with response code and timing."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d3-a1", "intervention": "person", "summary": "Open the Delivery Log page in the browser and filter by endpoint and status", "surfaces": ["ui"]}, {"driver": "human-driven", "execution": "INTERACTIVE", "id": "d3-a2", "intervention": "person", "summary": "Click a failed delivery and read its attempt history on screen", "surfaces": ["ui"]}], "demo": 3, "demo_line": "Open the Delivery Log page, filter by endpoint, and inspect one delivery's attempts and response codes.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable.", "Any step whose input or output is meant for human eyes, including a status badge, a rendered refusal message, or a console display, is INTERACTIVE."], "id": "d3", "lane_id": "slice-3", "name": "Browse the delivery log", "observable": "In the browser, open the Delivery Log page, choose endpoint ep_43 from the filter, and click a failed delivery to see each attempt with its timestamp, response code and next retry time.", "phase": 1, "sample_output": {"body": "Delivery Log            Filter: ep_43  [Failed v]\n--------------------------------------------------------------\n dlv_1002  evt_8b10  order.paid     Failed     5 attempts\n dlv_0998  evt_8a02  order.paid     Delivered  1 attempt\n\n dlv_1002 attempts:\n   #1  10:02:11  500  retry 10:02:41\n   #2  10:02:41  500  retry 10:04:41\n   ...\n   #5  11:14:41  500  moved to dead-letter", "heading": "Delivery Log page (endpoint ep_43)"}, "status": "Planned", "status_tone": "neutral", "value_statement": "Developers can see exactly which events were delivered, retried or failed without digging through server logs."}, {"acceptance_criteria": ["Replay resends the original payload with a new timestamp and signature.", "Successfully replayed events leave the dead-letter queue.", "The CLI exits non-zero if any replay fails and reports which events remain."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d4-a1", "intervention": "none", "summary": "Run the replay CLI and assert exit code 0 and an empty dead-letter queue", "surfaces": ["api"]}], "demo": 4, "demo_line": "Fix the receiver, run the replay CLI for endpoint ep_43, and confirm the dead-lettered events are delivered with fresh signatures.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d4", "lane_id": "slice-2", "name": "Replay dead-lettered events", "observable": "Restore the test receiver to return 200, run `webhook replay --endpoint ep_43 --all`, and check the CLI's exit code and JSON replay report, then confirm through the API that the receiver accepted each replayed delivery with a valid signature.", "phase": 2, "sample_output": {"body": "$ webhook replay --endpoint ep_43 --all\nReplaying 3 dead-lettered events for ep_43...\n  evt_8b10  order.paid       -> 200 delivered (dlv_1010)\n  evt_8b14  order.refunded   -> 200 delivered (dlv_1011)\n  evt_8b19  order.paid       -> 200 delivered (dlv_1012)\nDone: 3 replayed, 0 failed. Dead-letter queue for ep_43 is empty.", "heading": "Replay CLI session"}, "status": "Waiting on Demo 2", "status_tone": "neutral", "value_statement": "After fixing an endpoint, developers can resend every missed event with one command instead of rebuilding payloads by hand."}, {"acceptance_criteria": ["Endpoints are listed with a health status and recent failure rate.", "An endpoint exceeding the failure threshold is marked Failing.", "Pausing an endpoint changes its badge to Paused and holds new deliveries."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d5-a1", "intervention": "person", "summary": "Open the Endpoint Health page and check the Failing badge on the broken endpoint", "surfaces": ["ui", "badge"]}, {"driver": "human-driven", "execution": "INTERACTIVE", "id": "d5-a2", "intervention": "person", "summary": "Click Pause and watch the status badge change to Paused", "surfaces": ["ui", "badge"]}], "demo": 5, "demo_line": "Open the Endpoint Health page, see ep_43 flagged as failing, and pause deliveries to it.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable.", "Any step whose input or output is meant for human eyes, including a status badge, a rendered refusal message, or a console display, is INTERACTIVE."], "id": "d5", "lane_id": "slice-3", "name": "Spot unhealthy endpoints", "observable": "In the browser, open the Endpoint Health page, see ep_43 marked Failing with its recent failure rate, click Pause, and watch the status badge change to Paused.", "phase": 2, "sample_output": {"body": "Endpoint Health\n--------------------------------------------------\n ep_42  https://shop.example.com/hooks    Healthy   0.0% failed\n ep_43  https://billing.example.net/hooks Failing  83.3% failed   [Pause]\n ep_44  https://crm.example.org/events    Healthy   1.2% failed\n\nAfter clicking Pause on ep_43:\n ep_43  https://billing.example.net/hooks Paused    deliveries held", "heading": "Endpoint Health page"}, "status": "Waiting on Demo 3", "status_tone": "neutral", "value_statement": "Teams notice a broken endpoint quickly and can pause or re-enable it without contacting support."}, {"acceptance_criteria": ["All events are either delivered or visible in the dead-letter queue; none are lost.", "Replay after recovery delivers every dead-lettered event.", "The delivery log matches the verification suite's records."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d6-a1", "intervention": "none", "summary": "Run the end-to-end outage-and-recovery suite and assert all checks pass with exit code 0", "surfaces": ["api"]}], "demo": 6, "demo_line": "Run the end-to-end scenario: deliver events, fail the endpoint, watch retries and dead-lettering, recover, replay, and confirm the delivery log matches.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d6", "lane_id": "merge-1", "name": "Verify outage and recovery", "observable": "Run the end-to-end verification suite, which sends events to a healthy receiver, makes it fail, restores it and replays; then compare the suite's delivery records with the Delivery Log API output.", "phase": 3, "sample_output": {"body": "$ webhook-e2e --scenario outage-recovery\n  [1/5] 10 events delivered to healthy endpoint           PASS\n  [2/5] endpoint returns 500: retries follow backoff      PASS\n  [3/5] exhausted events stored in dead-letter queue      PASS\n  [4/5] endpoint restored: replay delivers 4 events       PASS\n  [5/5] delivery log matches suite records (14 delivered) PASS\nRESULT: 5/5 checks passed, 0 events lost", "heading": "End-to-end verification suite"}, "status": "Waiting on Demos 1, 4 and 5", "status_tone": "neutral", "value_statement": "Customers get every event exactly as promised, even when their endpoint goes down and comes back."}], "edges": [{"from": "d1", "intent": "End-to-end verification relies on deliveries being signed and recorded exactly as Demo 1 proves.", "label": "Signed delivery", "to": "d6"}, {"from": "d2", "intent": "Replay reads the dead-letter records and failure reasons that Demo 2 creates.", "label": "Dead-letter entries", "to": "d4"}, {"from": "d3", "intent": "Endpoint health is computed from the delivery attempts shown in the Delivery Log.", "label": "Delivery records", "to": "d5"}, {"from": "d4", "intent": "The recovery step of end-to-end verification uses the replay behavior Demo 4 proves.", "label": "Replay after recovery", "to": "d6"}, {"from": "d5", "intent": "Verification checks that failing and paused endpoints are reported the way Demo 5 shows.", "label": "Health status & pause", "to": "d6"}], "epic": {"id": "epic-104-webhook-delivery", "number": 104, "outcome": "A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter queue when the endpoint fails, and can replay missed events from a CLI or the delivery log.", "title": "Reliable Webhook Delivery & Retry System"}, "kind": "epic-map", "lanes": [{"id": "slice-1", "kind": "slice", "name": "Signing & Delivery Worker"}, {"id": "slice-2", "kind": "slice", "name": "Dead-Letter Queue & Replay CLI"}, {"id": "slice-3", "kind": "slice", "name": "Endpoint Health & Delivery Log UI"}, {"id": "merge-1", "kind": "merge", "name": "End-to-End Webhook Verification", "span": [1, 3]}], "phases": [{"phase": 1, "working": "Events are signed and delivered, failed deliveries land in the dead-letter queue, and the delivery log records every attempt."}, {"phase": 2, "working": "Operators can replay dead-lettered events, and the endpoint health page shows failing endpoints at a glance."}, {"phase": 3, "working": "A full outage-and-recovery run shows delivery, retries, dead-lettering, replay, and the delivery log working together."}], "shared_contract": [{"consumers": ["slice-1", "slice-2", "merge-1"], "kind": "header", "name": "X-Webhook-Signature", "owner_slice": "slice-1", "value_or_signature": "v1=HMAC-SHA256(secret, timestamp + '.' + body)"}, {"consumers": ["slice-1", "slice-2", "slice-3", "merge-1"], "kind": "schema", "name": "delivery_attempt", "owner_slice": "slice-1", "value_or_signature": "{ delivery_id, event_id, endpoint_id, attempt, status_code, attempted_at, next_retry_at }"}, {"consumers": ["slice-2", "slice-3", "merge-1"], "kind": "schema", "name": "dead_letter_entry", "owner_slice": "slice-2", "value_or_signature": "{ event_id, endpoint_id, attempts, last_error, dead_lettered_at }"}, {"consumers": ["slice-3", "merge-1"], "kind": "status", "name": "endpoint_health", "owner_slice": "slice-3", "value_or_signature": "healthy | failing | paused"}], "template": "epic-map-v3", "version": 1}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("map-data").textContent);
+  var panel = document.getElementById("detail-panel");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".map-card"));
+  var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
+  var selectedId = null;
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setExpanded(cid, open) {
+    cards.forEach(function (c) {
+      c.setAttribute("aria-expanded", (open && c.getAttribute("data-card-id") === cid) ? "true" : "false");
+    });
+  }
+
+  function cardById(cid) {
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-card-id") === cid) return cards[i];
+    }
+    return null;
+  }
+
+  function clearSelection(returnFocus) {
+    var prev = selectedId;
+    selectedId = null;
+    setExpanded(null, false);
+    cards.forEach(function (c) { c.classList.remove("is-selected"); });
+    edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
+    panel.hidden = true;
+    panel.innerHTML = "";
+    if (returnFocus && prev) {
+      var el = cardById(prev);
+      if (el) el.focus();
+    }
+  }
+
+  function renderEpicDetail(demo, accent) {
+    var lanes = data.lanes || [];
+    var lane = null;
+    for (var i = 0; i < lanes.length; i++) {
+      if (lanes[i].id === demo.lane_id) { lane = lanes[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === demo.id; });
+    var outgoing = edges.filter(function (e) { return e.from === demo.id; });
+    var byId = {};
+    (data.demos || []).forEach(function (d) { byId[d.id] = d; });
+
+    var execKind = demo.execution || "INTERACTIVE";
+    var execLower = String(execKind).toLowerCase();
+    var reasons = demo.execution_reasons || [];
+    var reasonText = reasons.length
+      ? reasons.join(" ")
+      : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
+    var statusHtml = demo.status
+      ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
+      : "";
+
+    var sampleHtml = "";
+    if (demo.sample_output) {
+      var sHead = typeof demo.sample_output === "object" ? (demo.sample_output.heading || "Sample Output") : "Sample Output";
+      var sBody = typeof demo.sample_output === "object" ? (demo.sample_output.body || "") : String(demo.sample_output);
+      sampleHtml = '<div class="detail-block"><h3>' + esc(sHead) + '</h3>' +
+        '<pre class="sample-output">' + esc(sBody) + '</pre></div>';
+    }
+
+    var criteriaHtml = "";
+    if (demo.acceptance_criteria && demo.acceptance_criteria.length) {
+      var items = demo.acceptance_criteria.map(function (c) {
+        return "<li>" + esc(c) + "</li>";
+      }).join("");
+      criteriaHtml = '<div class="detail-block"><h3>Acceptance Criteria</h3>' +
+        '<ul class="detail-list">' + items + '</ul></div>';
+    }
+
+    var edgesHtml = "";
+    if (incoming.length || outgoing.length) {
+      var parts = [];
+      incoming.forEach(function (e) {
+        var src = byId[e.from];
+        var srcLabel = src ? ("Demo " + src.demo + " (" + src.name + ")") : e.from;
+        parts.push('<div class="edge-chip"><strong>From ' + esc(srcLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      outgoing.forEach(function (e) {
+        var dst = byId[e.to];
+        var dstLabel = dst ? ("Demo " + dst.demo + " (" + dst.name + ")") : e.to;
+        parts.push('<div class="edge-chip"><strong>To ' + esc(dstLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      edgesHtml = '<div class="detail-block"><h3>Connected Edges</h3>' + parts.join("") + '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">Demo ' + esc(demo.demo) +
+            ' · Phase ' + esc(demo.phase) + ' · ' + esc(lane ? lane.name : demo.lane_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(demo.name) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          statusHtml +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Value Statement</h3>' +
+          '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
+          '<h3>What you see when you watch this demo</h3>' +
+          '<p>' + esc(demo.observable) + '</p>' +
+          '<h3>Execution Classification</h3>' +
+          '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+        '</div>' +
+        '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
+      '</div>';
+  }
+
+  function renderInitiativeDetail(epic, accent) {
+    var tracks = data.tracks || [];
+    var track = null;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i].id === epic.track_id) { track = tracks[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === epic.id; });
+    var outgoing = edges.filter(function (e) { return e.from === epic.id; });
+    var byId = {};
+    (data.epics || []).forEach(function (ep) { byId[ep.id] = ep; });
+
+    var statePill = epic.approval_state
+      ? '<span class="html-pill neutral">' + esc(String(epic.approval_state).toUpperCase()) + '</span>'
+      : "";
+    var mapRef = "";
+    if (typeof epic.epic_map === "string" && epic.epic_map) {
+      mapRef = '<p><a href="' + esc(epic.epic_map) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>';
+    } else if (epic.epic_map && epic.epic_map.url) {
+      mapRef = '<p><a href="' + esc(epic.epic_map.url) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>';
+    }
+
+    var edgeItems = [];
+    incoming.forEach(function (e) {
+      var src = byId[e.from];
+      edgeItems.push('<div class="edge-chip"><strong>After ' + esc(src ? src.title : e.from) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+    outgoing.forEach(function (e) {
+      var dst = byId[e.to];
+      edgeItems.push('<div class="edge-chip"><strong>Unblocks ' + esc(dst ? dst.title : e.to) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+
+    var coordPrefix = epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id);
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">' + coordPrefix +
+            ' · Layer ' + esc(epic.layer) + ' · ' + esc(track ? track.name : epic.track_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(epic.title) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          statePill +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Client-Facing Outcome</h3>' +
+          '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          mapRef +
+        '</div>' +
+        '<div class="detail-block">' +
+          '<h3>Cross-Epic Dependencies</h3>' +
+          (edgeItems.length ? edgeItems.join("") : "<p>No cross-epic dependencies.</p>") +
+        '</div>' +
+      '</div>';
+  }
+
+  function execIcon(kind) {
+    if (kind === "DETERMINISTIC") {
+      return '<svg class="pill-icon" data-icon="check-box" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+        '<rect x="0.8" y="0.8" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+        '<path d="M 3.0 5.7 L 4.8 7.5 L 8.1 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    return '<svg class="pill-icon" data-icon="cursor" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+      '<path d="M 2.2 0.8 L 2.2 9.6 L 4.5 7.4 L 6.1 10.4 L 7.7 9.6 L 6.1 6.7 L 9.2 6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg>';
+  }
+
+  function selectCard(cardEl) {
+    var cid = cardEl.getAttribute("data-card-id");
+    if (selectedId === cid) {
+      clearSelection(false);
+      return;
+    }
+    selectedId = cid;
+    setExpanded(cid, true);
+    cards.forEach(function (c) {
+      if (c.getAttribute("data-card-id") === cid) {
+        c.classList.add("is-selected");
+      } else {
+        c.classList.remove("is-selected");
+      }
+    });
+    edgeEls.forEach(function (e) {
+      var connected = e.getAttribute("data-from") === cid || e.getAttribute("data-to") === cid;
+      e.classList.toggle("is-connected", connected);
+      e.classList.toggle("is-dimmed", !connected);
+    });
+
+    var accent = cardEl.getAttribute("data-accent") || "#1084FE";
+    if (data.kind === "initiative-map") {
+      var epics = data.epics || [];
+      for (var i = 0; i < epics.length; i++) {
+        if (epics[i].id === cid) { renderInitiativeDetail(epics[i], accent); break; }
+      }
+    } else {
+      var demos = data.demos || [];
+      for (var j = 0; j < demos.length; j++) {
+        if (demos[j].id === cid) { renderEpicDetail(demos[j], accent); break; }
+      }
+    }
+    panel.hidden = false;
+    var closeBtn = document.getElementById("close-detail");
+    if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
+  }
+
+  cards.forEach(function (cardEl) {
+    cardEl.addEventListener("click", function () { selectCard(cardEl); });
+    cardEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selectCard(cardEl);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+})();
+</script>
+</body>
+</html>

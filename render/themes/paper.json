@@ -1,0 +1,88 @@
+{
+  "kind": "map-theme",
+  "template": "map-theme-v1",
+  "name": "paper",
+  "colors": {
+    "background": "#f7f4ef",
+    "surface": "#ffffff",
+    "surfaceSubtle": "#efeae2",
+    "text": "#1c1917",
+    "textMuted": "#57534e",
+    "textOnAccent": "#ffffff",
+    "phaseHeaderFill": "#ffffff",
+    "phaseHeaderBorder": "#a8a29e",
+    "phaseHeaderInk": "#1c1917",
+    "columnGuide": "#d6d3d1",
+    "arrow": "#57534e",
+    "arrowActive": "#1c1917",
+    "boxFill": "#ffffff",
+    "panelBorder": "#d6d3d1",
+    "codeBg": "#efeae2",
+    "lanes": {
+      "slice": [
+        "#0f766e",
+        "#1d4ed8",
+        "#b45309",
+        "#6d28d9"
+      ],
+      "track": [
+        "#0f766e",
+        "#1d4ed8",
+        "#b45309",
+        "#6d28d9"
+      ],
+      "merge": "#78716c",
+      "bandOpacity": 0.08,
+      "bandBorderOpacity": 0.28,
+      "mergeBarOpacity": 0.1
+    },
+    "badges": {
+      "INTERACTIVE": {
+        "fill": "#7c2d12",
+        "ink": "#fff7ed",
+        "border": "#7c2d12",
+        "dot": "#fed7aa",
+        "selectedFill": "#431407",
+        "selectedInk": "#fff7ed",
+        "selectedBorder": "#fed7aa",
+        "selectedDot": "#fed7aa",
+        "icon": "eye"
+      },
+      "DETERMINISTIC": {
+        "fill": "#134e4a",
+        "ink": "#f0fdfa",
+        "border": "#134e4a",
+        "dot": "#99f6e4",
+        "selectedFill": "#042f2e",
+        "selectedInk": "#f0fdfa",
+        "selectedBorder": "#99f6e4",
+        "selectedDot": "#99f6e4",
+        "icon": "gear"
+      },
+      "APPROVED": {
+        "fill": "#dcfce7",
+        "ink": "#166534",
+        "border": "#15803d"
+      },
+      "PROPOSED": {
+        "fill": "#fef3c7",
+        "ink": "#92400e",
+        "border": "#b45309"
+      }
+    }
+  },
+  "shapes": {
+    "boxRadius": 10,
+    "laneRadius": 12,
+    "headerRadius": 8,
+    "borderWidth": 2,
+    "selectedBorderWidth": 2.5,
+    "mergeBarDash": "6 4",
+    "columnGuideDash": "3 4",
+    "phaseHeaderWeight": 700
+  },
+  "typography": {
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    "monoFamily": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+  }
+}

@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intent Map · platform-modernization-200 — Multi-Region Platform Modernization (#200)</title>
+<style>
+:root {
+  --bg: #fcfcfc;
+  --surface: #ffffff;
+  --surface-subtle: #f3f4f6;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --border: #d1d5db;
+  --code-bg: #f3f4f6;
+  --arrow: #6b7280;
+  --arrow-active: #111827;
+  --int-fill: #FEF3C7;
+  --int-ink: #92400E;
+  --int-border: #D97706;
+  --int-sel-fill: #B45309;
+  --int-sel-ink: #FFFFFF;
+  --int-sel-border: #FEF3C7;
+  --int-sel-dot: #FEF3C7;
+  --det-fill: #DBEAFE;
+  --det-ink: #1E40AF;
+  --det-border: #2563EB;
+  --det-sel-fill: #1D4ED8;
+  --det-sel-ink: #FFFFFF;
+  --det-sel-border: #DBEAFE;
+  --det-sel-dot: #DBEAFE;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px 24px 40px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+.page-shell {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.initiative-banner {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+}
+.map-frame {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  padding: 6px;
+}
+.epic-map-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.page-header { margin: 0 0 12px; }
+.page-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+.page-header .page-outcome {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.legend-inline {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.map-card {
+  cursor: pointer;
+  outline: none;
+}
+.map-card .card-focus {
+  opacity: 0;
+  pointer-events: none;
+}
+.map-card:focus-visible .card-focus {
+  opacity: 1;
+}
+.close-btn:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.map-card .card-bg {
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}
+.map-card:hover .card-bg,
+.map-card:focus-visible .card-bg {
+  filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.14));
+}
+.map-card.is-selected .card-bg {
+  stroke-width: 3.2;
+  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.18));
+}
+.map-card.is-selected .card-pill .pill-bg {
+  fill: var(--text);
+  stroke: var(--text);
+}
+.map-card.is-selected .card-pill .pill-text {
+  fill: var(--bg);
+}
+.map-card.is-selected .card-pill {
+  color: var(--bg) !important;
+}
+.edge-path {
+  transition: stroke 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
+}
+.edge-path.is-connected {
+  stroke: var(--arrow-active);
+  stroke-width: 2.5;
+  marker-end: url(#arrow-head-active);
+}
+.edge-path.is-dimmed {
+  opacity: 0.28;
+}
+.hint-bar {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail-panel {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+.detail-panel[hidden] { display: none; }
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.detail-coord {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.detail-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+.detail-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.html-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid transparent;
+}
+.html-pill.interactive,
+.html-pill.deterministic,
+.html-pill.exec-pill {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.html-pill .pill-icon { flex: none; }
+.html-pill.neutral {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border);
+}
+.close-btn {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.detail-block h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+.detail-block p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.sample-output {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.detail-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.detail-list li {
+  margin-bottom: 5px;
+}
+.edge-chip {
+  display: block;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.edge-chip strong { color: var(--text); }
+.edge-chip .edge-intent {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.contract-section {
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.contract-section h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.table-wrap { overflow-x: auto; }
+.contract-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.contract-table th, .contract-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.contract-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}
+.slice-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.slice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--chip-accent, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--chip-accent, transparent) 10%, transparent);
+}
+.slice-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-accent, var(--text-muted));
+  flex: none;
+}
+.slice-chip-plain { border-style: dashed; }
+.contract-table code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<main class="page-shell" id="main">
+  <header class="page-header sr-only">
+    <h1>Multi-Region Platform Modernization (#200)</h1>
+    <p class="page-outcome">Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability.</p>
+  </header>
+  
+  <div class="initiative-banner" role="note" aria-label="Initiative map notice"><strong>Informational only. No approval gate.</strong> Each epic below is approved on its own epic map before implementation begins.</div>
+  <div class="map-frame">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1071 703" width="1071" height="703" class="epic-map-svg" data-kind="initiative-map" role="group" aria-labelledby="map-svg-title" aria-describedby="map-svg-desc" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fcfcfc;">
+<title id="map-svg-title">Multi-Region Platform Modernization (#200)</title>
+<desc id="map-svg-desc">Initiative map with 4 tracks, 3 layers and 6 epics. Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability. Informational only; no approval gate.</desc>
+<defs>
+<marker id="arrow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6b7280"/></marker>
+<marker id="arrow-head-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#111827"/></marker>
+</defs>
+<rect x="0" y="0" width="1071" height="703" fill="#fcfcfc"/>
+<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="#111827">Multi-Region Platform Modernization (#200)</text>
+<g class="intent-block" role="note" aria-label="Intent">
+<rect class="intent-bg" x="24" y="48" width="1023" height="55" rx="10" fill="#f3f4f6"/>
+<rect class="intent-accent" x="24" y="48" width="10" height="55" rx="3" fill="#111827"/>
+<rect class="intent-bg-cover" x="28" y="48" width="8" height="55" fill="#f3f4f6"/>
+<text class="intent-eyebrow" x="44.0" y="67.0" font-size="10" font-weight="800" letter-spacing="1.6" fill="#111827">INTENT</text>
+<text class="map-subtitle" x="44.0" y="86.5" font-size="14.5" font-weight="600" fill="#111827">Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability.</text>
+</g>
+<g class="column-guides">
+<line x1="331.0" y1="163" x2="331.0" y2="679" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="623.0" y1="163" x2="623.0" y2="679" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="915.0" y1="163" x2="915.0" y2="679" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+</g>
+<g class="phase-headers">
+<rect x="199" y="119" width="264" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="331.0" y="143.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Layer 1</text>
+<rect x="491" y="119" width="264" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="623.0" y="143.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Layer 2</text>
+<rect x="783" y="119" width="264" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="915.0" y="143.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Layer 3</text>
+</g>
+<g class="lanes">
+<g class="lane-band" data-lane-id="traffic">
+<rect x="24" y="173" width="1023" height="116" rx="12" fill="#1084FE" fill-opacity="0.08"/>
+<rect x="24" y="173" width="1023" height="116" rx="12" fill="none" stroke="#1084FE" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="173" width="7" height="116" rx="3.5" fill="#1084FE"/>
+<text x="42" y="225.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">TRACK</text>
+<text x="42" y="242.0" font-size="13" font-weight="700" fill="#111827">Traffic &amp; Routing</text>
+</g>
+<g class="lane-band" data-lane-id="data">
+<rect x="24" y="303" width="1023" height="116" rx="12" fill="#FF9800" fill-opacity="0.08"/>
+<rect x="24" y="303" width="1023" height="116" rx="12" fill="none" stroke="#FF9800" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="303" width="7" height="116" rx="3.5" fill="#FF9800"/>
+<text x="42" y="355.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">TRACK</text>
+<text x="42" y="372.0" font-size="13" font-weight="700" fill="#111827">Data &amp; Replication</text>
+</g>
+<g class="lane-band" data-lane-id="operations">
+<rect x="24" y="433" width="1023" height="116" rx="12" fill="#8B5CF6" fill-opacity="0.08"/>
+<rect x="24" y="433" width="1023" height="116" rx="12" fill="none" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="433" width="7" height="116" rx="3.5" fill="#8B5CF6"/>
+<text x="42" y="485.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">TRACK</text>
+<text x="42" y="502.0" font-size="13" font-weight="700" fill="#111827">Operations</text>
+</g>
+<g class="lane-band" data-lane-id="launch">
+<rect x="24" y="563" width="1023" height="116" rx="12" fill="#00BCA6" fill-opacity="0.08"/>
+<rect x="24" y="563" width="1023" height="116" rx="12" fill="none" stroke="#00BCA6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="563" width="7" height="116" rx="3.5" fill="#00BCA6"/>
+<text x="42" y="615.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">MERGE</text>
+<text x="42" y="632.0" font-size="13" font-weight="700" fill="#111827">Launch Readiness</text>
+</g>
+</g>
+<g class="merge-rails">
+<g class="merge-rail" data-lane-id="launch">
+<line class="merge-rail-line" x1="213.0" y1="621.0" x2="741.0" y2="621.0" stroke="#00BCA6" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round"/>
+<circle class="merge-rail-node" cx="213.0" cy="621.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="331.0" cy="621.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="623.0" cy="621.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<circle class="merge-rail-node" cx="741.0" cy="621.0" r="3.2" fill="#fcfcfc" stroke="#00BCA6" stroke-width="1.6"/>
+<rect class="merge-rail-label-bg" x="376.8" y="610.0" width="200.4" height="22" rx="11.0" fill="#ffffff" stroke="#00BCA6" stroke-width="1.2"/>
+<text class="merge-rail-label" x="477.0" y="625.0" text-anchor="middle" font-size="11" font-weight="700" fill="#111827">Wait for earlier tracks to finish</text>
+</g>
+</g>
+<g class="edges">
+<path class="edge-path" data-from="data-replication" data-to="regional-failover" d="M 449.0 361.0 L 505.0 361.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="unified-telemetry" data-to="zero-downtime-deploys" d="M 449.0 491.0 L 505.0 491.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="regional-routing" data-to="launch-readiness" d="M 449.0 231.0 L 780.0 231.0 Q 787.0 231.0 787.0 238.0 L 787.0 591.0 Q 787.0 596.0 792.0 596.0 L 797.0 596.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="regional-failover" data-to="launch-readiness" d="M 741.0 361.0 L 780.0 361.0 Q 787.0 361.0 787.0 368.0 L 787.0 616.0 Q 787.0 621.0 792.0 621.0 L 797.0 621.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-from="zero-downtime-deploys" data-to="launch-readiness" d="M 741.0 491.0 L 780.0 491.0 Q 787.0 491.0 787.0 498.0 L 787.0 641.0 Q 787.0 646.0 792.0 646.0 L 797.0 646.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+</g>
+<g class="cards">
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="regional-routing" data-accent="#1084FE" aria-label="Epic #201, Layer 1, Track Traffic &amp; Routing: Route users to nearest region. Approved. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="209" y="188" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="213" y="192" width="236" height="78" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="225" y="215" font-size="12.5" font-weight="800" fill="#1084FE">Epic #201</text>
+<g class="pill card-pill pill-approved" data-pill-kind="APPROVED" style="color: #166534"><rect class="pill-bg" x="357.0" y="202.0" width="82" height="18" rx="9.0" fill="#DCFCE7" stroke="#16A34A" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 366.20 206.30 L 366.20 215.10 L 368.50 212.90 L 370.10 215.90 L 371.70 215.10 L 370.10 212.20 L 373.20 212.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="379.0" y="214.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#166534">APPROVED</text></g>
+<text class="card-title" x="225" y="236" font-size="12.5" font-weight="600" fill="#111827">Route users to nearest region</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="data-replication" data-accent="#FF9800" aria-label="Epic #202, Layer 1, Track Data &amp; Replication: Replicate data across regions. Approved. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="209" y="318" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="213" y="322" width="236" height="78" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="225" y="345" font-size="12.5" font-weight="800" fill="#FF9800">Epic #202</text>
+<g class="pill card-pill pill-approved" data-pill-kind="APPROVED" style="color: #166534"><rect class="pill-bg" x="357.0" y="332.0" width="82" height="18" rx="9.0" fill="#DCFCE7" stroke="#16A34A" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 366.20 336.30 L 366.20 345.10 L 368.50 342.90 L 370.10 345.90 L 371.70 345.10 L 370.10 342.20 L 373.20 342.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="379.0" y="344.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#166534">APPROVED</text></g>
+<text class="card-title" x="225" y="366" font-size="12.5" font-weight="600" fill="#111827">Replicate data across regions</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="unified-telemetry" data-accent="#8B5CF6" aria-label="Epic #203, Layer 1, Track Operations: Unified regional telemetry. Proposed. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="209" y="448" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="213" y="452" width="236" height="78" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="225" y="475" font-size="12.5" font-weight="800" fill="#8B5CF6">Epic #203</text>
+<g class="pill card-pill pill-proposed" data-pill-kind="PROPOSED" style="color: #92400E"><rect class="pill-bg" x="357.0" y="462.0" width="82" height="18" rx="9.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 366.20 466.30 L 366.20 475.10 L 368.50 472.90 L 370.10 475.90 L 371.70 475.10 L 370.10 472.20 L 373.20 472.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="379.0" y="474.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#92400E">PROPOSED</text></g>
+<text class="card-title" x="225" y="496" font-size="12.5" font-weight="600" fill="#111827">Unified regional telemetry</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="regional-failover" data-accent="#FF9800" aria-label="Epic #204, Layer 2, Track Data &amp; Replication: Fail over between regions. Proposed. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="501" y="318" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="505" y="322" width="236" height="78" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="517" y="345" font-size="12.5" font-weight="800" fill="#FF9800">Epic #204</text>
+<g class="pill card-pill pill-proposed" data-pill-kind="PROPOSED" style="color: #92400E"><rect class="pill-bg" x="649.0" y="332.0" width="82" height="18" rx="9.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 658.20 336.30 L 658.20 345.10 L 660.50 342.90 L 662.10 345.90 L 663.70 345.10 L 662.10 342.20 L 665.20 342.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="671.0" y="344.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#92400E">PROPOSED</text></g>
+<text class="card-title" x="517" y="366" font-size="12.5" font-weight="600" fill="#111827">Fail over between regions</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="zero-downtime-deploys" data-accent="#8B5CF6" aria-label="Epic #205, Layer 2, Track Operations: Zero-downtime regional deploys. Proposed. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="501" y="448" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="505" y="452" width="236" height="78" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="517" y="475" font-size="12.5" font-weight="800" fill="#8B5CF6">Epic #205</text>
+<g class="pill card-pill pill-proposed" data-pill-kind="PROPOSED" style="color: #92400E"><rect class="pill-bg" x="649.0" y="462.0" width="82" height="18" rx="9.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 658.20 466.30 L 658.20 475.10 L 660.50 472.90 L 662.10 475.90 L 663.70 475.10 L 662.10 472.20 L 665.20 472.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="671.0" y="474.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#92400E">PROPOSED</text></g>
+<text class="card-title" x="517" y="496" font-size="12.5" font-weight="600" fill="#111827">Zero-downtime regional deploys</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="launch-readiness" data-accent="#00BCA6" aria-label="Epic #206, Layer 3, Track Launch Readiness: Multi-region launch readiness. Proposed. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" x="793" y="578" width="244" height="86" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="797" y="582" width="236" height="78" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="809" y="605" font-size="12.5" font-weight="800" fill="#00BCA6">Epic #206</text>
+<g class="pill card-pill pill-proposed" data-pill-kind="PROPOSED" style="color: #92400E"><rect class="pill-bg" x="941.0" y="592.0" width="82" height="18" rx="9.0" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 950.20 596.30 L 950.20 605.10 L 952.50 602.90 L 954.10 605.90 L 955.70 605.10 L 954.10 602.20 L 957.20 602.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="963.0" y="604.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#92400E">PROPOSED</text></g>
+<text class="card-title" x="809" y="626" font-size="12.5" font-weight="600" fill="#111827">Multi-region launch readiness</text>
+</g>
+</g>
+</svg>
+  </div>
+  <div class="hint-bar">
+    <span>Click any card to inspect its walkthrough, value statement, sample output, and connected edges. Press <strong>Esc</strong> to close.</span>
+    <span>Intent Map · Theme: <strong>default</strong></span>
+  </div>
+  <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
+  
+</main>
+<script type="application/json" id="map-data">{"approval": {"required": false}, "edges": [{"from": "data-replication", "intent": "Failover depends on data already being replicated between regions.", "label": "replicated data", "to": "regional-failover"}, {"from": "unified-telemetry", "intent": "Regional deploys use unified telemetry to decide whether to continue a rollout.", "label": "health signals", "to": "zero-downtime-deploys"}, {"from": "regional-routing", "intent": "Launch readiness relies on traffic reaching the nearest healthy region.", "label": "routing", "to": "launch-readiness"}, {"from": "regional-failover", "intent": "The game-day exercise verifies failover within the promised recovery time.", "label": "failover", "to": "launch-readiness"}, {"from": "zero-downtime-deploys", "intent": "Launch readiness requires releases that do not interrupt regional traffic.", "label": "deploys", "to": "launch-readiness"}], "epics": [{"approval_state": "approved", "epic_map": "epic-maps/regional-routing.json", "id": "regional-routing", "layer": 1, "number": 201, "summary": "Requests are routed to the nearest healthy region with automatic health checks.", "title": "Route users to nearest region", "track_id": "traffic"}, {"approval_state": "approved", "epic_map": "epic-maps/data-replication.json", "id": "data-replication", "layer": 1, "number": 202, "summary": "Customer data replicates between regions with measured lag.", "title": "Replicate data across regions", "track_id": "data"}, {"approval_state": "proposed", "epic_map": "epic-maps/unified-telemetry.json", "id": "unified-telemetry", "layer": 1, "number": 203, "summary": "Metrics, logs and traces from every region appear in one dashboard.", "title": "Unified regional telemetry", "track_id": "operations"}, {"approval_state": "proposed", "epic_map": "epic-maps/regional-failover.json", "id": "regional-failover", "layer": 2, "number": 204, "summary": "A region outage fails over reads and writes with bounded data loss.", "title": "Fail over between regions", "track_id": "data"}, {"approval_state": "proposed", "epic_map": "epic-maps/zero-downtime-deploys.json", "id": "zero-downtime-deploys", "layer": 2, "number": 205, "summary": "Releases roll out region by region without dropping requests.", "title": "Zero-downtime regional deploys", "track_id": "operations"}, {"approval_state": "proposed", "epic_map": "epic-maps/launch-readiness.json", "id": "launch-readiness", "layer": 3, "number": 206, "summary": "A game-day exercise proves routing, failover and deploys work together across regions.", "title": "Multi-region launch readiness", "track_id": "launch"}], "initiative": {"id": "platform-modernization-200", "summary": "Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability.", "title": "Multi-Region Platform Modernization (#200)"}, "kind": "initiative-map", "layers": [{"layer": 1, "summary": "Traffic routing, data replication, and telemetry foundations start in parallel."}, {"layer": 2, "summary": "Failover builds on replication, and zero-downtime deploys build on telemetry."}, {"layer": 3, "summary": "All tracks converge on the multi-region launch readiness review."}], "template": "initiative-map-v1", "tracks": [{"id": "traffic", "kind": "track", "name": "Traffic & Routing"}, {"id": "data", "kind": "track", "name": "Data & Replication"}, {"id": "operations", "kind": "track", "name": "Operations"}, {"id": "launch", "kind": "merge", "name": "Launch Readiness", "span": [1, 3]}], "version": 1}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("map-data").textContent);
+  var panel = document.getElementById("detail-panel");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".map-card"));
+  var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
+  var selectedId = null;
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setExpanded(cid, open) {
+    cards.forEach(function (c) {
+      c.setAttribute("aria-expanded", (open && c.getAttribute("data-card-id") === cid) ? "true" : "false");
+    });
+  }
+
+  function cardById(cid) {
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-card-id") === cid) return cards[i];
+    }
+    return null;
+  }
+
+  function clearSelection(returnFocus) {
+    var prev = selectedId;
+    selectedId = null;
+    setExpanded(null, false);
+    cards.forEach(function (c) { c.classList.remove("is-selected"); });
+    edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
+    panel.hidden = true;
+    panel.innerHTML = "";
+    if (returnFocus && prev) {
+      var el = cardById(prev);
+      if (el) el.focus();
+    }
+  }
+
+  function renderEpicDetail(demo, accent) {
+    var lanes = data.lanes || [];
+    var lane = null;
+    for (var i = 0; i < lanes.length; i++) {
+      if (lanes[i].id === demo.lane_id) { lane = lanes[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === demo.id; });
+    var outgoing = edges.filter(function (e) { return e.from === demo.id; });
+    var byId = {};
+    (data.demos || []).forEach(function (d) { byId[d.id] = d; });
+
+    var execKind = demo.execution || "INTERACTIVE";
+    var execLower = String(execKind).toLowerCase();
+    var reasons = demo.execution_reasons || [];
+    var reasonText = reasons.length
+      ? reasons.join(" ")
+      : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
+    var statusHtml = demo.status
+      ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
+      : "";
+
+    var sampleHtml = "";
+    if (demo.sample_output) {
+      var sHead = typeof demo.sample_output === "object" ? (demo.sample_output.heading || "Sample Output") : "Sample Output";
+      var sBody = typeof demo.sample_output === "object" ? (demo.sample_output.body || "") : String(demo.sample_output);
+      sampleHtml = '<div class="detail-block"><h3>' + esc(sHead) + '</h3>' +
+        '<pre class="sample-output">' + esc(sBody) + '</pre></div>';
+    }
+
+    var criteriaHtml = "";
+    if (demo.acceptance_criteria && demo.acceptance_criteria.length) {
+      var items = demo.acceptance_criteria.map(function (c) {
+        return "<li>" + esc(c) + "</li>";
+      }).join("");
+      criteriaHtml = '<div class="detail-block"><h3>Acceptance Criteria</h3>' +
+        '<ul class="detail-list">' + items + '</ul></div>';
+    }
+
+    var edgesHtml = "";
+    if (incoming.length || outgoing.length) {
+      var parts = [];
+      incoming.forEach(function (e) {
+        var src = byId[e.from];
+        var srcLabel = src ? ("Demo " + src.demo + " (" + src.name + ")") : e.from;
+        parts.push('<div class="edge-chip"><strong>From ' + esc(srcLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      outgoing.forEach(function (e) {
+        var dst = byId[e.to];
+        var dstLabel = dst ? ("Demo " + dst.demo + " (" + dst.name + ")") : e.to;
+        parts.push('<div class="edge-chip"><strong>To ' + esc(dstLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      edgesHtml = '<div class="detail-block"><h3>Connected Edges</h3>' + parts.join("") + '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">Demo ' + esc(demo.demo) +
+            ' · Phase ' + esc(demo.phase) + ' · ' + esc(lane ? lane.name : demo.lane_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(demo.name) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          statusHtml +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Value Statement</h3>' +
+          '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
+          '<h3>What you see when you watch this demo</h3>' +
+          '<p>' + esc(demo.observable) + '</p>' +
+          '<h3>Execution Classification</h3>' +
+          '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+        '</div>' +
+        '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
+      '</div>';
+  }
+
+  function renderInitiativeDetail(epic, accent) {
+    var tracks = data.tracks || [];
+    var track = null;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i].id === epic.track_id) { track = tracks[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === epic.id; });
+    var outgoing = edges.filter(function (e) { return e.from === epic.id; });
+    var byId = {};
+    (data.epics || []).forEach(function (ep) { byId[ep.id] = ep; });
+
+    var statePill = epic.approval_state
+      ? '<span class="html-pill neutral">' + esc(String(epic.approval_state).toUpperCase()) + '</span>'
+      : "";
+    var mapRef = "";
+    if (typeof epic.epic_map === "string" && epic.epic_map) {
+      mapRef = '<p><a href="' + esc(epic.epic_map) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>';
+    } else if (epic.epic_map && epic.epic_map.url) {
+      mapRef = '<p><a href="' + esc(epic.epic_map.url) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>';
+    }
+
+    var edgeItems = [];
+    incoming.forEach(function (e) {
+      var src = byId[e.from];
+      edgeItems.push('<div class="edge-chip"><strong>After ' + esc(src ? src.title : e.from) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+    outgoing.forEach(function (e) {
+      var dst = byId[e.to];
+      edgeItems.push('<div class="edge-chip"><strong>Unblocks ' + esc(dst ? dst.title : e.to) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+
+    var coordPrefix = epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id);
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">' + coordPrefix +
+            ' · Layer ' + esc(epic.layer) + ' · ' + esc(track ? track.name : epic.track_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(epic.title) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          statePill +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Client-Facing Outcome</h3>' +
+          '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          mapRef +
+        '</div>' +
+        '<div class="detail-block">' +
+          '<h3>Cross-Epic Dependencies</h3>' +
+          (edgeItems.length ? edgeItems.join("") : "<p>No cross-epic dependencies.</p>") +
+        '</div>' +
+      '</div>';
+  }
+
+  function execIcon(kind) {
+    if (kind === "DETERMINISTIC") {
+      return '<svg class="pill-icon" data-icon="check-box" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+        '<rect x="0.8" y="0.8" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+        '<path d="M 3.0 5.7 L 4.8 7.5 L 8.1 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    return '<svg class="pill-icon" data-icon="cursor" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+      '<path d="M 2.2 0.8 L 2.2 9.6 L 4.5 7.4 L 6.1 10.4 L 7.7 9.6 L 6.1 6.7 L 9.2 6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg>';
+  }
+
+  function selectCard(cardEl) {
+    var cid = cardEl.getAttribute("data-card-id");
+    if (selectedId === cid) {
+      clearSelection(false);
+      return;
+    }
+    selectedId = cid;
+    setExpanded(cid, true);
+    cards.forEach(function (c) {
+      if (c.getAttribute("data-card-id") === cid) {
+        c.classList.add("is-selected");
+      } else {
+        c.classList.remove("is-selected");
+      }
+    });
+    edgeEls.forEach(function (e) {
+      var connected = e.getAttribute("data-from") === cid || e.getAttribute("data-to") === cid;
+      e.classList.toggle("is-connected", connected);
+      e.classList.toggle("is-dimmed", !connected);
+    });
+
+    var accent = cardEl.getAttribute("data-accent") || "#1084FE";
+    if (data.kind === "initiative-map") {
+      var epics = data.epics || [];
+      for (var i = 0; i < epics.length; i++) {
+        if (epics[i].id === cid) { renderInitiativeDetail(epics[i], accent); break; }
+      }
+    } else {
+      var demos = data.demos || [];
+      for (var j = 0; j < demos.length; j++) {
+        if (demos[j].id === cid) { renderEpicDetail(demos[j], accent); break; }
+      }
+    }
+    panel.hidden = false;
+    var closeBtn = document.getElementById("close-detail");
+    if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
+  }
+
+  cards.forEach(function (cardEl) {
+    cardEl.addEventListener("click", function () { selectCard(cardEl); });
+    cardEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selectCard(cardEl);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+})();
+</script>
+</body>
+</html>
