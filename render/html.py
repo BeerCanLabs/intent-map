@@ -228,7 +228,7 @@ _INTERACTIVE_JS = r"""
       }
     });
     edgeEls.forEach(function (e) {
-      var connected = e.getAttribute("data-from") === cid || e.getAttribute("data-to") === cid;
+      var connected = (e.getAttribute("data-from") || "").split(" ").indexOf(cid) >= 0 || (e.getAttribute("data-to") || "").split(" ").indexOf(cid) >= 0;
       e.classList.toggle("is-connected", connected);
       e.classList.toggle("is-dimmed", !connected);
     });

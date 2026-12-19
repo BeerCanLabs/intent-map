@@ -19,4 +19,4 @@ Use `python3 cli/map.py convert <input> --out <output.json>` to upgrade v1/v2 ma
 - `demos[].acceptance_criteria` (optional string list)
 - `demos[].status` & `status_tone` (optional status pill in detail panel)
 - `epic.repo` & `initiative_ref` (optional links back to repo / initiative)
-- `shared_contract[]` (optional cross-slice contract table: `name`, `kind`, `value`, `owner_slice`, `consumers[]`)
+- `shared_contract[]` (optional cross-slice contract table: `name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`)

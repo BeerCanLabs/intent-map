@@ -4,6 +4,7 @@
 - **Slice (`kind: "slice"`):** A dependency-bounded vertical lane that an independent agent team can build in parallel with other slices.
 - **Merge (`kind: "merge"`):** A convergence lane that waits for 2+ slices to complete before running integration or release verification.
   - Set `span: [1, k]` where `k` is the last phase before the merge demo lands, and `span_label` (e.g. `"Wait for Slice 1 & Slice 2 to finish"`).
+  - Every `slice` lane with demos must feed (directly or via a later demo in that slice) into at least one Merge demo when a Merge lane exists (enforced as a hard error by `validate`), and `span_label` must match the actual incoming slice dependencies.
 
 - **A slice is independent from other slices — that is its defining character.** Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
 - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as hard errors; a `slice` lane that starts after Phase 1 is also a hard error. Allowed: `slice-X -> slice-X`, `slice-X -> merge-Y`, `merge-Y -> merge-Z`.
@@ -16,7 +17,8 @@ Phases are computed deterministically from the dependency graph (`core/derive.py
 - Otherwise, `phase = 1 + max(dep.phase for dep in incoming_edges)`.
 - No cycles are allowed (DAG).
 - Demos are numbered `1..N` in strict phase order: sorted by `(phase, lane_index, id)`.
-- If a `(lane, phase)` cell contains 2 demos (such as two demos in the same slice and phase), the renderer places them side-by-side cleanly within that phase column.
+- **Strict axis rule:** X = phase/layer (every phase column is strictly 1 card wide) and Y = parallelism. Whenever a `(lane, phase)` cell contains 2+ parallel demos, they stack vertically within that column and the lane grows taller.
+- **Merge Choke Point:** Feeding slice bands terminate at `P_merge - 1`, converging via smooth curved Bezier arrows into a vertically centered Merge Choke Point gate bar; the post-merge lane band starts at `P_merge` vertically centered alongside the gate.
 
 ## 3. Epic Map vs. Initiative Map
 | Aspect | Epic Map (`epic-map-v3`) | Initiative Map (`initiative-map-v1`) |

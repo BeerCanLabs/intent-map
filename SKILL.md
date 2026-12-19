@@ -96,10 +96,11 @@ See `references/classification.md` for the full decision table.
 > - This rule is about Epic Map **slices**. Initiative Map **tracks** are different: cross-track dependencies between epics are valid there.
 
 1. **Slices (Lanes) — Consolidation Rule:** A slice is a **parallel agent-team lane** (typically **2–5 slices** + 1 optional Merge row), NEVER 1-demo-per-story! When an epic has 10–15 stories, group sequential or tightly related stories into cohesive parallel slices so each slice represents a real team track — never create a 15-lane diagonal staircase.
-2. **Merge Rows:** When 2+ slices must join for end-to-end integration or release verification, add a `merge` lane with `span: [1, N]` (wait bar across earlier phases) and `span_label`.
+2. **Merge Rows:** When 2+ slices must join for end-to-end integration or release verification, add a `merge` lane with `span: [1, N]` (wait bar across earlier phases) and `span_label`. While slices build independently against the Shared Contract, Merge cutover/integration demos MUST carry explicit dependency edges from every slice they integrate (orphan slices with no path to Merge are rejected by `validate`), and `span_label` must match actual incoming slice dependencies.
 3. **Edges:** Connect prerequisite demos with `{ from, to, label, intent }`, where `intent` states the exact **behavioral boundary** (what the upstream demo proves or supplies that the downstream demo relies on).
 4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`).
-5. **Front-Loaded Phases (ASAP):** Every demo sits in `phase = 1` if it has no incoming edges, or `phase = 1 + max(dep.phase)` otherwise. Never leave idle gaps. Number demos `1..N` in strict phase order (`(phase, lane_index, id)`).
+5. **Visual Axes & Merge Choke Point:** Every phase column is strictly 1 card wide (X = phase/time); parallel demos in the same `(lane, phase)` stack vertically (Y = parallelism). Merge lanes render as vertically centered post-merge bands starting at a vertical **Merge Choke Point** gate where feeding slices terminate and converge via smooth curved Bezier arrows.
+6. **Front-Loaded Phases (ASAP):** Every demo sits in `phase = 1` if it has no incoming edges, or `phase = 1 + max(dep.phase)` otherwise. Never leave idle gaps. Number demos `1..N` in strict phase order (`(phase, lane_index, id)`).
 
 Compute phases and demo numbers automatically:
 ```bash

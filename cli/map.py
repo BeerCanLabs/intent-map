@@ -212,7 +212,23 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except FileNotFoundError as exc:
+        target = exc.filename or getattr(args, "file", None) or getattr(args, "theme", "")
+        print(f"Error: file not found: {target}", file=sys.stderr)
+        return 1
+    except IsADirectoryError as exc:
+        target = exc.filename or getattr(args, "file", "")
+        print(f"Error: expected a file but got a directory: {target}", file=sys.stderr)
+        return 1
+    except json.JSONDecodeError as exc:
+        target = getattr(args, "file", None) or getattr(args, "theme", "input")
+        print(f"Error: malformed JSON in {target} (line {exc.lineno}, col {exc.colno}): {exc.msg}", file=sys.stderr)
+        return 1
+    except (UnicodeDecodeError, PermissionError, OSError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

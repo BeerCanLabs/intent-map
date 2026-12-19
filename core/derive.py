@@ -91,9 +91,15 @@ def derive_epic_schedule(data: dict) -> dict:
             return f"All phase {ph} demonstrations can be shown and verified."
         joined = "; ".join(names)
         text = f"Phase {ph} delivers: {joined}."
-        if len(text) > 290:
-            text = text[:287].rstrip(" ;,") + "..."
-        return text
+        if len(text) <= 290:
+            return text
+        kept: list[str] = []
+        for nm in names:
+            candidate = f"Phase {ph} delivers {len(names)} demos including {'; '.join(kept + [nm])}."
+            if len(candidate) > 290 and kept:
+                break
+            kept.append(nm)
+        return f"Phase {ph} delivers {len(names)} demos including {'; '.join(kept)}."
 
     out["phases"] = [
         {
@@ -151,9 +157,15 @@ def derive_initiative_layers(data: dict) -> dict:
         if not titles:
             return f"Layer {ly} epics can run in parallel once earlier dependencies finish."
         text = f"Layer {ly}: {'; '.join(titles)}."
-        if len(text) > 290:
-            text = text[:287].rstrip(" ;,") + "..."
-        return text
+        if len(text) <= 290:
+            return text
+        kept: list[str] = []
+        for ttl in titles:
+            candidate = f"Layer {ly} covers {len(titles)} items including {'; '.join(kept + [ttl])}."
+            if len(candidate) > 290 and kept:
+                break
+            kept.append(ttl)
+        return f"Layer {ly} covers {len(titles)} items including {'; '.join(kept)}."
 
     out["layers"] = [
         {

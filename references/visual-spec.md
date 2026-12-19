@@ -36,6 +36,8 @@ The outcome/intent statement sits under the title in a tinted lead block with an
 - Motion: `@media (prefers-reduced-motion: reduce)` disables transitions.
 
 ## Edges, Badges & Shared Contract
-- **Edges:** Dependencies are rounded orthogonal paths routed through the gaps between phase columns and lane bands, so no edge passes behind a card that is not one of its endpoints. Cards with several incoming edges get spaced entry ports on their left edge.
+- **Axes — X = Phase/Time (1 card wide), Y = Parallelism (vertical stacking):** Every phase/layer column has the exact same width (strictly 1 card wide). Whenever a lane has 2+ independent parallel demos in the same `(lane, phase)` cell, they stack vertically inside that column and the lane grows taller to fit.
+- **Merge Choke Point (Convergence Gate):** Feeding slice/track bands terminate cleanly at phase `P_merge - 1`. A vertical Merge Choke Point gate bar sits in the widened gutter before `P_merge`, vertically centered on the feeding lanes, and the post-merge lane band begins at `P_merge` vertically centered alongside the gate (never a full-width empty wait band).
+- **Curved Bezier Edges:** Dependencies render as smooth, individually traceable cubic Bezier curves (`C`) with spaced ports and distinct arcs (no stacked orthogonal vertical spines), bypassing any intermediate card through the lane gutter.
 - **Execution badges:** Neutral pills with distinct icons, legible in grayscale and for color-blind viewers, and never colored like a lane.
 - **Shared Contract chips:** Slice IDs in the Owner Slice and Consumers columns render as pill chips with a border and dot in that lane's accent color; the IDs themselves are unchanged.
