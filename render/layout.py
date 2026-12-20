@@ -324,9 +324,10 @@ def _compute_grid_layout(
         if post_merge_lanes else 0
     )
 
-    # Vertically center post-merge lanes against feeding lanes (and vice versa if post-merge is taller)
-    feed_y_offset = y_grid_start + (max(0.0, (total_pm_h - total_feed_h) / 2.0) if (feeding_lanes and post_merge_lanes) else 0.0)
-    pm_y_offset = y_grid_start + (max(0.0, (total_feed_h - total_pm_h) / 2.0) if (feeding_lanes and post_merge_lanes) else 0.0)
+    # Slice bands start at the grid top; post-merge (merge) bands sit below the feeding stack so that
+    # each slice band can span its full dependency chain without overlapping a merge band.
+    feed_y_offset = y_grid_start
+    pm_y_offset = y_grid_start + total_feed_h + (LANE_GAP if (feeding_lanes and post_merge_lanes) else 0)
 
     lane_rects: list[dict] = []
 
@@ -337,18 +338,10 @@ def _compute_grid_layout(
         lh = feed_heights[lid]
         ly = round(cur_y)
 
-        # Feeding lane terminates at the end of P_merge - 1 if it feeds a post-merge lane
-        fed_merges = [mlid for mlid in feeding_map.get(lid, set()) if merge_start_col.get(mlid, 0) >= 2]
-        if fed_merges:
-            p_m = min(merge_start_col[mlid] for mlid in fed_merges)
-            band_right = col_x[p_m - 1] + col_widths[p_m - 1]
-        elif post_merge_lanes:
-            # Even if an Initiative Map track has no direct edge into merge, keep it within pre-merge cols if its cards end before merge
-            max_item_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
-            earliest_m = min(merge_start_col[l["id"]] for l in post_merge_lanes)
-            band_right = (col_x[earliest_m - 1] + col_widths[earliest_m - 1]) if max_item_col < earliest_m else grid_right
-        else:
-            band_right = grid_right
+        # A feeding band spans its own dependency chain: from the grid left to the right edge of its
+        # last demo's phase column. Merge points that occur mid-chain do not clip it.
+        last_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
+        band_right = min(grid_right, col_x[last_col] + col_widths[last_col] + LANE_PAD_X)
 
         lane_rects.append({
             "lane": lane,
