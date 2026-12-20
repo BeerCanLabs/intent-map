@@ -203,7 +203,7 @@
         },
         {
           "id": "d4-a2",
-          "summary": "PM reviews the two outputs side by side and judges whether the second provider's draft is usable",
+          "summary": "Review the two outputs side by side and judge whether the second provider's draft is usable",
           "driver": "human-driven",
           "execution": "INTERACTIVE",
           "surfaces": [
@@ -287,7 +287,7 @@
         },
         {
           "id": "d6-a2",
-          "summary": "PM confirms the answer reflects their product area and writing voice",
+          "summary": "Confirm the answer reflects your product area and writing voice",
           "driver": "human-driven",
           "execution": "INTERACTIVE",
           "surfaces": [
@@ -467,7 +467,7 @@
         },
         {
           "id": "d11-a2",
-          "summary": "PM opens the downloaded .docx and judges whether it is review-ready",
+          "summary": "Open the downloaded .docx and judge whether it is review-ready",
           "driver": "human-driven",
           "execution": "INTERACTIVE",
           "surfaces": [
