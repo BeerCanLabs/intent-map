@@ -1,0 +1,317 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1379 1603" width="1379" height="1603" class="epic-map-svg" data-kind="epic-map" role="img" aria-labelledby="map-svg-title" aria-describedby="map-svg-desc" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fcfcfc;">
+<title id="map-svg-title">Personal Assistant Pilot for Product Managers</title>
+<desc id="map-svg-desc">Epic map with 6 lanes, 4 phases and 19 demos (9 interactive, 10 deterministic). Outcome: A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.</desc>
+<defs>
+<marker id="arrow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6b7280"/></marker>
+<marker id="arrow-head-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#111827"/></marker>
+</defs>
+<rect x="0" y="0" width="1379" height="1603" fill="#fcfcfc"/>
+<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="#111827">Personal Assistant Pilot for Product Managers</text>
+<g class="intent-block" role="note" aria-label="Intent">
+<rect class="intent-bg" x="24" y="48" width="1331" height="75" rx="10" fill="#f3f4f6"/>
+<rect class="intent-accent" x="24" y="48" width="10" height="75" rx="3" fill="#111827"/>
+<rect class="intent-bg-cover" x="28" y="48" width="8" height="75" fill="#f3f4f6"/>
+<text class="intent-eyebrow" x="44.0" y="67.0" font-size="10" font-weight="800" letter-spacing="1.6" fill="#111827">INTENT</text>
+<text class="map-subtitle" x="44.0" y="86.5" font-size="14.5" font-weight="600" fill="#111827">A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and</text>
+<text class="map-subtitle" x="44.0" y="106.5" font-size="14.5" font-weight="600" fill="#111827">approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.</text>
+</g>
+<g class="pill legend-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="1248.0" y="20.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="1255.80" y="24.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 1258.00 29.20 L 1259.80 31.00 L 1263.10 27.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="1270.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<g class="pill legend-pill" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="1144.0" y="20.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 1153.20 24.30 L 1153.20 33.10 L 1155.50 30.90 L 1157.10 33.90 L 1158.70 33.10 L 1157.10 30.20 L 1160.20 30.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="1166.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<g class="column-guides">
+<line x1="329.0" y1="183" x2="329.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="669.0" y1="183" x2="669.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="949.0" y1="183" x2="949.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="1229.0" y1="183" x2="1229.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+</g>
+<g class="phase-headers">
+<rect x="203" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="329.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 1</text>
+<rect x="543" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="669.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 2</text>
+<rect x="823" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="949.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 3</text>
+<rect x="1103" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="1229.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 4</text>
+</g>
+<g class="lanes">
+<g class="lane-band" data-lane-id="slice-1">
+<rect x="24" y="193" width="431" height="202" rx="12" fill="#1084FE" fill-opacity="0.08"/>
+<rect x="24" y="193" width="431" height="202" rx="12" fill="none" stroke="#1084FE" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="193" width="7" height="202" rx="3.5" fill="#1084FE"/>
+<text x="42" y="279.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">SLICE 1</text>
+<text x="42" y="296.0" font-size="13" font-weight="700" fill="#111827">Console, Identity &amp;</text>
+<text x="42" y="314.0" font-size="13" font-weight="700" fill="#111827">Provider</text>
+</g>
+<g class="lane-band" data-lane-id="slice-2">
+<rect x="24" y="409" width="431" height="202" rx="12" fill="#FF9800" fill-opacity="0.08"/>
+<rect x="24" y="409" width="431" height="202" rx="12" fill="none" stroke="#FF9800" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="409" width="7" height="202" rx="3.5" fill="#FF9800"/>
+<text x="42" y="504.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">SLICE 2</text>
+<text x="42" y="521.0" font-size="13" font-weight="700" fill="#111827">Memory &amp; Profile</text>
+</g>
+<g class="lane-band" data-lane-id="slice-3">
+<rect x="24" y="625" width="431" height="114" rx="12" fill="#8B5CF6" fill-opacity="0.08"/>
+<rect x="24" y="625" width="431" height="114" rx="12" fill="none" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="625" width="7" height="114" rx="3.5" fill="#8B5CF6"/>
+<text x="42" y="667.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">SLICE 3</text>
+<text x="42" y="684.0" font-size="13" font-weight="700" fill="#111827">Grounded Reads &amp;</text>
+<text x="42" y="702.0" font-size="13" font-weight="700" fill="#111827">Draft Zero</text>
+</g>
+<g class="lane-band" data-lane-id="slice-4">
+<rect x="24" y="753" width="431" height="208" rx="12" fill="#E11D48" fill-opacity="0.08"/>
+<rect x="24" y="753" width="431" height="208" rx="12" fill="none" stroke="#E11D48" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="753" width="7" height="208" rx="3.5" fill="#E11D48"/>
+<text x="42" y="842.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#E11D48">SLICE 4</text>
+<text x="42" y="859.0" font-size="13" font-weight="700" fill="#111827">Approval Gate &amp;</text>
+<text x="42" y="877.0" font-size="13" font-weight="700" fill="#111827">Writes</text>
+</g>
+<g class="lane-band" data-lane-id="slice-5">
+<rect x="24" y="975" width="431" height="208" rx="12" fill="#0EA5E9" fill-opacity="0.08"/>
+<rect x="24" y="975" width="431" height="208" rx="12" fill="none" stroke="#0EA5E9" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="975" width="7" height="208" rx="3.5" fill="#0EA5E9"/>
+<text x="42" y="1064.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#0EA5E9">SLICE 5</text>
+<text x="42" y="1081.0" font-size="13" font-weight="700" fill="#111827">Always-On &amp; Slack</text>
+<text x="42" y="1099.0" font-size="13" font-weight="700" fill="#111827">(P1)</text>
+</g>
+<g class="lane-band" data-lane-id="merge-1">
+<rect x="537" y="616" width="818" height="144" rx="12" fill="#00BCA6" fill-opacity="0.08"/>
+<rect x="537" y="616" width="818" height="144" rx="12" fill="none" stroke="#00BCA6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="537" y="616" width="7" height="144" rx="3.5" fill="#00BCA6"/>
+<text x="555" y="636.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">SLICE 6</text>
+<text x="601" y="636.0" font-size="12.5" font-weight="700" fill="#111827">Pilot Exit Verification</text>
+</g>
+</g>
+<g class="edges">
+<path class="edge-path" data-edge-kind="direct" data-from="d2" data-to="d3" d="M 441.0 338.0 C 492.0 338.0, 496.7 294.0, 557.0 294.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d3" data-to="d4" d="M 781.0 267.0 C 807.9 267.0, 810.1 294.0, 837.0 294.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d5" data-to="d6" d="M 441.0 483.0 C 501.3 483.0, 506.0 463.0, 557.0 463.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d5" data-to="d7" d="M 441.0 537.0 C 492.0 537.0, 496.7 554.0, 557.0 554.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d6" data-to="d8" d="M 781.0 439.0 C 807.9 439.0, 810.1 510.0, 837.0 510.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d9" data-to="d10" d="M 441.0 682.0 C 456.3 682.0, 459.1 696.0, 468.8 696.0 L 526.8 696.0 C 537.4 696.0, 540.4 682.0, 557.0 682.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d10" data-to="d11" d="M 781.0 682.0 C 788.4 682.0, 789.7 689.0, 794.4 689.0 L 822.4 689.0 C 827.5 689.0, 829.0 682.0, 837.0 682.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d12" data-to="d14" d="M 441.0 810.0 C 486.0 810.0, 493.2 857.0, 531.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d13" data-to="d14" d="M 441.0 931.0 C 489.6 931.0, 496.8 857.0, 531.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d3" data-to="d17" d="M 781.0 321.0 C 811.8 321.0, 817.4 554.5, 837.0 554.5 L 1027.0 554.5 C 1049.4 554.5, 1055.8 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d11" data-to="d17" d="M 1061.0 682.0 C 1065.0 682.0, 1065.7 692.5, 1068.2 692.5 L 1083.2 692.5 C 1085.9 692.5, 1086.7 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d14" data-to="d18" d="M 781.0 857.0 C 797.2 857.0, 799.6 703.0, 811.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d13" data-to="d18" d="M 441.0 877.0 C 471.8 877.0, 477.4 802.5, 497.0 802.5 L 747.0 802.5 C 769.4 802.5, 775.8 703.0, 811.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d15" data-to="d19" d="M 441.0 1032.0 C 486.0 1032.0, 493.2 703.0, 531.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d16" data-to="d19" d="M 441.0 1126.0 C 489.6 1126.0, 496.8 703.0, 531.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d6" data-to="d17" d="M 781.0 487.0 C 811.8 487.0, 817.4 599.5, 837.0 599.5 L 1027.0 599.5 C 1049.4 599.5, 1055.8 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d15 d16" data-to="d19" d="M 536.0 703.0 L 557.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d12 d13" data-to="d14" d="M 536.0 857.0 L 557.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d14 d13" data-to="d18" d="M 816.0 703.0 L 837.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d3 d6 d11" data-to="d17" d="M 1096.0 703.0 L 1117.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+</g>
+<g class="merge-points" role="group" aria-label="Merge points">
+<g class="merge-point" role="img" data-from="d15 d16" data-to="d19" aria-label="Merge point: d15, d16 converge into d19"><title>Merge point: d15, d16 converge into d19</title>
+<circle class="merge-point-dot" cx="531.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d12 d13" data-to="d14" aria-label="Merge point: d12, d13 converge into d14"><title>Merge point: d12, d13 converge into d14</title>
+<circle class="merge-point-dot" cx="531.0" cy="857.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d14 d13" data-to="d18" aria-label="Merge point: d14, d13 converge into d18"><title>Merge point: d14, d13 converge into d18</title>
+<circle class="merge-point-dot" cx="811.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d3 d6 d11" data-to="d17" aria-label="Merge point: d3, d6, d11 converge into d17"><title>Merge point: d3, d6, d11 converge into d17</title>
+<circle class="merge-point-dot" cx="1091.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+</g>
+<g class="cards">
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d1" data-exec="INTERACTIVE" data-accent="#1084FE" aria-label="Demo 1, Phase 1, Slice Console, Identity &amp; Provider: Sign in and open my assistant. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="209" width="224" height="76" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="232" font-size="12.5" font-weight="800" fill="#1084FE">Demo 1</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="219.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 223.30 L 344.20 232.10 L 346.50 229.90 L 348.10 232.90 L 349.70 232.10 L 348.10 229.20 L 351.20 229.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="231.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="253" font-size="12.5" font-weight="600" fill="#111827">Sign in and open my assistant</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d2" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 2, Phase 1, Slice Console, Identity &amp; Provider: Run one skill through the provider interface. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="297" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="320" font-size="12.5" font-weight="800" fill="#1084FE">Demo 2</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="307.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="311.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 316.20 L 335.80 318.00 L 339.10 314.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="319.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="341" font-size="12.5" font-weight="600" fill="#111827">Run one skill through the</text>
+<text class="card-title" x="229" y="357" font-size="12.5" font-weight="600" fill="#111827">provider interface</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d5" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 3, Phase 1, Slice Memory &amp; Profile: Brief once and confirm what it remembers. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="469" width="224" height="82" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="492" font-size="12.5" font-weight="800" fill="#FF9800">Demo 3</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="479.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 483.30 L 344.20 492.10 L 346.50 489.90 L 348.10 492.90 L 349.70 492.10 L 348.10 489.20 L 351.20 489.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="491.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="513" font-size="12.5" font-weight="600" fill="#111827">Brief once and confirm what it</text>
+<text class="card-title" x="229" y="529" font-size="12.5" font-weight="600" fill="#111827">remembers</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d9" data-exec="DETERMINISTIC" data-accent="#8B5CF6" aria-label="Demo 4, Phase 1, Slice Grounded Reads &amp; Draft Zero: Answer from live Jira, not pasted text. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 4</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="651.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="655.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 660.20 L 335.80 662.00 L 339.10 658.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="685" font-size="12.5" font-weight="600" fill="#111827">Answer from live Jira, not</text>
+<text class="card-title" x="229" y="701" font-size="12.5" font-weight="600" fill="#111827">pasted text</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d12" data-exec="INTERACTIVE" data-accent="#E11D48" aria-label="Demo 5, Phase 1, Slice Approval Gate &amp; Writes: Review the exact write before approving. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="769" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="792" font-size="12.5" font-weight="800" fill="#E11D48">Demo 5</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="779.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 783.30 L 344.20 792.10 L 346.50 789.90 L 348.10 792.90 L 349.70 792.10 L 348.10 789.20 L 351.20 789.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="791.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="813" font-size="12.5" font-weight="600" fill="#111827">Review the exact write before</text>
+<text class="card-title" x="229" y="829" font-size="12.5" font-weight="600" fill="#111827">approving</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d13" data-exec="DETERMINISTIC" data-accent="#E11D48" aria-label="Demo 6, Phase 1, Slice Approval Gate &amp; Writes: Refuse writes outside the allowlist. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="863" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="886" font-size="12.5" font-weight="800" fill="#E11D48">Demo 6</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="873.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="877.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 882.20 L 335.80 884.00 L 339.10 880.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="885.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="907" font-size="12.5" font-weight="600" fill="#111827">Refuse writes outside the</text>
+<text class="card-title" x="229" y="923" font-size="12.5" font-weight="600" fill="#111827">allowlist</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d15" data-exec="INTERACTIVE" data-accent="#0EA5E9" aria-label="Demo 7, Phase 1, Slice Always-On &amp; Slack (P1): Message from Slack and get a reply. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="991" width="224" height="82" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="1014" font-size="12.5" font-weight="800" fill="#0EA5E9">Demo 7</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="1001.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 1005.30 L 344.20 1014.10 L 346.50 1011.90 L 348.10 1014.90 L 349.70 1014.10 L 348.10 1011.20 L 351.20 1011.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="1013.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="1035" font-size="12.5" font-weight="600" fill="#111827">Message from Slack and get a</text>
+<text class="card-title" x="229" y="1051" font-size="12.5" font-weight="600" fill="#111827">reply</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d16" data-exec="DETERMINISTIC" data-accent="#0EA5E9" aria-label="Demo 8, Phase 1, Slice Always-On &amp; Slack (P1): Draft on a Jira transition while away. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="217" y="1085" width="224" height="82" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="1108" font-size="12.5" font-weight="800" fill="#0EA5E9">Demo 8</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="1095.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="1099.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 1104.20 L 335.80 1106.00 L 339.10 1102.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="1107.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="1129" font-size="12.5" font-weight="600" fill="#111827">Draft on a Jira transition while</text>
+<text class="card-title" x="229" y="1145" font-size="12.5" font-weight="600" fill="#111827">away</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d3" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 9, Phase 2, Slice Console, Identity &amp; Provider: Attribute every run to cost and skill. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="253" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="276" font-size="12.5" font-weight="800" fill="#1084FE">Demo 9</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="263.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="267.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 272.20 L 675.80 274.00 L 679.10 270.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="275.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="297" font-size="12.5" font-weight="600" fill="#111827">Attribute every run to cost and</text>
+<text class="card-title" x="569" y="313" font-size="12.5" font-weight="600" fill="#111827">skill</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d6" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 10, Phase 2, Slice Memory &amp; Profile: Recall it in a fresh session. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="425" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="448" font-size="12.5" font-weight="800" fill="#FF9800">Demo 10</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="675.0" y="435.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 684.20 439.30 L 684.20 448.10 L 686.50 445.90 L 688.10 448.90 L 689.70 448.10 L 688.10 445.20 L 691.20 445.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="697.0" y="447.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="569" y="469" font-size="12.5" font-weight="600" fill="#111827">Recall it in a fresh session</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d7" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 11, Phase 2, Slice Memory &amp; Profile: Keep each PM&#x27;s memory isolated. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="513" width="224" height="82" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="536" font-size="12.5" font-weight="800" fill="#FF9800">Demo 11</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="523.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="527.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 532.20 L 675.80 534.00 L 679.10 530.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="535.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="557" font-size="12.5" font-weight="600" fill="#111827">Keep each PM&#x27;s memory</text>
+<text class="card-title" x="569" y="573" font-size="12.5" font-weight="600" fill="#111827">isolated</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d10" data-exec="DETERMINISTIC" data-accent="#8B5CF6" aria-label="Demo 12, Phase 2, Slice Grounded Reads &amp; Draft Zero: Read real SharePoint documents with tables. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 12</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="651.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="655.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 660.20 L 675.80 662.00 L 679.10 658.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="685" font-size="12.5" font-weight="600" fill="#111827">Read real SharePoint</text>
+<text class="card-title" x="569" y="701" font-size="12.5" font-weight="600" fill="#111827">documents with tables</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d14" data-exec="DETERMINISTIC" data-accent="#E11D48" aria-label="Demo 13, Phase 2, Slice Approval Gate &amp; Writes: Approved write lands with an audit trail. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="816" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="839" font-size="12.5" font-weight="800" fill="#E11D48">Demo 13</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="826.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="830.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 835.20 L 675.80 837.00 L 679.10 833.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="838.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="860" font-size="12.5" font-weight="600" fill="#111827">Approved write lands with an</text>
+<text class="card-title" x="569" y="876" font-size="12.5" font-weight="600" fill="#111827">audit trail</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d19" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 14, Phase 2, Pilot Exit Verification: Phone and unattended runs for the cohort. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="557" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 14</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="672.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="676.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 681.20 L 675.80 683.00 L 679.10 679.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="706" font-size="12.5" font-weight="600" fill="#111827">Phone and unattended runs for</text>
+<text class="card-title" x="569" y="722" font-size="12.5" font-weight="600" fill="#111827">the cohort</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d4" data-exec="INTERACTIVE" data-accent="#1084FE" aria-label="Demo 15, Phase 3, Slice Console, Identity &amp; Provider: Serve the same skill from a second provider. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="837" y="253" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="276" font-size="12.5" font-weight="800" fill="#1084FE">Demo 15</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="263.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 267.30 L 964.20 276.10 L 966.50 273.90 L 968.10 276.90 L 969.70 276.10 L 968.10 273.20 L 971.20 273.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="275.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="297" font-size="12.5" font-weight="600" fill="#111827">Serve the same skill from a</text>
+<text class="card-title" x="849" y="313" font-size="12.5" font-weight="600" fill="#111827">second provider</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d8" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 16, Phase 3, Slice Memory &amp; Profile: Edit or forget what it knows. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="837" y="472" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="495" font-size="12.5" font-weight="800" fill="#FF9800">Demo 16</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="482.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 486.30 L 964.20 495.10 L 966.50 492.90 L 968.10 495.90 L 969.70 495.10 L 968.10 492.20 L 971.20 492.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="494.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="516" font-size="12.5" font-weight="600" fill="#111827">Edit or forget what it knows</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d11" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 17, Phase 3, Slice Grounded Reads &amp; Draft Zero: Draft Zero in the company template. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="837" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 17</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="651.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 655.30 L 964.20 664.10 L 966.50 661.90 L 968.10 664.90 L 969.70 664.10 L 968.10 661.20 L 971.20 661.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="685" font-size="12.5" font-weight="600" fill="#111827">Draft Zero in the company</text>
+<text class="card-title" x="849" y="701" font-size="12.5" font-weight="600" fill="#111827">template</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d18" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 18, Phase 3, Pilot Exit Verification: Ten approved writes, zero unauthorised. Deterministic demo. Press Enter to view details.">
+<rect class="card-bg" x="837" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 18</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="944.0" y="672.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="951.80" y="676.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 954.00 681.20 L 955.80 683.00 L 959.10 679.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="966.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="849" y="706" font-size="12.5" font-weight="600" fill="#111827">Ten approved writes, zero</text>
+<text class="card-title" x="849" y="722" font-size="12.5" font-weight="600" fill="#111827">unauthorised</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d17" data-exec="INTERACTIVE" data-accent="#00BCA6" aria-label="Demo 19, Phase 4, Pilot Exit Verification: Five PMs produce real artifacts. Interactive demo. Press Enter to view details.">
+<rect class="card-bg" x="1117" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="1129" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 19</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="1235.0" y="672.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 1244.20 676.30 L 1244.20 685.10 L 1246.50 682.90 L 1248.10 685.90 L 1249.70 685.10 L 1248.10 682.20 L 1251.20 682.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="1257.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="1129" y="706" font-size="12.5" font-weight="600" fill="#111827">Five PMs produce real</text>
+<text class="card-title" x="1129" y="722" font-size="12.5" font-weight="600" fill="#111827">artifacts</text>
+</g>
+</g>
+<g class="shared-contract-svg" aria-label="Shared Contract">
+<rect x="24" y="1199" width="1331" height="380" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1"/>
+<text x="40" y="1225" font-size="14" font-weight="800" fill="#111827">Shared Contract</text>
+<text x="40" y="1247" font-size="10" font-weight="700" letter-spacing="0.4" fill="#4b5563">NAME</text>
+<text x="286" y="1247" font-size="10" font-weight="700" letter-spacing="0.4" fill="#4b5563">KIND</text>
+<text x="493" y="1247" font-size="10" font-weight="700" letter-spacing="0.4" fill="#4b5563">VALUE / SIGNATURE</text>
+<text x="938" y="1247" font-size="10" font-weight="700" letter-spacing="0.4" fill="#4b5563">OWNER SLICE</text>
+<text x="1093" y="1247" font-size="10" font-weight="700" letter-spacing="0.4" fill="#4b5563">CONSUMERS</text>
+<line x1="40" y1="1255" x2="1339" y2="1255" stroke="#d1d5db" stroke-width="1"/>
+<text x="40" y="1275" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">user_identity</text>
+<text x="286" y="1275" font-size="11" font-weight="500" fill="#111827">schema</text>
+<text x="493" y="1275" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">{ sso_subject, role_template, product_area }</text>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="938.0" y="1263.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="946.5" cy="1272.5" r="3.0" fill="#1084FE"/><text x="953.0" y="1276.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="1093.0" y="1263.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="1101.5" cy="1272.5" r="3.0" fill="#1084FE"/><text x="1108.0" y="1276.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-2"><rect x="1158.0" y="1263.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#FF9800" stroke-width="1.3"/><circle cx="1166.5" cy="1272.5" r="3.0" fill="#FF9800"/><text x="1173.0" y="1276.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-2</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1225.0" y="1263.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1233.5" cy="1272.5" r="3.0" fill="#8B5CF6"/><text x="1240.0" y="1276.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-4"><rect x="1093.0" y="1285.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#E11D48" stroke-width="1.3"/><circle cx="1101.5" cy="1294.5" r="3.0" fill="#E11D48"/><text x="1108.0" y="1298.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-4</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-5"><rect x="1160.0" y="1285.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.3"/><circle cx="1168.5" cy="1294.5" r="3.0" fill="#0EA5E9"/><text x="1175.0" y="1298.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-5</text></g>
+<line x1="40" y1="1319" x2="1339" y2="1319" stroke="#d1d5db" stroke-opacity="0.55" stroke-width="1"/>
+<text x="40" y="1337" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">run_record</text>
+<text x="286" y="1337" font-size="11" font-weight="500" fill="#111827">schema</text>
+<text x="493" y="1337" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">{ run_id, sso_subject, skill, skill_version, provider, model, tokens_in,</text>
+<text x="493" y="1352" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">tokens_out, latency_ms, cost, trigger_type }</text>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="938.0" y="1325.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="946.5" cy="1334.5" r="3.0" fill="#1084FE"/><text x="953.0" y="1338.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="1093.0" y="1325.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="1101.5" cy="1334.5" r="3.0" fill="#1084FE"/><text x="1108.0" y="1338.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-2"><rect x="1158.0" y="1325.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#FF9800" stroke-width="1.3"/><circle cx="1166.5" cy="1334.5" r="3.0" fill="#FF9800"/><text x="1173.0" y="1338.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-2</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1225.0" y="1325.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1233.5" cy="1334.5" r="3.0" fill="#8B5CF6"/><text x="1240.0" y="1338.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-4"><rect x="1093.0" y="1347.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#E11D48" stroke-width="1.3"/><circle cx="1101.5" cy="1356.5" r="3.0" fill="#E11D48"/><text x="1108.0" y="1360.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-4</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-5"><rect x="1160.0" y="1347.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.3"/><circle cx="1168.5" cy="1356.5" r="3.0" fill="#0EA5E9"/><text x="1175.0" y="1360.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-5</text></g>
+<line x1="40" y1="1381" x2="1339" y2="1381" stroke="#d1d5db" stroke-opacity="0.55" stroke-width="1"/>
+<text x="40" y="1399" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">provider_interface</text>
+<text x="286" y="1399" font-size="11" font-weight="500" fill="#111827">api</text>
+<text x="493" y="1399" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">invoke(skill, context, provider_config) -&gt; output</text>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="938.0" y="1387.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="946.5" cy="1396.5" r="3.0" fill="#1084FE"/><text x="953.0" y="1400.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-2"><rect x="1093.0" y="1387.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#FF9800" stroke-width="1.3"/><circle cx="1101.5" cy="1396.5" r="3.0" fill="#FF9800"/><text x="1108.0" y="1400.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-2</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1160.0" y="1387.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1168.5" cy="1396.5" r="3.0" fill="#8B5CF6"/><text x="1175.0" y="1400.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-4"><rect x="1227.0" y="1387.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#E11D48" stroke-width="1.3"/><circle cx="1235.5" cy="1396.5" r="3.0" fill="#E11D48"/><text x="1242.0" y="1400.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-4</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-5"><rect x="1093.0" y="1409.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.3"/><circle cx="1101.5" cy="1418.5" r="3.0" fill="#0EA5E9"/><text x="1108.0" y="1422.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-5</text></g>
+<line x1="40" y1="1427" x2="1339" y2="1427" stroke="#d1d5db" stroke-opacity="0.55" stroke-width="1"/>
+<text x="40" y="1445" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">memory_item</text>
+<text x="286" y="1445" font-size="11" font-weight="500" fill="#111827">schema</text>
+<text x="493" y="1445" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">{ item_id, sso_subject, fact, confirmed_at, source_run_id, deleted_at }</text>
+<g class="slice-chip-svg" data-slice-id="slice-2"><rect x="938.0" y="1433.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#FF9800" stroke-width="1.3"/><circle cx="946.5" cy="1442.5" r="3.0" fill="#FF9800"/><text x="953.0" y="1446.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-2</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="1093.0" y="1433.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="1101.5" cy="1442.5" r="3.0" fill="#1084FE"/><text x="1108.0" y="1446.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1158.0" y="1433.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1166.5" cy="1442.5" r="3.0" fill="#8B5CF6"/><text x="1173.0" y="1446.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<line x1="40" y1="1457" x2="1339" y2="1457" stroke="#d1d5db" stroke-opacity="0.55" stroke-width="1"/>
+<text x="40" y="1475" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">write_request</text>
+<text x="286" y="1475" font-size="11" font-weight="500" fill="#111827">schema</text>
+<text x="493" y="1475" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">{ request_id, system, target, payload, approver, approved_at, artifact_version,</text>
+<text x="493" y="1490" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">system_ref }</text>
+<g class="slice-chip-svg" data-slice-id="slice-4"><rect x="938.0" y="1463.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#E11D48" stroke-width="1.3"/><circle cx="946.5" cy="1472.5" r="3.0" fill="#E11D48"/><text x="953.0" y="1476.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-4</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1093.0" y="1463.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1101.5" cy="1472.5" r="3.0" fill="#8B5CF6"/><text x="1108.0" y="1476.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-5"><rect x="1160.0" y="1463.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.3"/><circle cx="1168.5" cy="1472.5" r="3.0" fill="#0EA5E9"/><text x="1175.0" y="1476.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-5</text></g>
+<g class="slice-chip-svg" data-slice-id="merge-1"><rect x="1227.0" y="1463.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#00BCA6" stroke-width="1.3"/><circle cx="1235.5" cy="1472.5" r="3.0" fill="#00BCA6"/><text x="1242.0" y="1476.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">merge-1</text></g>
+<line x1="40" y1="1503" x2="1339" y2="1503" stroke="#d1d5db" stroke-opacity="0.55" stroke-width="1"/>
+<text x="40" y="1521" font-size="11" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">audit_event</text>
+<text x="286" y="1521" font-size="11" font-weight="500" fill="#111827">schema</text>
+<text x="493" y="1521" font-size="11" font-weight="500" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">{ event_id, run_id, event_type, actor, timestamp, target, detail }</text>
+<g class="slice-chip-svg" data-slice-id="slice-1"><rect x="938.0" y="1509.0" width="60" height="19" rx="9.5" fill="#ffffff" stroke="#1084FE" stroke-width="1.3"/><circle cx="946.5" cy="1518.5" r="3.0" fill="#1084FE"/><text x="953.0" y="1522.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-1</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-2"><rect x="1093.0" y="1509.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#FF9800" stroke-width="1.3"/><circle cx="1101.5" cy="1518.5" r="3.0" fill="#FF9800"/><text x="1108.0" y="1522.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-2</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-3"><rect x="1160.0" y="1509.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.3"/><circle cx="1168.5" cy="1518.5" r="3.0" fill="#8B5CF6"/><text x="1175.0" y="1522.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-3</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-4"><rect x="1227.0" y="1509.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#E11D48" stroke-width="1.3"/><circle cx="1235.5" cy="1518.5" r="3.0" fill="#E11D48"/><text x="1242.0" y="1522.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-4</text></g>
+<g class="slice-chip-svg" data-slice-id="slice-5"><rect x="1093.0" y="1531.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.3"/><circle cx="1101.5" cy="1540.5" r="3.0" fill="#0EA5E9"/><text x="1108.0" y="1544.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">slice-5</text></g>
+<g class="slice-chip-svg" data-slice-id="merge-1"><rect x="1160.0" y="1531.0" width="62" height="19" rx="9.5" fill="#ffffff" stroke="#00BCA6" stroke-width="1.3"/><circle cx="1168.5" cy="1540.5" r="3.0" fill="#00BCA6"/><text x="1175.0" y="1544.2" font-size="10.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" fill="#111827">merge-1</text></g>
+</g>
+</svg>

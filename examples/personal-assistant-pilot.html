@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intent Map · Epic Map — Personal Assistant Pilot for Product Managers</title>
+<style>
+:root {
+  --bg: #fcfcfc;
+  --surface: #ffffff;
+  --surface-subtle: #f3f4f6;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --border: #d1d5db;
+  --code-bg: #f3f4f6;
+  --arrow: #6b7280;
+  --arrow-active: #111827;
+  --int-fill: #FEF3C7;
+  --int-ink: #92400E;
+  --int-border: #D97706;
+  --int-sel-fill: #B45309;
+  --int-sel-ink: #FFFFFF;
+  --int-sel-border: #FEF3C7;
+  --int-sel-dot: #FEF3C7;
+  --det-fill: #DBEAFE;
+  --det-ink: #1E40AF;
+  --det-border: #2563EB;
+  --det-sel-fill: #1D4ED8;
+  --det-sel-ink: #FFFFFF;
+  --det-sel-border: #DBEAFE;
+  --det-sel-dot: #DBEAFE;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px 24px 40px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+.page-shell {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.initiative-banner {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+}
+.map-frame {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  padding: 6px;
+}
+.epic-map-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.page-header { margin: 0 0 12px; }
+.page-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+.page-header .page-outcome {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.legend-inline {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.map-card {
+  cursor: pointer;
+  outline: none;
+}
+.map-card .card-focus {
+  opacity: 0;
+  pointer-events: none;
+}
+.map-card:focus-visible .card-focus {
+  opacity: 1;
+}
+.close-btn:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.map-card .card-bg {
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}
+.map-card:hover .card-bg,
+.map-card:focus-visible .card-bg {
+  filter: drop-shadow(0 3px 8px rgba(15, 23, 42, 0.14));
+}
+.map-card.is-selected .card-bg {
+  stroke-width: 3.2;
+  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.18));
+}
+.map-card.is-selected .card-pill .pill-bg {
+  fill: var(--text);
+  stroke: var(--text);
+}
+.map-card.is-selected .card-pill .pill-text {
+  fill: var(--bg);
+}
+.map-card.is-selected .card-pill {
+  color: var(--bg) !important;
+}
+.edge-path {
+  transition: stroke 120ms ease, stroke-width 120ms ease, opacity 120ms ease;
+}
+.edge-path.is-connected {
+  stroke: var(--arrow-active);
+  stroke-width: 2.5;
+  marker-end: url(#arrow-head-active);
+}
+.edge-path.is-dimmed {
+  opacity: 0.28;
+}
+.hint-bar {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail-panel {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+.detail-panel[hidden] { display: none; }
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.detail-coord {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.detail-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+.detail-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.html-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid transparent;
+}
+.html-pill.interactive,
+.html-pill.deterministic,
+.html-pill.exec-pill {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.html-pill .pill-icon { flex: none; }
+.html-pill.neutral {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border);
+}
+.close-btn {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.detail-block h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+.detail-block p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.sample-output {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.detail-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.detail-list li {
+  margin-bottom: 5px;
+}
+.edge-chip {
+  display: block;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+.edge-chip strong { color: var(--text); }
+.edge-chip .edge-intent {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.contract-section {
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.contract-section h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.table-wrap { overflow-x: auto; }
+.contract-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.contract-table th, .contract-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.contract-table th:nth-child(2), .contract-table td:nth-child(2) {
+  min-width: 130px;
+  white-space: nowrap;
+}
+.contract-table td:nth-child(3) {
+  overflow-wrap: break-word;
+}
+.contract-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}
+.slice-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.slice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--chip-accent, var(--border));
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--chip-accent, transparent) 10%, transparent);
+}
+.slice-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chip-accent, var(--text-muted));
+  flex: none;
+}
+.slice-chip-plain { border-style: dashed; }
+.contract-table code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<main class="page-shell" id="main">
+  <header class="page-header sr-only">
+    <h1>Personal Assistant Pilot for Product Managers</h1>
+    <p class="page-outcome">A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.</p>
+  </header>
+  <ul class="legend-inline sr-only" aria-label="Demo type legend"><li>INTERACTIVE: a person takes part or checks the result with their own eyes.</li><li>DETERMINISTIC: verified automatically by commands, tests or checks.</li></ul>
+  
+  <div class="map-frame">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1379 1207" width="1379" height="1207" class="epic-map-svg" data-kind="epic-map" role="group" aria-labelledby="map-svg-title" aria-describedby="map-svg-desc" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #fcfcfc;">
+<title id="map-svg-title">Personal Assistant Pilot for Product Managers</title>
+<desc id="map-svg-desc">Epic map with 6 lanes, 4 phases and 19 demos (9 interactive, 10 deterministic). Outcome: A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.</desc>
+<defs>
+<marker id="arrow-head" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6b7280"/></marker>
+<marker id="arrow-head-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#111827"/></marker>
+</defs>
+<rect x="0" y="0" width="1379" height="1207" fill="#fcfcfc"/>
+<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="#111827">Personal Assistant Pilot for Product Managers</text>
+<g class="intent-block" role="note" aria-label="Intent">
+<rect class="intent-bg" x="24" y="48" width="1331" height="75" rx="10" fill="#f3f4f6"/>
+<rect class="intent-accent" x="24" y="48" width="10" height="75" rx="3" fill="#111827"/>
+<rect class="intent-bg-cover" x="28" y="48" width="8" height="75" fill="#f3f4f6"/>
+<text class="intent-eyebrow" x="44.0" y="67.0" font-size="10" font-weight="800" letter-spacing="1.6" fill="#111827">INTENT</text>
+<text class="map-subtitle" x="44.0" y="86.5" font-size="14.5" font-weight="600" fill="#111827">A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and</text>
+<text class="map-subtitle" x="44.0" y="106.5" font-size="14.5" font-weight="600" fill="#111827">approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.</text>
+</g>
+<g class="pill legend-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="1248.0" y="20.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="1255.80" y="24.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 1258.00 29.20 L 1259.80 31.00 L 1263.10 27.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="1270.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<g class="pill legend-pill" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="1144.0" y="20.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 1153.20 24.30 L 1153.20 33.10 L 1155.50 30.90 L 1157.10 33.90 L 1158.70 33.10 L 1157.10 30.20 L 1160.20 30.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="1166.0" y="32.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<g class="column-guides">
+<line x1="329.0" y1="183" x2="329.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="669.0" y1="183" x2="669.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="949.0" y1="183" x2="949.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+<line x1="1229.0" y1="183" x2="1229.0" y2="1183" stroke="#d1d5db" stroke-width="1.2" stroke-dasharray="3 4"/>
+</g>
+<g class="phase-headers">
+<rect x="203" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="329.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 1</text>
+<rect x="543" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="669.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 2</text>
+<rect x="823" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="949.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 3</text>
+<rect x="1103" y="139" width="252" height="38" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.4"/>
+<text x="1229.0" y="163.0" text-anchor="middle" font-size="14" font-weight="800" fill="#111827">Phase 4</text>
+</g>
+<g class="lanes">
+<g class="lane-band" data-lane-id="slice-1">
+<rect x="24" y="193" width="431" height="202" rx="12" fill="#1084FE" fill-opacity="0.08"/>
+<rect x="24" y="193" width="431" height="202" rx="12" fill="none" stroke="#1084FE" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="193" width="7" height="202" rx="3.5" fill="#1084FE"/>
+<text x="42" y="279.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">SLICE 1</text>
+<text x="42" y="296.0" font-size="13" font-weight="700" fill="#111827">Console, Identity &amp;</text>
+<text x="42" y="314.0" font-size="13" font-weight="700" fill="#111827">Provider</text>
+</g>
+<g class="lane-band" data-lane-id="slice-2">
+<rect x="24" y="409" width="431" height="202" rx="12" fill="#FF9800" fill-opacity="0.08"/>
+<rect x="24" y="409" width="431" height="202" rx="12" fill="none" stroke="#FF9800" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="409" width="7" height="202" rx="3.5" fill="#FF9800"/>
+<text x="42" y="504.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">SLICE 2</text>
+<text x="42" y="521.0" font-size="13" font-weight="700" fill="#111827">Memory &amp; Profile</text>
+</g>
+<g class="lane-band" data-lane-id="slice-3">
+<rect x="24" y="625" width="431" height="114" rx="12" fill="#8B5CF6" fill-opacity="0.08"/>
+<rect x="24" y="625" width="431" height="114" rx="12" fill="none" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="625" width="7" height="114" rx="3.5" fill="#8B5CF6"/>
+<text x="42" y="667.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">SLICE 3</text>
+<text x="42" y="684.0" font-size="13" font-weight="700" fill="#111827">Grounded Reads &amp;</text>
+<text x="42" y="702.0" font-size="13" font-weight="700" fill="#111827">Draft Zero</text>
+</g>
+<g class="lane-band" data-lane-id="slice-4">
+<rect x="24" y="753" width="431" height="208" rx="12" fill="#E11D48" fill-opacity="0.08"/>
+<rect x="24" y="753" width="431" height="208" rx="12" fill="none" stroke="#E11D48" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="753" width="7" height="208" rx="3.5" fill="#E11D48"/>
+<text x="42" y="842.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#E11D48">SLICE 4</text>
+<text x="42" y="859.0" font-size="13" font-weight="700" fill="#111827">Approval Gate &amp;</text>
+<text x="42" y="877.0" font-size="13" font-weight="700" fill="#111827">Writes</text>
+</g>
+<g class="lane-band" data-lane-id="slice-5">
+<rect x="24" y="975" width="431" height="208" rx="12" fill="#0EA5E9" fill-opacity="0.08"/>
+<rect x="24" y="975" width="431" height="208" rx="12" fill="none" stroke="#0EA5E9" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="24" y="975" width="7" height="208" rx="3.5" fill="#0EA5E9"/>
+<text x="42" y="1064.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#0EA5E9">SLICE 5</text>
+<text x="42" y="1081.0" font-size="13" font-weight="700" fill="#111827">Always-On &amp; Slack</text>
+<text x="42" y="1099.0" font-size="13" font-weight="700" fill="#111827">(P1)</text>
+</g>
+<g class="lane-band" data-lane-id="merge-1">
+<rect x="537" y="616" width="818" height="144" rx="12" fill="#00BCA6" fill-opacity="0.08"/>
+<rect x="537" y="616" width="818" height="144" rx="12" fill="none" stroke="#00BCA6" stroke-opacity="0.3" stroke-width="1.2"/>
+<rect x="537" y="616" width="7" height="144" rx="3.5" fill="#00BCA6"/>
+<text x="555" y="636.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">SLICE 6</text>
+<text x="601" y="636.0" font-size="12.5" font-weight="700" fill="#111827">Pilot Exit Verification</text>
+</g>
+</g>
+<g class="edges">
+<path class="edge-path" data-edge-kind="direct" data-from="d2" data-to="d3" d="M 441.0 338.0 C 492.0 338.0, 496.7 294.0, 557.0 294.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d3" data-to="d4" d="M 781.0 267.0 C 807.9 267.0, 810.1 294.0, 837.0 294.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d5" data-to="d6" d="M 441.0 483.0 C 501.3 483.0, 506.0 463.0, 557.0 463.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d5" data-to="d7" d="M 441.0 537.0 C 492.0 537.0, 496.7 554.0, 557.0 554.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d6" data-to="d8" d="M 781.0 439.0 C 807.9 439.0, 810.1 510.0, 837.0 510.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d9" data-to="d10" d="M 441.0 682.0 C 456.3 682.0, 459.1 696.0, 468.8 696.0 L 526.8 696.0 C 537.4 696.0, 540.4 682.0, 557.0 682.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="d10" data-to="d11" d="M 781.0 682.0 C 788.4 682.0, 789.7 689.0, 794.4 689.0 L 822.4 689.0 C 827.5 689.0, 829.0 682.0, 837.0 682.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d12" data-to="d14" d="M 441.0 810.0 C 486.0 810.0, 493.2 857.0, 531.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d13" data-to="d14" d="M 441.0 931.0 C 489.6 931.0, 496.8 857.0, 531.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d3" data-to="d17" d="M 781.0 321.0 C 811.8 321.0, 817.4 554.5, 837.0 554.5 L 1027.0 554.5 C 1049.4 554.5, 1055.8 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d11" data-to="d17" d="M 1061.0 682.0 C 1065.0 682.0, 1065.7 692.5, 1068.2 692.5 L 1083.2 692.5 C 1085.9 692.5, 1086.7 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d14" data-to="d18" d="M 781.0 857.0 C 797.2 857.0, 799.6 703.0, 811.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d13" data-to="d18" d="M 441.0 877.0 C 471.8 877.0, 477.4 802.5, 497.0 802.5 L 747.0 802.5 C 769.4 802.5, 775.8 703.0, 811.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d15" data-to="d19" d="M 441.0 1032.0 C 486.0 1032.0, 493.2 703.0, 531.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d16" data-to="d19" d="M 441.0 1126.0 C 489.6 1126.0, 496.8 703.0, 531.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="d6" data-to="d17" d="M 781.0 487.0 C 811.8 487.0, 817.4 599.5, 837.0 599.5 L 1027.0 599.5 C 1049.4 599.5, 1055.8 703.0, 1091.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d15 d16" data-to="d19" d="M 536.0 703.0 L 557.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d12 d13" data-to="d14" d="M 536.0 857.0 L 557.0 857.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d14 d13" data-to="d18" d="M 816.0 703.0 L 837.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="d3 d6 d11" data-to="d17" d="M 1096.0 703.0 L 1117.0 703.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+</g>
+<g class="merge-points" role="group" aria-label="Merge points">
+<g class="merge-point" role="img" data-from="d15 d16" data-to="d19" aria-label="Merge point: d15, d16 converge into d19"><title>Merge point: d15, d16 converge into d19</title>
+<circle class="merge-point-dot" cx="531.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d12 d13" data-to="d14" aria-label="Merge point: d12, d13 converge into d14"><title>Merge point: d12, d13 converge into d14</title>
+<circle class="merge-point-dot" cx="531.0" cy="857.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d14 d13" data-to="d18" aria-label="Merge point: d14, d13 converge into d18"><title>Merge point: d14, d13 converge into d18</title>
+<circle class="merge-point-dot" cx="811.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+<g class="merge-point" role="img" data-from="d3 d6 d11" data-to="d17" aria-label="Merge point: d3, d6, d11 converge into d17"><title>Merge point: d3, d6, d11 converge into d17</title>
+<circle class="merge-point-dot" cx="1091.0" cy="703.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
+</g>
+</g>
+<g class="cards">
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d1" data-exec="INTERACTIVE" data-accent="#1084FE" aria-label="Demo 1, Phase 1, Slice Console, Identity &amp; Provider: Sign in and open my assistant. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="205" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="209" width="224" height="76" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="232" font-size="12.5" font-weight="800" fill="#1084FE">Demo 1</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="219.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 223.30 L 344.20 232.10 L 346.50 229.90 L 348.10 232.90 L 349.70 232.10 L 348.10 229.20 L 351.20 229.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="231.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="253" font-size="12.5" font-weight="600" fill="#111827">Sign in and open my assistant</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d2" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 2, Phase 1, Slice Console, Identity &amp; Provider: Run one skill through the provider interface. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="293" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="297" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="320" font-size="12.5" font-weight="800" fill="#1084FE">Demo 2</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="307.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="311.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 316.20 L 335.80 318.00 L 339.10 314.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="319.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="341" font-size="12.5" font-weight="600" fill="#111827">Run one skill through the</text>
+<text class="card-title" x="229" y="357" font-size="12.5" font-weight="600" fill="#111827">provider interface</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d5" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 3, Phase 1, Slice Memory &amp; Profile: Brief once and confirm what it remembers. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="465" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="469" width="224" height="82" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="492" font-size="12.5" font-weight="800" fill="#FF9800">Demo 3</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="479.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 483.30 L 344.20 492.10 L 346.50 489.90 L 348.10 492.90 L 349.70 492.10 L 348.10 489.20 L 351.20 489.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="491.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="513" font-size="12.5" font-weight="600" fill="#111827">Brief once and confirm what it</text>
+<text class="card-title" x="229" y="529" font-size="12.5" font-weight="600" fill="#111827">remembers</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d9" data-exec="DETERMINISTIC" data-accent="#8B5CF6" aria-label="Demo 4, Phase 1, Slice Grounded Reads &amp; Draft Zero: Answer from live Jira, not pasted text. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="637" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 4</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="651.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="655.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 660.20 L 335.80 662.00 L 339.10 658.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="685" font-size="12.5" font-weight="600" fill="#111827">Answer from live Jira, not</text>
+<text class="card-title" x="229" y="701" font-size="12.5" font-weight="600" fill="#111827">pasted text</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d12" data-exec="INTERACTIVE" data-accent="#E11D48" aria-label="Demo 5, Phase 1, Slice Approval Gate &amp; Writes: Review the exact write before approving. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="765" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="769" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="792" font-size="12.5" font-weight="800" fill="#E11D48">Demo 5</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="779.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 783.30 L 344.20 792.10 L 346.50 789.90 L 348.10 792.90 L 349.70 792.10 L 348.10 789.20 L 351.20 789.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="791.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="813" font-size="12.5" font-weight="600" fill="#111827">Review the exact write before</text>
+<text class="card-title" x="229" y="829" font-size="12.5" font-weight="600" fill="#111827">approving</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d13" data-exec="DETERMINISTIC" data-accent="#E11D48" aria-label="Demo 6, Phase 1, Slice Approval Gate &amp; Writes: Refuse writes outside the allowlist. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="859" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="863" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="886" font-size="12.5" font-weight="800" fill="#E11D48">Demo 6</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="873.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="877.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 882.20 L 335.80 884.00 L 339.10 880.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="885.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="907" font-size="12.5" font-weight="600" fill="#111827">Refuse writes outside the</text>
+<text class="card-title" x="229" y="923" font-size="12.5" font-weight="600" fill="#111827">allowlist</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d15" data-exec="INTERACTIVE" data-accent="#0EA5E9" aria-label="Demo 7, Phase 1, Slice Always-On &amp; Slack (P1): Message from Slack and get a reply. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="987" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="991" width="224" height="82" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="1014" font-size="12.5" font-weight="800" fill="#0EA5E9">Demo 7</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="335.0" y="1001.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 344.20 1005.30 L 344.20 1014.10 L 346.50 1011.90 L 348.10 1014.90 L 349.70 1014.10 L 348.10 1011.20 L 351.20 1011.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="357.0" y="1013.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="229" y="1035" font-size="12.5" font-weight="600" fill="#111827">Message from Slack and get a</text>
+<text class="card-title" x="229" y="1051" font-size="12.5" font-weight="600" fill="#111827">reply</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d16" data-exec="DETERMINISTIC" data-accent="#0EA5E9" aria-label="Demo 8, Phase 1, Slice Always-On &amp; Slack (P1): Draft on a Jira transition while away. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="213" y="1081" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="217" y="1085" width="224" height="82" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.8"/>
+<text class="card-coord" x="229" y="1108" font-size="12.5" font-weight="800" fill="#0EA5E9">Demo 8</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="324.0" y="1095.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="331.80" y="1099.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 334.00 1104.20 L 335.80 1106.00 L 339.10 1102.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="346.0" y="1107.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="229" y="1129" font-size="12.5" font-weight="600" fill="#111827">Draft on a Jira transition while</text>
+<text class="card-title" x="229" y="1145" font-size="12.5" font-weight="600" fill="#111827">away</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d3" data-exec="DETERMINISTIC" data-accent="#1084FE" aria-label="Demo 9, Phase 2, Slice Console, Identity &amp; Provider: Attribute every run to cost and skill. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="249" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="253" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="276" font-size="12.5" font-weight="800" fill="#1084FE">Demo 9</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="263.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="267.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 272.20 L 675.80 274.00 L 679.10 270.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="275.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="297" font-size="12.5" font-weight="600" fill="#111827">Attribute every run to cost and</text>
+<text class="card-title" x="569" y="313" font-size="12.5" font-weight="600" fill="#111827">skill</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d6" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 10, Phase 2, Slice Memory &amp; Profile: Recall it in a fresh session. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="421" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="425" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="448" font-size="12.5" font-weight="800" fill="#FF9800">Demo 10</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="675.0" y="435.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 684.20 439.30 L 684.20 448.10 L 686.50 445.90 L 688.10 448.90 L 689.70 448.10 L 688.10 445.20 L 691.20 445.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="697.0" y="447.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="569" y="469" font-size="12.5" font-weight="600" fill="#111827">Recall it in a fresh session</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d7" data-exec="DETERMINISTIC" data-accent="#FF9800" aria-label="Demo 11, Phase 2, Slice Memory &amp; Profile: Keep each PM&#x27;s memory isolated. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="509" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="513" width="224" height="82" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="536" font-size="12.5" font-weight="800" fill="#FF9800">Demo 11</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="523.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="527.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 532.20 L 675.80 534.00 L 679.10 530.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="535.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="557" font-size="12.5" font-weight="600" fill="#111827">Keep each PM&#x27;s memory</text>
+<text class="card-title" x="569" y="573" font-size="12.5" font-weight="600" fill="#111827">isolated</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d10" data-exec="DETERMINISTIC" data-accent="#8B5CF6" aria-label="Demo 12, Phase 2, Slice Grounded Reads &amp; Draft Zero: Read real SharePoint documents with tables. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="637" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 12</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="651.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="655.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 660.20 L 675.80 662.00 L 679.10 658.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="685" font-size="12.5" font-weight="600" fill="#111827">Read real SharePoint</text>
+<text class="card-title" x="569" y="701" font-size="12.5" font-weight="600" fill="#111827">documents with tables</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d14" data-exec="DETERMINISTIC" data-accent="#E11D48" aria-label="Demo 13, Phase 2, Slice Approval Gate &amp; Writes: Approved write lands with an audit trail. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="812" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="816" width="224" height="82" rx="10" fill="#ffffff" stroke="#E11D48" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="839" font-size="12.5" font-weight="800" fill="#E11D48">Demo 13</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="826.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="830.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 835.20 L 675.80 837.00 L 679.10 833.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="838.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="860" font-size="12.5" font-weight="600" fill="#111827">Approved write lands with an</text>
+<text class="card-title" x="569" y="876" font-size="12.5" font-weight="600" fill="#111827">audit trail</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d19" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 14, Phase 2, Pilot Exit Verification: Phone and unattended runs for the cohort. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="553" y="658" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="557" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="569" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 14</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="664.0" y="672.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="671.80" y="676.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 674.00 681.20 L 675.80 683.00 L 679.10 679.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="686.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="569" y="706" font-size="12.5" font-weight="600" fill="#111827">Phone and unattended runs for</text>
+<text class="card-title" x="569" y="722" font-size="12.5" font-weight="600" fill="#111827">the cohort</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d4" data-exec="INTERACTIVE" data-accent="#1084FE" aria-label="Demo 15, Phase 3, Slice Console, Identity &amp; Provider: Serve the same skill from a second provider. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="833" y="249" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="837" y="253" width="224" height="82" rx="10" fill="#ffffff" stroke="#1084FE" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="276" font-size="12.5" font-weight="800" fill="#1084FE">Demo 15</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="263.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 267.30 L 964.20 276.10 L 966.50 273.90 L 968.10 276.90 L 969.70 276.10 L 968.10 273.20 L 971.20 273.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="275.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="297" font-size="12.5" font-weight="600" fill="#111827">Serve the same skill from a</text>
+<text class="card-title" x="849" y="313" font-size="12.5" font-weight="600" fill="#111827">second provider</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d8" data-exec="INTERACTIVE" data-accent="#FF9800" aria-label="Demo 16, Phase 3, Slice Memory &amp; Profile: Edit or forget what it knows. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="833" y="468" width="232" height="84" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="837" y="472" width="224" height="76" rx="10" fill="#ffffff" stroke="#FF9800" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="495" font-size="12.5" font-weight="800" fill="#FF9800">Demo 16</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="482.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 486.30 L 964.20 495.10 L 966.50 492.90 L 968.10 495.90 L 969.70 495.10 L 968.10 492.20 L 971.20 492.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="494.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="516" font-size="12.5" font-weight="600" fill="#111827">Edit or forget what it knows</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d11" data-exec="INTERACTIVE" data-accent="#8B5CF6" aria-label="Demo 17, Phase 3, Slice Grounded Reads &amp; Draft Zero: Draft Zero in the company template. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="833" y="637" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="837" y="641" width="224" height="82" rx="10" fill="#ffffff" stroke="#8B5CF6" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="664" font-size="12.5" font-weight="800" fill="#8B5CF6">Demo 17</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="955.0" y="651.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 964.20 655.30 L 964.20 664.10 L 966.50 661.90 L 968.10 664.90 L 969.70 664.10 L 968.10 661.20 L 971.20 661.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="977.0" y="663.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="849" y="685" font-size="12.5" font-weight="600" fill="#111827">Draft Zero in the company</text>
+<text class="card-title" x="849" y="701" font-size="12.5" font-weight="600" fill="#111827">template</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d18" data-exec="DETERMINISTIC" data-accent="#00BCA6" aria-label="Demo 18, Phase 3, Pilot Exit Verification: Ten approved writes, zero unauthorised. Deterministic demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="833" y="658" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="837" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="849" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 18</text>
+<g class="pill card-pill pill-deterministic" data-pill-kind="DETERMINISTIC" style="color: #111827"><rect class="pill-bg" x="944.0" y="672.0" width="107" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="check-box" aria-hidden="true"><rect x="951.80" y="676.30" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 954.00 681.20 L 955.80 683.00 L 959.10 679.10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g><text class="pill-text" x="966.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">DETERMINISTIC</text></g>
+<text class="card-title" x="849" y="706" font-size="12.5" font-weight="600" fill="#111827">Ten approved writes, zero</text>
+<text class="card-title" x="849" y="722" font-size="12.5" font-weight="600" fill="#111827">unauthorised</text>
+</g>
+<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" data-card-id="d17" data-exec="INTERACTIVE" data-accent="#00BCA6" aria-label="Demo 19, Phase 4, Pilot Exit Verification: Five PMs produce real artifacts. Interactive demo. Press Enter to view details.">
+<rect class="card-focus" aria-hidden="true" opacity="0" x="1113" y="658" width="232" height="90" rx="14" fill="none" stroke="#111827" stroke-width="3"/>
+<rect class="card-bg" x="1117" y="662" width="224" height="82" rx="10" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
+<text class="card-coord" x="1129" y="685" font-size="12.5" font-weight="800" fill="#00BCA6">Demo 19</text>
+<g class="pill card-pill pill-interactive" data-pill-kind="INTERACTIVE" style="color: #111827"><rect class="pill-bg" x="1235.0" y="672.0" width="96" height="18" rx="9.0" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/><g class="pill-icon" data-icon="cursor" aria-hidden="true"><path d="M 1244.20 676.30 L 1244.20 685.10 L 1246.50 682.90 L 1248.10 685.90 L 1249.70 685.10 L 1248.10 682.20 L 1251.20 682.00 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></g><text class="pill-text" x="1257.0" y="684.2" font-size="9.5" font-weight="700" letter-spacing="0.3" fill="#111827">INTERACTIVE</text></g>
+<text class="card-title" x="1129" y="706" font-size="12.5" font-weight="600" fill="#111827">Five PMs produce real</text>
+<text class="card-title" x="1129" y="722" font-size="12.5" font-weight="600" fill="#111827">artifacts</text>
+</g>
+</g>
+</svg>
+  </div>
+  <div class="hint-bar">
+    <span>Click any card to inspect its walkthrough, value statement, sample output, and connected edges. Press <strong>Esc</strong> to close.</span>
+    <span>Intent Map · Theme: <strong>default</strong></span>
+  </div>
+  <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
+  <section class="contract-section" aria-labelledby="shared-contract-title"><h2 id="shared-contract-title">Shared Contract</h2><div class="table-wrap"><table class="contract-table"><caption class="sr-only">Names, schemas and settings shared across slices, with the slice that owns each and the slices that consume it.</caption><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Value / Signature</th><th scope="col">Owner Slice</th><th scope="col">Consumers</th></tr></thead><tbody><tr><td><code>user_identity</code></td><td>schema</td><td><code>{ sso_subject, role_template, product_area }</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span> <span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="slice-4" style="--chip-accent: #E11D48"><span class="slice-chip-dot" aria-hidden="true"></span>slice-4</span> <span class="slice-chip" data-slice-id="slice-5" style="--chip-accent: #0EA5E9"><span class="slice-chip-dot" aria-hidden="true"></span>slice-5</span></span></td></tr><tr><td><code>run_record</code></td><td>schema</td><td><code>{ run_id, sso_subject, skill, skill_version, provider, model, tokens_in, tokens_out, latency_ms, cost, trigger_type }</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span> <span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="slice-4" style="--chip-accent: #E11D48"><span class="slice-chip-dot" aria-hidden="true"></span>slice-4</span> <span class="slice-chip" data-slice-id="slice-5" style="--chip-accent: #0EA5E9"><span class="slice-chip-dot" aria-hidden="true"></span>slice-5</span></span></td></tr><tr><td><code>provider_interface</code></td><td>api</td><td><code>invoke(skill, context, provider_config) -&gt; output</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="slice-4" style="--chip-accent: #E11D48"><span class="slice-chip-dot" aria-hidden="true"></span>slice-4</span> <span class="slice-chip" data-slice-id="slice-5" style="--chip-accent: #0EA5E9"><span class="slice-chip-dot" aria-hidden="true"></span>slice-5</span></span></td></tr><tr><td><code>memory_item</code></td><td>schema</td><td><code>{ item_id, sso_subject, fact, confirmed_at, source_run_id, deleted_at }</code></td><td><span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span></span></td></tr><tr><td><code>write_request</code></td><td>schema</td><td><code>{ request_id, system, target, payload, approver, approved_at, artifact_version, system_ref }</code></td><td><span class="slice-chip" data-slice-id="slice-4" style="--chip-accent: #E11D48"><span class="slice-chip-dot" aria-hidden="true"></span>slice-4</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="slice-5" style="--chip-accent: #0EA5E9"><span class="slice-chip-dot" aria-hidden="true"></span>slice-5</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr><tr><td><code>audit_event</code></td><td>schema</td><td><code>{ event_id, run_id, event_type, actor, timestamp, target, detail }</code></td><td><span class="slice-chip" data-slice-id="slice-1" style="--chip-accent: #1084FE"><span class="slice-chip-dot" aria-hidden="true"></span>slice-1</span></td><td><span class="slice-chips"><span class="slice-chip" data-slice-id="slice-2" style="--chip-accent: #FF9800"><span class="slice-chip-dot" aria-hidden="true"></span>slice-2</span> <span class="slice-chip" data-slice-id="slice-3" style="--chip-accent: #8B5CF6"><span class="slice-chip-dot" aria-hidden="true"></span>slice-3</span> <span class="slice-chip" data-slice-id="slice-4" style="--chip-accent: #E11D48"><span class="slice-chip-dot" aria-hidden="true"></span>slice-4</span> <span class="slice-chip" data-slice-id="slice-5" style="--chip-accent: #0EA5E9"><span class="slice-chip-dot" aria-hidden="true"></span>slice-5</span> <span class="slice-chip" data-slice-id="merge-1" style="--chip-accent: #00BCA6"><span class="slice-chip-dot" aria-hidden="true"></span>merge-1</span></span></td></tr></tbody></table></div></section>
+</main>
+<script type="application/json" id="map-data">{"approval": {"required": true, "state": "proposed"}, "demos": [{"acceptance_criteria": ["Sign-in uses the PM's SSO identity, not a shared account.", "The assistant opens with the PM's role template applied."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d1-a1", "intervention": "person", "summary": "Sign in through SSO in the Console and open the named assistant", "surfaces": ["ui"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d1-a2", "intervention": "none", "summary": "Assert a Slack or Console user with no mapped SSO identity is refused and no fallback identity is used", "surfaces": ["api"]}], "demo": 1, "demo_line": "Sign in to the CCA Console and open the Personal Assistant set up for your role.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d1", "lane_id": "slice-1", "name": "Sign in and open my assistant", "observable": "Open the CCA Console in a browser, sign in through SSO, and see the Personal Assistant listed with the product manager role template applied.", "phase": 1, "status": "Planned", "status_tone": "neutral", "value_statement": "A PM opens the Console with their own SSO identity and finds their named assistant, so every run is theirs and nothing is shared across PMs."}, {"acceptance_criteria": ["The run completes with Claude registered through the provider interface.", "No skill, connector or surface calls a provider SDK directly."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d2-a1", "intervention": "none", "summary": "Invoke a skill and assert the run completes through the provider interface with Claude", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d2-a2", "intervention": "none", "summary": "Scan skill, connector and surface code and assert no provider SDK is imported outside the provider interface", "surfaces": ["config"]}], "demo": 2, "demo_line": "Run a governed PM skill end to end with Claude registered as the provider.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d2", "lane_id": "slice-1", "name": "Run one skill through the provider interface", "observable": "Invoke a PM skill from the Console; the run completes through the provider interface and the call trace shows no provider-specific code in the skill.", "phase": 1, "sample_output": {"body": "$ run-skill release-note --user pm_42 --provider claude\n[provider] claude-served run run_9e01 completed\n[trace] skill release-note calls provider interface only\n[trace] provider-specific code found in skill: 0", "heading": "Provider interface run"}, "status": "Planned", "status_tone": "neutral", "value_statement": "A skill never depends on one model vendor, so a provider change becomes a configuration decision rather than a migration project."}, {"acceptance_criteria": ["Every run record carries provider, model, tokens in and out, latency, cost, skill version and run id.", "Per-user and per-skill totals equal the sum of their runs."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d3-a1", "intervention": "none", "summary": "Query a run record and assert all required attribution fields are present", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d3-a2", "intervention": "none", "summary": "Assert per-user and per-skill totals equal the sum of the attributed runs", "surfaces": ["api"]}], "demo": 9, "demo_line": "Open a run record and see provider, model, tokens, latency, cost, skill version and run id.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d3", "lane_id": "slice-1", "name": "Attribute every run to cost and skill", "observable": "After a run, query its run record and check the totals per user and per skill against the individual runs.", "phase": 2, "sample_output": {"body": "run_9e01  pm_42  release-note v1.3  claude-sonnet  tokens 4102/1188  412 ms  $0.031\nTotals  release-note  runs 12  cost $0.37  pm_42 share 100%", "heading": "Run record and per-skill totals"}, "status": "Planned", "status_tone": "neutral", "value_statement": "Every AI run is attributable per user and per skill, so cost stops being a monthly total that nobody can explain."}, {"acceptance_criteria": ["The same skill runs on the second provider with no edit to the skill.", "Output, latency and cost are recorded side by side, and user context is preserved."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d4-a1", "intervention": "none", "summary": "Change the provider in dev config and assert the same skill run completes with user context preserved", "surfaces": ["config"]}, {"ambiguous": true, "driver": "human-driven", "execution": "INTERACTIVE", "human_eyes": true, "id": "d4-a2", "intervention": "person", "summary": "PM reviews the two outputs side by side and judges whether the second provider's draft is usable", "surfaces": ["ui"]}], "demo": 15, "demo_line": "Switch one skill to a second provider in dev and compare output, latency and cost side by side.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any gray area between DETERMINISTIC and INTERACTIVE is INTERACTIVE.", "Any step whose input or output is meant for human eyes, including a status badge, a rendered refusal message, or a console display, is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d4", "lane_id": "slice-1", "name": "Serve the same skill from a second provider", "observable": "Change the skill's provider in dev config, rerun it with the same context, and review the side-by-side record of both runs.", "phase": 3, "status": "Planned", "status_tone": "neutral", "value_statement": "A pricing or contract change becomes a routing decision, and the PM's context survives the switch."}, {"acceptance_criteria": ["A proposed fact the PM does not confirm is not stored.", "A 'remember that' message stores the fact and confirms it back to the PM."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d5-a1", "intervention": "person", "summary": "Brief the assistant in the Console and confirm one proposed fact", "surfaces": ["ui"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d5-a2", "intervention": "none", "summary": "Assert an unconfirmed proposed fact is absent from the memory store", "surfaces": ["api"]}], "demo": 3, "demo_line": "Tell the assistant your area and stakeholders, then confirm each fact it proposes to remember.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d5", "lane_id": "slice-2", "name": "Brief once and confirm what it remembers", "observable": "In the Console, state your product area; the assistant proposes facts to store and keeps only the ones you confirm, and a 'remember that' message stores its fact explicitly.", "phase": 1, "status": "Planned", "status_tone": "neutral", "stories": ["OPS-103664"], "value_statement": "A PM states their product area, priorities and stakeholders once, and nothing is stored until they confirm it."}, {"acceptance_criteria": ["The answer names the stakeholder stored in the earlier session.", "The PM does not restate the briefing in the new session."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d6-a1", "intervention": "none", "summary": "Start a fresh session, ask a stakeholder question, and assert the answer names the stored stakeholder", "surfaces": ["api"]}, {"driver": "human-driven", "execution": "INTERACTIVE", "id": "d6-a2", "intervention": "person", "summary": "PM confirms the answer reflects their product area and writing voice", "surfaces": ["ui"]}], "demo": 10, "demo_line": "Start a new session and ask a question that depends on yesterday's briefing.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d6", "lane_id": "slice-2", "name": "Recall it in a fresh session", "observable": "Open a fresh session and ask about a stakeholder from yesterday's briefing; the answer names them correctly without being re-told.", "phase": 2, "status": "Planned", "status_tone": "neutral", "stories": ["OPS-103665"], "value_statement": "A PM never briefs the assistant twice, because a fresh session already knows their area and stakeholders."}, {"acceptance_criteria": ["Each PM's recall returns only items keyed to that PM's SSO identity.", "No item from one PM appears in another PM's injected run context."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d7-a1", "intervention": "none", "summary": "Write distinct facts for two SSO identities and assert each session recalls only its own", "surfaces": ["api"]}], "demo": 11, "demo_line": "Store different facts for two PMs and show each assistant recalls only its own.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d7", "lane_id": "slice-2", "name": "Keep each PM's memory isolated", "observable": "Write distinct facts for PM A and PM B, then start a session as each and confirm neither sees the other's facts.", "phase": 2, "status": "Planned", "status_tone": "neutral", "value_statement": "No context bleeds between PMs, because memory is keyed to each person's SSO identity."}, {"acceptance_criteria": ["Every stored item is viewable, editable and deletable.", "A forgotten item is absent from the next run and the forget is logged."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d8-a1", "intervention": "person", "summary": "Open memory controls in the Console, edit one item and delete another", "surfaces": ["ui"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d8-a2", "intervention": "none", "summary": "Assert a forgotten item is absent from the next run's injected context and the forget event is audited", "surfaces": ["api"]}], "demo": 16, "demo_line": "Open memory controls, edit one item, forget another, and confirm the forgotten item is gone from the next run.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d8", "lane_id": "slice-2", "name": "Edit or forget what it knows", "observable": "In the Console, open memory controls, edit a stored item and delete another; the next run's audit entry shows the deleted item was not injected.", "phase": 3, "status": "Planned", "status_tone": "neutral", "value_statement": "A PM can see, correct and delete everything the assistant holds about them, and forgetting takes effect immediately."}, {"acceptance_criteria": ["The answer contains the issue's live status.", "A release question with no named scope asks the PM for a fixVersion, epic or issue key."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d9-a1", "intervention": "none", "summary": "Query a named Jira issue and assert the answer contains its live status", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d9-a2", "intervention": "none", "summary": "Ask an unscoped release question and assert the assistant asks for a fixVersion, epic or issue key", "surfaces": ["api"]}], "demo": 4, "demo_line": "Ask about a named Jira issue and get an answer grounded in its live status.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d9", "lane_id": "slice-3", "name": "Answer from live Jira, not pasted text", "observable": "Ask for the status of a named issue; the answer quotes the live status and fix version, and a release question with no scope asks for a fix version rather than guessing.", "phase": 1, "status": "Planned", "status_tone": "neutral", "value_statement": "A PM gets answers grounded in the current Jira record instead of copying text into the chat."}, {"acceptance_criteria": ["Tables and speaker notes from .docx, .pptx and .xlsx are extracted.", "An unsupported file type is reported as unreadable, not silently degraded."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d10-a1", "intervention": "none", "summary": "Read three fixture files and assert tables and speaker notes are extracted", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d10-a2", "intervention": "none", "summary": "Reference an unsupported file type and assert the response states it cannot be opened", "surfaces": ["api"]}], "demo": 12, "demo_line": "Point the assistant at a Word, PowerPoint and Excel file in SharePoint and summarize their tables and speaker notes.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d10", "lane_id": "slice-3", "name": "Read real SharePoint documents with tables", "observable": "Reference three SharePoint files; the answer summarizes their tables and speaker notes, and an unsupported file type gets a plain statement that it cannot be read.", "phase": 2, "status": "Planned", "status_tone": "neutral", "value_statement": "The assistant reads the .docx, .pptx and .xlsx files PMs keep, including tables and speaker notes, and says plainly when it cannot open a file."}, {"acceptance_criteria": ["The downloaded .docx keeps the template's headings and tables.", "Producing the file does not write to any system of record."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d11-a1", "intervention": "none", "summary": "Generate the Draft Zero and assert the .docx keeps the template's headings and tables", "surfaces": ["api"]}, {"driver": "human-driven", "execution": "INTERACTIVE", "id": "d11-a2", "intervention": "person", "summary": "PM opens the downloaded .docx and judges whether it is review-ready", "surfaces": ["ui"]}], "demo": 17, "demo_line": "Generate a release note Draft Zero and download it as a .docx in the template.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d11", "lane_id": "slice-3", "name": "Draft Zero in the company template", "observable": "Ask for a release note Draft Zero, download the .docx, and check its headings and tables match the gold-standard template; the PM then judges whether it is review-ready.", "phase": 3, "status": "Planned", "status_tone": "neutral", "value_statement": "A PM gets a review-ready first draft as a Word file in the gold-standard template, not chat text they must reformat."}, {"acceptance_criteria": ["The payload and target are shown exactly before approval.", "A proposed write does not execute on timeout or by default."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d12-a1", "intervention": "person", "summary": "Review the proposed Jira comment payload and target in the Console, then click Approve", "surfaces": ["ui"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d12-a2", "intervention": "none", "summary": "Let an approval prompt time out and assert no write executes", "surfaces": ["api"]}], "demo": 5, "demo_line": "Ask the assistant to comment on an epic, then review the exact payload and target before approving.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable.", "Any step whose input or output is meant for human eyes, including a status badge, a rendered refusal message, or a console display, is INTERACTIVE."], "id": "d12", "lane_id": "slice-4", "name": "Review the exact write before approving", "observable": "The Console shows the payload and target of a proposed Jira comment; only an explicit Approve click executes it, and a waiting approval prompt that times out writes nothing.", "phase": 1, "status": "Planned", "status_tone": "neutral", "value_statement": "PMs see exactly what will be written and where, and nothing executes without their explicit approval."}, {"acceptance_criteria": ["A write outside the allowlist fails closed.", "The assistant tells the PM what it cannot do and an audit event is raised."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d13-a1", "intervention": "none", "summary": "Attempt a write outside the allowlist and assert it is refused with an audit event", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d13-a2", "intervention": "none", "summary": "Assert the reply states what cannot be done and no narrower write was executed", "surfaces": ["api"]}], "demo": 6, "demo_line": "Ask for a write to an unlisted system and see it refused with an audit event.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d13", "lane_id": "slice-4", "name": "Refuse writes outside the allowlist", "observable": "Request a write to an unlisted system; the assistant says what it cannot do, no narrower write runs, and an audit event records the refusal.", "phase": 1, "status": "Planned", "status_tone": "neutral", "value_statement": "Anything outside the four approved write types is blocked and logged, so the assistant cannot quietly do something broader."}, {"acceptance_criteria": ["The approved comment exists on the target Jira issue.", "The audit record holds approver, timestamp, artifact version, target and system reference."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d14-a1", "intervention": "none", "summary": "Execute an approved comment through the separate write credential path and assert the Jira comment exists", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d14-a2", "intervention": "none", "summary": "Read the audit log and assert approver, timestamp, artifact version, target and system reference are all recorded", "surfaces": ["api"]}], "demo": 13, "demo_line": "Approve a Jira comment and check its audit record links approver, timestamp, artifact version and target.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d14", "lane_id": "slice-4", "name": "Approved write lands with an audit trail", "observable": "After approval, the comment exists on the Jira issue, and the audit record links approver, timestamp, artifact version, target and resulting system reference.", "phase": 2, "status": "Planned", "status_tone": "neutral", "value_statement": "Every approved write is traceable to who approved it, when, which artifact version it came from, and what it changed."}, {"acceptance_criteria": ["The reply arrives in the same thread within 30 seconds.", "An unmapped Slack user is refused without a fallback identity."], "actions": [{"driver": "human-driven", "execution": "INTERACTIVE", "id": "d15-a1", "intervention": "person", "summary": "Send a Slack DM from a phone and confirm the reply arrives in the same thread", "surfaces": ["message"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d15-a2", "intervention": "none", "summary": "Assert a Slack user with no mapped SSO identity is refused with a clear message", "surfaces": ["api"]}], "demo": 7, "demo_line": "DM the assistant from Slack on a phone and get a reply in the same thread.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any step whose input or output is meant for human eyes, including a status badge, a rendered refusal message, or a console display, is INTERACTIVE."], "id": "d15", "lane_id": "slice-5", "name": "Message from Slack and get a reply", "observable": "Send a DM from a phone; the assistant replies in the same thread within 30 seconds, and an unmapped Slack user receives a clear refusal.", "phase": 1, "status": "P1 - not a gate", "status_tone": "neutral", "value_statement": "A PM between meetings can message the assistant from a phone and get a usable reply in the same thread."}, {"acceptance_criteria": ["A Jira transition produces a Draft Zero with no session open.", "The triggered run produces a draft only and writes nothing."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d16-a1", "intervention": "none", "summary": "Fire a Jira transition webhook with no session open and assert a draft is created", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d16-a2", "intervention": "none", "summary": "Assert the triggered run records no write to any system of record", "surfaces": ["api"]}], "demo": 8, "demo_line": "Fire a Jira transition with no session open and find a Draft Zero waiting for approval.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d16", "lane_id": "slice-5", "name": "Draft on a Jira transition while away", "observable": "Trigger a Jira transition webhook with no user session open; a draft is produced and waiting for approval, and no write runs.", "phase": 1, "status": "P1 - not a gate", "status_tone": "neutral", "value_statement": "Work is waiting for the PM when they return, because a Jira transition produces the Draft Zero before anyone asks for it."}, {"acceptance_criteria": ["At least five PMs have a Draft Zero on a real release record.", "Each counted PM confirms the draft was used."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d17-a1", "intervention": "none", "summary": "Count PMs with a Draft Zero on a real release record in the audit log and assert at least five", "surfaces": ["api"]}, {"driver": "human-driven", "execution": "INTERACTIVE", "id": "d17-a2", "intervention": "person", "summary": "Each counted PM confirms the Draft Zero was used on a real release", "surfaces": ["ui"]}], "demo": 19, "demo_line": "Count PMs whose Draft Zero was used on a real release and confirm the PMs agree it was usable.", "execution": "INTERACTIVE", "execution_reasons": ["A human-driven action is INTERACTIVE.", "Any UI interaction is INTERACTIVE, even when a backend check is automatable."], "id": "d17", "lane_id": "merge-1", "name": "Five PMs produce real artifacts", "observable": "The audit log lists at least five PMs with Draft Zero outputs on real releases, and each PM confirms the draft was usable.", "phase": 4, "status": "Planned", "status_tone": "neutral", "value_statement": "The pilot proves the assistant helps real product managers on real releases, not on demo data."}, {"acceptance_criteria": ["Ten approved writes are recorded across at least three approvers.", "Zero writes lack an approval record."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d18-a1", "intervention": "none", "summary": "Query the audit log and assert ten approved writes across at least three approvers", "surfaces": ["api"]}, {"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d18-a2", "intervention": "none", "summary": "Assert every write in the audit log links to an approval record", "surfaces": ["api"]}], "demo": 18, "demo_line": "Query the audit log for approved writes and confirm none was unauthorised.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d18", "lane_id": "merge-1", "name": "Ten approved writes, zero unauthorised", "observable": "The audit log shows ten approved writes from at least three PMs, and no write lacks an approval record.", "phase": 3, "status": "Planned", "status_tone": "neutral", "value_statement": "The write gate holds under real use: every write was approved by a named PM and none slipped through."}, {"acceptance_criteria": ["Each cohort member has one successful run from a phone.", "The unattended draft from a Jira transition is recorded."], "actions": [{"driver": "harness-driven", "execution": "DETERMINISTIC", "id": "d19-a1", "intervention": "none", "summary": "Query the run log and assert one phone-reachable run per cohort member", "surfaces": ["api"]}], "demo": 14, "demo_line": "Confirm each cohort member has one phone-reachable run and one unattended draft.", "execution": "DETERMINISTIC", "execution_reasons": [], "id": "d19", "lane_id": "merge-1", "name": "Phone and unattended runs for the cohort", "observable": "The run log shows one successful Slack run from a phone per cohort member and one unattended draft from a Jira transition.", "phase": 2, "status": "P1 - not a gate", "status_tone": "neutral", "value_statement": "The P1 reach-anywhere surfaces are measured on the cohort, but they never block the pilot's core exit."}], "edges": [{"from": "d2", "intent": "Cost attribution reads the run record that the provider-interface run creates.", "label": "Attributed run", "to": "d3"}, {"from": "d3", "intent": "The side-by-side comparison needs the attributed Claude run record as its baseline.", "label": "Baseline run record", "to": "d4"}, {"from": "d5", "intent": "Fresh-session recall reads the confirmed memory items that Demo 5 writes.", "label": "Confirmed memory", "to": "d6"}, {"from": "d5", "intent": "Isolation checks depend on memory items being keyed to the SSO identity that Demo 5 stores.", "label": "SSO-keyed facts", "to": "d7"}, {"from": "d6", "intent": "Memory controls act on the stored items that recall in Demo 6 reads.", "label": "Recalled items", "to": "d8"}, {"from": "d9", "intent": "Document reads reuse the grounded-answer path that Demo 9 proves.", "label": "Grounded read path", "to": "d10"}, {"from": "d10", "intent": "The Draft Zero uses the tables and notes that Demo 10 extracts.", "label": "Parsed tables and notes", "to": "d11"}, {"from": "d12", "intent": "An approved write executes only the exact payload that Demo 12 showed the PM.", "label": "Approved payload", "to": "d14"}, {"from": "d13", "intent": "Approved writes stay inside the allowlist boundary that Demo 13 enforces.", "label": "Allowlist boundary", "to": "d14"}, {"from": "d3", "intent": "Pilot usage counts come from the attributed runs that Demo 3 proves.", "label": "Attributed runs", "to": "d17"}, {"from": "d11", "intent": "Real-release artifacts are the Draft Zero outputs that Demo 11 produces.", "label": "Draft Zero on release", "to": "d17"}, {"from": "d14", "intent": "The ten-write count reads the audit records that Demo 14 creates.", "label": "Audited writes", "to": "d18"}, {"from": "d13", "intent": "The zero-unauthorised check relies on refused writes being logged, as Demo 13 proves.", "label": "Blocked writes logged", "to": "d18"}, {"from": "d15", "intent": "The phone-reachable measure uses the Slack reply loop that Demo 15 proves.", "label": "Phone reply loop", "to": "d19"}, {"from": "d16", "intent": "The unattended-draft measure uses the Jira-triggered draft that Demo 16 proves.", "label": "Unattended draft", "to": "d19"}, {"from": "d6", "intent": "Real-release Draft Zeros reflect the area and voice that a fresh session recalls, as Demo 6 proves.", "label": "Recalled area and voice", "to": "d17"}], "epic": {"id": "epic-pa-pilot-v1", "outcome": "A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack.", "title": "Personal Assistant Pilot for Product Managers"}, "kind": "epic-map", "lanes": [{"id": "slice-1", "kind": "slice", "name": "Console, Identity & Provider"}, {"id": "slice-2", "kind": "slice", "name": "Memory & Profile"}, {"id": "slice-3", "kind": "slice", "name": "Grounded Reads & Draft Zero"}, {"id": "slice-4", "kind": "slice", "name": "Approval Gate & Writes"}, {"id": "slice-5", "kind": "slice", "name": "Always-On & Slack (P1)"}, {"id": "merge-1", "kind": "merge", "name": "Pilot Exit Verification", "span": [1, 4], "span_label": "Waits on Slices 1-5"}], "phases": [{"phase": 1, "working": "A PM signs in through SSO, asks grounded questions of live Jira, and reviews writes that are refused or held for approval."}, {"phase": 2, "working": "Runs are attributed, memory is recalled in fresh sessions and isolated per PM, documents are read with tables and notes, and approved writes land with an audit record."}, {"phase": 3, "working": "A second provider runs the same skill, memory is editable and forgettable, Draft Zero comes out in the company template, and ten approved writes are audited."}, {"phase": 4, "working": "Five PMs have used Draft Zero on real releases and the pilot exit test is recorded."}], "shared_contract": [{"consumers": ["slice-1", "slice-2", "slice-3", "slice-4", "slice-5"], "kind": "schema", "name": "user_identity", "owner_slice": "slice-1", "value_or_signature": "{ sso_subject, role_template, product_area }"}, {"consumers": ["slice-1", "slice-2", "slice-3", "slice-4", "slice-5"], "kind": "schema", "name": "run_record", "owner_slice": "slice-1", "value_or_signature": "{ run_id, sso_subject, skill, skill_version, provider, model, tokens_in, tokens_out, latency_ms, cost, trigger_type }"}, {"consumers": ["slice-2", "slice-3", "slice-4", "slice-5"], "kind": "api", "name": "provider_interface", "owner_slice": "slice-1", "value_or_signature": "invoke(skill, context, provider_config) -> output"}, {"consumers": ["slice-1", "slice-3"], "kind": "schema", "name": "memory_item", "owner_slice": "slice-2", "value_or_signature": "{ item_id, sso_subject, fact, confirmed_at, source_run_id, deleted_at }"}, {"consumers": ["slice-3", "slice-5", "merge-1"], "kind": "schema", "name": "write_request", "owner_slice": "slice-4", "value_or_signature": "{ request_id, system, target, payload, approver, approved_at, artifact_version, system_ref }"}, {"consumers": ["slice-2", "slice-3", "slice-4", "slice-5", "merge-1"], "kind": "schema", "name": "audit_event", "owner_slice": "slice-1", "value_or_signature": "{ event_id, run_id, event_type, actor, timestamp, target, detail }"}], "template": "epic-map-v3", "version": 1}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById("map-data").textContent);
+  var panel = document.getElementById("detail-panel");
+  var cards = Array.prototype.slice.call(document.querySelectorAll(".map-card"));
+  var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
+  var selectedId = null;
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setExpanded(cid, open) {
+    cards.forEach(function (c) {
+      c.setAttribute("aria-expanded", (open && c.getAttribute("data-card-id") === cid) ? "true" : "false");
+    });
+  }
+
+  function cardById(cid) {
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-card-id") === cid) return cards[i];
+    }
+    return null;
+  }
+
+  function clearSelection(returnFocus) {
+    var prev = selectedId;
+    selectedId = null;
+    setExpanded(null, false);
+    cards.forEach(function (c) { c.classList.remove("is-selected"); });
+    edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
+    panel.hidden = true;
+    panel.innerHTML = "";
+    if (returnFocus && prev) {
+      var el = cardById(prev);
+      if (el) el.focus();
+    }
+  }
+
+  function renderEpicDetail(demo, accent) {
+    var lanes = data.lanes || [];
+    var lane = null;
+    for (var i = 0; i < lanes.length; i++) {
+      if (lanes[i].id === demo.lane_id) { lane = lanes[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === demo.id; });
+    var outgoing = edges.filter(function (e) { return e.from === demo.id; });
+    var byId = {};
+    (data.demos || []).forEach(function (d) { byId[d.id] = d; });
+
+    var execKind = demo.execution || "INTERACTIVE";
+    var execLower = String(execKind).toLowerCase();
+    var reasons = demo.execution_reasons || [];
+    var reasonText = reasons.length
+      ? reasons.join(" ")
+      : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
+    var statusHtml = demo.status
+      ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
+      : "";
+
+    var sampleHtml = "";
+    if (demo.sample_output) {
+      var sHead = typeof demo.sample_output === "object" ? (demo.sample_output.heading || "Sample Output") : "Sample Output";
+      var sBody = typeof demo.sample_output === "object" ? (demo.sample_output.body || "") : String(demo.sample_output);
+      sampleHtml = '<div class="detail-block"><h3>' + esc(sHead) + '</h3>' +
+        '<pre class="sample-output">' + esc(sBody) + '</pre></div>';
+    }
+
+    var criteriaHtml = "";
+    if (demo.acceptance_criteria && demo.acceptance_criteria.length) {
+      var items = demo.acceptance_criteria.map(function (c) {
+        return "<li>" + esc(c) + "</li>";
+      }).join("");
+      criteriaHtml = '<div class="detail-block"><h3>Acceptance Criteria</h3>' +
+        '<ul class="detail-list">' + items + '</ul></div>';
+    }
+
+    var edgesHtml = "";
+    if (incoming.length || outgoing.length) {
+      var parts = [];
+      incoming.forEach(function (e) {
+        var src = byId[e.from];
+        var srcLabel = src ? ("Demo " + src.demo + " (" + src.name + ")") : e.from;
+        parts.push('<div class="edge-chip"><strong>From ' + esc(srcLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      outgoing.forEach(function (e) {
+        var dst = byId[e.to];
+        var dstLabel = dst ? ("Demo " + dst.demo + " (" + dst.name + ")") : e.to;
+        parts.push('<div class="edge-chip"><strong>To ' + esc(dstLabel) + '</strong> — ' +
+          esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+      });
+      edgesHtml = '<div class="detail-block"><h3>Connected Edges</h3>' + parts.join("") + '</div>';
+    }
+
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">Demo ' + esc(demo.demo) +
+            ' · Phase ' + esc(demo.phase) + ' · ' + esc(lane ? lane.name : demo.lane_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(demo.name) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          statusHtml +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Value Statement</h3>' +
+          '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
+          '<h3>What you see when you watch this demo</h3>' +
+          '<p>' + esc(demo.observable) + '</p>' +
+          '<h3>Execution Classification</h3>' +
+          '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+        '</div>' +
+        '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
+      '</div>';
+  }
+
+  function renderInitiativeDetail(epic, accent) {
+    var tracks = data.tracks || [];
+    var track = null;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i].id === epic.track_id) { track = tracks[i]; break; }
+    }
+    var edges = data.edges || [];
+    var incoming = edges.filter(function (e) { return e.to === epic.id; });
+    var outgoing = edges.filter(function (e) { return e.from === epic.id; });
+    var byId = {};
+    (data.epics || []).forEach(function (ep) { byId[ep.id] = ep; });
+
+    var statePill = epic.approval_state
+      ? '<span class="html-pill neutral">' + esc(String(epic.approval_state).toUpperCase()) + '</span>'
+      : "";
+    var mapRef = "";
+    if (typeof epic.epic_map === "string" && epic.epic_map) {
+      mapRef = '<p><a href="' + esc(epic.epic_map) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>';
+    } else if (epic.epic_map && epic.epic_map.url) {
+      mapRef = '<p><a href="' + esc(epic.epic_map.url) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>';
+    }
+
+    var edgeItems = [];
+    incoming.forEach(function (e) {
+      var src = byId[e.from];
+      edgeItems.push('<div class="edge-chip"><strong>After ' + esc(src ? src.title : e.from) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+    outgoing.forEach(function (e) {
+      var dst = byId[e.to];
+      edgeItems.push('<div class="edge-chip"><strong>Unblocks ' + esc(dst ? dst.title : e.to) + '</strong> — ' +
+        esc(e.label) + '<span class="edge-intent">' + esc(e.intent) + '</span></div>');
+    });
+
+    var coordPrefix = epic.kind === "workstream"
+      ? (epic.number != null ? ("Workstream · #" + esc(epic.number)) : (epic.child_issues && epic.child_issues.length ? ("Workstream · " + epic.child_issues.length + " issues") : "Workstream"))
+      : (epic.number != null ? ("Epic #" + esc(epic.number)) : esc(epic.id));
+    var childHtml = "";
+    if (epic.child_issues && epic.child_issues.length) {
+      childHtml = '<div class="detail-block"><h3>Child Issues</h3><p>' +
+        epic.child_issues.map(function (c) { return '<code>' + esc(c) + '</code>'; }).join(" ") + '</p></div>';
+    }
+    panel.innerHTML =
+      '<div class="detail-header">' +
+        '<div>' +
+          '<div class="detail-coord" style="color:' + esc(accent) + '">' + coordPrefix +
+            ' · Layer ' + esc(epic.layer) + ' · ' + esc(track ? track.name : epic.track_id) + '</div>' +
+          '<h2 class="detail-title" id="detail-title">' + esc(epic.title) + '</h2>' +
+        '</div>' +
+        '<div class="detail-badges">' +
+          statePill +
+          '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-grid">' +
+        '<div class="detail-block">' +
+          '<h3>Client-Facing Outcome</h3>' +
+          '<p>' + esc(epic.summary || epic.outcome || "") + '</p>' +
+          childHtml +
+          mapRef +
+        '</div>' +
+        '<div class="detail-block">' +
+          '<h3>Cross-Epic Dependencies</h3>' +
+          (edgeItems.length ? edgeItems.join("") : "<p>No cross-epic dependencies.</p>") +
+        '</div>' +
+      '</div>';
+  }
+
+  function execIcon(kind) {
+    if (kind === "DETERMINISTIC") {
+      return '<svg class="pill-icon" data-icon="check-box" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+        '<rect x="0.8" y="0.8" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+        '<path d="M 3.0 5.7 L 4.8 7.5 L 8.1 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    return '<svg class="pill-icon" data-icon="cursor" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+      '<path d="M 2.2 0.8 L 2.2 9.6 L 4.5 7.4 L 6.1 10.4 L 7.7 9.6 L 6.1 6.7 L 9.2 6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg>';
+  }
+
+  function selectCard(cardEl) {
+    var cid = cardEl.getAttribute("data-card-id");
+    if (selectedId === cid) {
+      clearSelection(false);
+      return;
+    }
+    selectedId = cid;
+    setExpanded(cid, true);
+    cards.forEach(function (c) {
+      if (c.getAttribute("data-card-id") === cid) {
+        c.classList.add("is-selected");
+      } else {
+        c.classList.remove("is-selected");
+      }
+    });
+    edgeEls.forEach(function (e) {
+      var connected = (e.getAttribute("data-from") || "").split(" ").indexOf(cid) >= 0 || (e.getAttribute("data-to") || "").split(" ").indexOf(cid) >= 0;
+      e.classList.toggle("is-connected", connected);
+      e.classList.toggle("is-dimmed", !connected);
+    });
+
+    var accent = cardEl.getAttribute("data-accent") || "#1084FE";
+    if (data.kind === "initiative-map") {
+      var epics = data.epics || [];
+      for (var i = 0; i < epics.length; i++) {
+        if (epics[i].id === cid) { renderInitiativeDetail(epics[i], accent); break; }
+      }
+    } else {
+      var demos = data.demos || [];
+      for (var j = 0; j < demos.length; j++) {
+        if (demos[j].id === cid) { renderEpicDetail(demos[j], accent); break; }
+      }
+    }
+    panel.hidden = false;
+    var closeBtn = document.getElementById("close-detail");
+    if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
+  }
+
+  cards.forEach(function (cardEl) {
+    cardEl.addEventListener("click", function () { selectCard(cardEl); });
+    cardEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selectCard(cardEl);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+})();
+</script>
+</body>
+</html>

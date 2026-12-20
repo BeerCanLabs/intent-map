@@ -1,0 +1,961 @@
+{
+  "kind": "epic-map",
+  "template": "epic-map-v3",
+  "version": 1,
+  "epic": {
+    "id": "epic-pa-pilot-v1",
+    "title": "Personal Assistant Pilot for Product Managers",
+    "outcome": "A select product manager briefs a governed assistant once, gets grounded answers from live Jira and SharePoint, receives a review-ready Draft Zero in the company template, and approves every write before it lands in Jira, Confluence, SharePoint, Lovable or Slack."
+  },
+  "approval": {
+    "required": true,
+    "state": "proposed"
+  },
+  "lanes": [
+    {
+      "id": "slice-1",
+      "name": "Console, Identity & Provider",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-2",
+      "name": "Memory & Profile",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-3",
+      "name": "Grounded Reads & Draft Zero",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-4",
+      "name": "Approval Gate & Writes",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-5",
+      "name": "Always-On & Slack (P1)",
+      "kind": "slice"
+    },
+    {
+      "id": "merge-1",
+      "name": "Pilot Exit Verification",
+      "kind": "merge",
+      "span": [
+        1,
+        4
+      ],
+      "span_label": "Waits on Slices 1-5"
+    }
+  ],
+  "phases": [
+    {
+      "phase": 1,
+      "working": "A PM signs in through SSO, asks grounded questions of live Jira, and reviews writes that are refused or held for approval."
+    },
+    {
+      "phase": 2,
+      "working": "Runs are attributed, memory is recalled in fresh sessions and isolated per PM, documents are read with tables and notes, and approved writes land with an audit record."
+    },
+    {
+      "phase": 3,
+      "working": "A second provider runs the same skill, memory is editable and forgettable, Draft Zero comes out in the company template, and ten approved writes are audited."
+    },
+    {
+      "phase": 4,
+      "working": "Five PMs have used Draft Zero on real releases and the pilot exit test is recorded."
+    }
+  ],
+  "demos": [
+    {
+      "id": "d1",
+      "demo": 1,
+      "name": "Sign in and open my assistant",
+      "lane_id": "slice-1",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A PM opens the Console with their own SSO identity and finds their named assistant, so every run is theirs and nothing is shared across PMs.",
+      "demo_line": "Sign in to the CCA Console and open the Personal Assistant set up for your role.",
+      "observable": "Open the CCA Console in a browser, sign in through SSO, and see the Personal Assistant listed with the product manager role template applied.",
+      "acceptance_criteria": [
+        "Sign-in uses the PM's SSO identity, not a shared account.",
+        "The assistant opens with the PM's role template applied."
+      ],
+      "actions": [
+        {
+          "id": "d1-a1",
+          "summary": "Sign in through SSO in the Console and open the named assistant",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d1-a2",
+          "summary": "Assert a Slack or Console user with no mapped SSO identity is refused and no fallback identity is used",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "demo": 2,
+      "name": "Run one skill through the provider interface",
+      "lane_id": "slice-1",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A skill never depends on one model vendor, so a provider change becomes a configuration decision rather than a migration project.",
+      "demo_line": "Run a governed PM skill end to end with Claude registered as the provider.",
+      "observable": "Invoke a PM skill from the Console; the run completes through the provider interface and the call trace shows no provider-specific code in the skill.",
+      "sample_output": {
+        "heading": "Provider interface run",
+        "body": "$ run-skill release-note --user pm_42 --provider claude\n[provider] claude-served run run_9e01 completed\n[trace] skill release-note calls provider interface only\n[trace] provider-specific code found in skill: 0"
+      },
+      "acceptance_criteria": [
+        "The run completes with Claude registered through the provider interface.",
+        "No skill, connector or surface calls a provider SDK directly."
+      ],
+      "actions": [
+        {
+          "id": "d2-a1",
+          "summary": "Invoke a skill and assert the run completes through the provider interface with Claude",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d2-a2",
+          "summary": "Scan skill, connector and surface code and assert no provider SDK is imported outside the provider interface",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "config"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "demo": 9,
+      "name": "Attribute every run to cost and skill",
+      "lane_id": "slice-1",
+      "phase": 2,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Every AI run is attributable per user and per skill, so cost stops being a monthly total that nobody can explain.",
+      "demo_line": "Open a run record and see provider, model, tokens, latency, cost, skill version and run id.",
+      "observable": "After a run, query its run record and check the totals per user and per skill against the individual runs.",
+      "sample_output": {
+        "heading": "Run record and per-skill totals",
+        "body": "run_9e01  pm_42  release-note v1.3  claude-sonnet  tokens 4102/1188  412 ms  $0.031\nTotals  release-note  runs 12  cost $0.37  pm_42 share 100%"
+      },
+      "acceptance_criteria": [
+        "Every run record carries provider, model, tokens in and out, latency, cost, skill version and run id.",
+        "Per-user and per-skill totals equal the sum of their runs."
+      ],
+      "actions": [
+        {
+          "id": "d3-a1",
+          "summary": "Query a run record and assert all required attribution fields are present",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d3-a2",
+          "summary": "Assert per-user and per-skill totals equal the sum of the attributed runs",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "demo": 15,
+      "name": "Serve the same skill from a second provider",
+      "lane_id": "slice-1",
+      "phase": 3,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A pricing or contract change becomes a routing decision, and the PM's context survives the switch.",
+      "demo_line": "Switch one skill to a second provider in dev and compare output, latency and cost side by side.",
+      "observable": "Change the skill's provider in dev config, rerun it with the same context, and review the side-by-side record of both runs.",
+      "acceptance_criteria": [
+        "The same skill runs on the second provider with no edit to the skill.",
+        "Output, latency and cost are recorded side by side, and user context is preserved."
+      ],
+      "actions": [
+        {
+          "id": "d4-a1",
+          "summary": "Change the provider in dev config and assert the same skill run completes with user context preserved",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "config"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d4-a2",
+          "summary": "PM reviews the two outputs side by side and judges whether the second provider's draft is usable",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person",
+          "ambiguous": true,
+          "human_eyes": true
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "demo": 3,
+      "name": "Brief once and confirm what it remembers",
+      "lane_id": "slice-2",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "stories": [
+        "OPS-103664"
+      ],
+      "value_statement": "A PM states their product area, priorities and stakeholders once, and nothing is stored until they confirm it.",
+      "demo_line": "Tell the assistant your area and stakeholders, then confirm each fact it proposes to remember.",
+      "observable": "In the Console, state your product area; the assistant proposes facts to store and keeps only the ones you confirm, and a 'remember that' message stores its fact explicitly.",
+      "acceptance_criteria": [
+        "A proposed fact the PM does not confirm is not stored.",
+        "A 'remember that' message stores the fact and confirms it back to the PM."
+      ],
+      "actions": [
+        {
+          "id": "d5-a1",
+          "summary": "Brief the assistant in the Console and confirm one proposed fact",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d5-a2",
+          "summary": "Assert an unconfirmed proposed fact is absent from the memory store",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "demo": 10,
+      "name": "Recall it in a fresh session",
+      "lane_id": "slice-2",
+      "phase": 2,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "stories": [
+        "OPS-103665"
+      ],
+      "value_statement": "A PM never briefs the assistant twice, because a fresh session already knows their area and stakeholders.",
+      "demo_line": "Start a new session and ask a question that depends on yesterday's briefing.",
+      "observable": "Open a fresh session and ask about a stakeholder from yesterday's briefing; the answer names them correctly without being re-told.",
+      "acceptance_criteria": [
+        "The answer names the stakeholder stored in the earlier session.",
+        "The PM does not restate the briefing in the new session."
+      ],
+      "actions": [
+        {
+          "id": "d6-a1",
+          "summary": "Start a fresh session, ask a stakeholder question, and assert the answer names the stored stakeholder",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d6-a2",
+          "summary": "PM confirms the answer reflects their product area and writing voice",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ]
+    },
+    {
+      "id": "d7",
+      "demo": 11,
+      "name": "Keep each PM's memory isolated",
+      "lane_id": "slice-2",
+      "phase": 2,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "No context bleeds between PMs, because memory is keyed to each person's SSO identity.",
+      "demo_line": "Store different facts for two PMs and show each assistant recalls only its own.",
+      "observable": "Write distinct facts for PM A and PM B, then start a session as each and confirm neither sees the other's facts.",
+      "acceptance_criteria": [
+        "Each PM's recall returns only items keyed to that PM's SSO identity.",
+        "No item from one PM appears in another PM's injected run context."
+      ],
+      "actions": [
+        {
+          "id": "d7-a1",
+          "summary": "Write distinct facts for two SSO identities and assert each session recalls only its own",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d8",
+      "demo": 16,
+      "name": "Edit or forget what it knows",
+      "lane_id": "slice-2",
+      "phase": 3,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A PM can see, correct and delete everything the assistant holds about them, and forgetting takes effect immediately.",
+      "demo_line": "Open memory controls, edit one item, forget another, and confirm the forgotten item is gone from the next run.",
+      "observable": "In the Console, open memory controls, edit a stored item and delete another; the next run's audit entry shows the deleted item was not injected.",
+      "acceptance_criteria": [
+        "Every stored item is viewable, editable and deletable.",
+        "A forgotten item is absent from the next run and the forget is logged."
+      ],
+      "actions": [
+        {
+          "id": "d8-a1",
+          "summary": "Open memory controls in the Console, edit one item and delete another",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d8-a2",
+          "summary": "Assert a forgotten item is absent from the next run's injected context and the forget event is audited",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d9",
+      "demo": 4,
+      "name": "Answer from live Jira, not pasted text",
+      "lane_id": "slice-3",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A PM gets answers grounded in the current Jira record instead of copying text into the chat.",
+      "demo_line": "Ask about a named Jira issue and get an answer grounded in its live status.",
+      "observable": "Ask for the status of a named issue; the answer quotes the live status and fix version, and a release question with no scope asks for a fix version rather than guessing.",
+      "acceptance_criteria": [
+        "The answer contains the issue's live status.",
+        "A release question with no named scope asks the PM for a fixVersion, epic or issue key."
+      ],
+      "actions": [
+        {
+          "id": "d9-a1",
+          "summary": "Query a named Jira issue and assert the answer contains its live status",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d9-a2",
+          "summary": "Ask an unscoped release question and assert the assistant asks for a fixVersion, epic or issue key",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "demo": 12,
+      "name": "Read real SharePoint documents with tables",
+      "lane_id": "slice-3",
+      "phase": 2,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "The assistant reads the .docx, .pptx and .xlsx files PMs keep, including tables and speaker notes, and says plainly when it cannot open a file.",
+      "demo_line": "Point the assistant at a Word, PowerPoint and Excel file in SharePoint and summarize their tables and speaker notes.",
+      "observable": "Reference three SharePoint files; the answer summarizes their tables and speaker notes, and an unsupported file type gets a plain statement that it cannot be read.",
+      "acceptance_criteria": [
+        "Tables and speaker notes from .docx, .pptx and .xlsx are extracted.",
+        "An unsupported file type is reported as unreadable, not silently degraded."
+      ],
+      "actions": [
+        {
+          "id": "d10-a1",
+          "summary": "Read three fixture files and assert tables and speaker notes are extracted",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d10-a2",
+          "summary": "Reference an unsupported file type and assert the response states it cannot be opened",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d11",
+      "demo": 17,
+      "name": "Draft Zero in the company template",
+      "lane_id": "slice-3",
+      "phase": 3,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "A PM gets a review-ready first draft as a Word file in the gold-standard template, not chat text they must reformat.",
+      "demo_line": "Generate a release note Draft Zero and download it as a .docx in the template.",
+      "observable": "Ask for a release note Draft Zero, download the .docx, and check its headings and tables match the gold-standard template; the PM then judges whether it is review-ready.",
+      "acceptance_criteria": [
+        "The downloaded .docx keeps the template's headings and tables.",
+        "Producing the file does not write to any system of record."
+      ],
+      "actions": [
+        {
+          "id": "d11-a1",
+          "summary": "Generate the Draft Zero and assert the .docx keeps the template's headings and tables",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d11-a2",
+          "summary": "PM opens the downloaded .docx and judges whether it is review-ready",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "demo": 5,
+      "name": "Review the exact write before approving",
+      "lane_id": "slice-4",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "PMs see exactly what will be written and where, and nothing executes without their explicit approval.",
+      "demo_line": "Ask the assistant to comment on an epic, then review the exact payload and target before approving.",
+      "observable": "The Console shows the payload and target of a proposed Jira comment; only an explicit Approve click executes it, and a waiting approval prompt that times out writes nothing.",
+      "acceptance_criteria": [
+        "The payload and target are shown exactly before approval.",
+        "A proposed write does not execute on timeout or by default."
+      ],
+      "actions": [
+        {
+          "id": "d12-a1",
+          "summary": "Review the proposed Jira comment payload and target in the Console, then click Approve",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d12-a2",
+          "summary": "Let an approval prompt time out and assert no write executes",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "demo": 6,
+      "name": "Refuse writes outside the allowlist",
+      "lane_id": "slice-4",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Anything outside the four approved write types is blocked and logged, so the assistant cannot quietly do something broader.",
+      "demo_line": "Ask for a write to an unlisted system and see it refused with an audit event.",
+      "observable": "Request a write to an unlisted system; the assistant says what it cannot do, no narrower write runs, and an audit event records the refusal.",
+      "acceptance_criteria": [
+        "A write outside the allowlist fails closed.",
+        "The assistant tells the PM what it cannot do and an audit event is raised."
+      ],
+      "actions": [
+        {
+          "id": "d13-a1",
+          "summary": "Attempt a write outside the allowlist and assert it is refused with an audit event",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d13-a2",
+          "summary": "Assert the reply states what cannot be done and no narrower write was executed",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "demo": 13,
+      "name": "Approved write lands with an audit trail",
+      "lane_id": "slice-4",
+      "phase": 2,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Every approved write is traceable to who approved it, when, which artifact version it came from, and what it changed.",
+      "demo_line": "Approve a Jira comment and check its audit record links approver, timestamp, artifact version and target.",
+      "observable": "After approval, the comment exists on the Jira issue, and the audit record links approver, timestamp, artifact version, target and resulting system reference.",
+      "acceptance_criteria": [
+        "The approved comment exists on the target Jira issue.",
+        "The audit record holds approver, timestamp, artifact version, target and system reference."
+      ],
+      "actions": [
+        {
+          "id": "d14-a1",
+          "summary": "Execute an approved comment through the separate write credential path and assert the Jira comment exists",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d14-a2",
+          "summary": "Read the audit log and assert approver, timestamp, artifact version, target and system reference are all recorded",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "demo": 7,
+      "name": "Message from Slack and get a reply",
+      "lane_id": "slice-5",
+      "phase": 1,
+      "status": "P1 - not a gate",
+      "status_tone": "neutral",
+      "value_statement": "A PM between meetings can message the assistant from a phone and get a usable reply in the same thread.",
+      "demo_line": "DM the assistant from Slack on a phone and get a reply in the same thread.",
+      "observable": "Send a DM from a phone; the assistant replies in the same thread within 30 seconds, and an unmapped Slack user receives a clear refusal.",
+      "acceptance_criteria": [
+        "The reply arrives in the same thread within 30 seconds.",
+        "An unmapped Slack user is refused without a fallback identity."
+      ],
+      "actions": [
+        {
+          "id": "d15-a1",
+          "summary": "Send a Slack DM from a phone and confirm the reply arrives in the same thread",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "message"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d15-a2",
+          "summary": "Assert a Slack user with no mapped SSO identity is refused with a clear message",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d16",
+      "demo": 8,
+      "name": "Draft on a Jira transition while away",
+      "lane_id": "slice-5",
+      "phase": 1,
+      "status": "P1 - not a gate",
+      "status_tone": "neutral",
+      "value_statement": "Work is waiting for the PM when they return, because a Jira transition produces the Draft Zero before anyone asks for it.",
+      "demo_line": "Fire a Jira transition with no session open and find a Draft Zero waiting for approval.",
+      "observable": "Trigger a Jira transition webhook with no user session open; a draft is produced and waiting for approval, and no write runs.",
+      "acceptance_criteria": [
+        "A Jira transition produces a Draft Zero with no session open.",
+        "The triggered run produces a draft only and writes nothing."
+      ],
+      "actions": [
+        {
+          "id": "d16-a1",
+          "summary": "Fire a Jira transition webhook with no session open and assert a draft is created",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d16-a2",
+          "summary": "Assert the triggered run records no write to any system of record",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d17",
+      "demo": 19,
+      "name": "Five PMs produce real artifacts",
+      "lane_id": "merge-1",
+      "phase": 4,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "The pilot proves the assistant helps real product managers on real releases, not on demo data.",
+      "demo_line": "Count PMs whose Draft Zero was used on a real release and confirm the PMs agree it was usable.",
+      "observable": "The audit log lists at least five PMs with Draft Zero outputs on real releases, and each PM confirms the draft was usable.",
+      "acceptance_criteria": [
+        "At least five PMs have a Draft Zero on a real release record.",
+        "Each counted PM confirms the draft was used."
+      ],
+      "actions": [
+        {
+          "id": "d17-a1",
+          "summary": "Count PMs with a Draft Zero on a real release record in the audit log and assert at least five",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d17-a2",
+          "summary": "Each counted PM confirms the Draft Zero was used on a real release",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ]
+    },
+    {
+      "id": "d18",
+      "demo": 18,
+      "name": "Ten approved writes, zero unauthorised",
+      "lane_id": "merge-1",
+      "phase": 3,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "The write gate holds under real use: every write was approved by a named PM and none slipped through.",
+      "demo_line": "Query the audit log for approved writes and confirm none was unauthorised.",
+      "observable": "The audit log shows ten approved writes from at least three PMs, and no write lacks an approval record.",
+      "acceptance_criteria": [
+        "Ten approved writes are recorded across at least three approvers.",
+        "Zero writes lack an approval record."
+      ],
+      "actions": [
+        {
+          "id": "d18-a1",
+          "summary": "Query the audit log and assert ten approved writes across at least three approvers",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d18-a2",
+          "summary": "Assert every write in the audit log links to an approval record",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d19",
+      "demo": 14,
+      "name": "Phone and unattended runs for the cohort",
+      "lane_id": "merge-1",
+      "phase": 2,
+      "status": "P1 - not a gate",
+      "status_tone": "neutral",
+      "value_statement": "The P1 reach-anywhere surfaces are measured on the cohort, but they never block the pilot's core exit.",
+      "demo_line": "Confirm each cohort member has one phone-reachable run and one unattended draft.",
+      "observable": "The run log shows one successful Slack run from a phone per cohort member and one unattended draft from a Jira transition.",
+      "acceptance_criteria": [
+        "Each cohort member has one successful run from a phone.",
+        "The unattended draft from a Jira transition is recorded."
+      ],
+      "actions": [
+        {
+          "id": "d19-a1",
+          "summary": "Query the run log and assert one phone-reachable run per cohort member",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "d2",
+      "to": "d3",
+      "label": "Attributed run",
+      "intent": "Cost attribution reads the run record that the provider-interface run creates."
+    },
+    {
+      "from": "d3",
+      "to": "d4",
+      "label": "Baseline run record",
+      "intent": "The side-by-side comparison needs the attributed Claude run record as its baseline."
+    },
+    {
+      "from": "d5",
+      "to": "d6",
+      "label": "Confirmed memory",
+      "intent": "Fresh-session recall reads the confirmed memory items that Demo 5 writes."
+    },
+    {
+      "from": "d5",
+      "to": "d7",
+      "label": "SSO-keyed facts",
+      "intent": "Isolation checks depend on memory items being keyed to the SSO identity that Demo 5 stores."
+    },
+    {
+      "from": "d6",
+      "to": "d8",
+      "label": "Recalled items",
+      "intent": "Memory controls act on the stored items that recall in Demo 6 reads."
+    },
+    {
+      "from": "d9",
+      "to": "d10",
+      "label": "Grounded read path",
+      "intent": "Document reads reuse the grounded-answer path that Demo 9 proves."
+    },
+    {
+      "from": "d10",
+      "to": "d11",
+      "label": "Parsed tables and notes",
+      "intent": "The Draft Zero uses the tables and notes that Demo 10 extracts."
+    },
+    {
+      "from": "d12",
+      "to": "d14",
+      "label": "Approved payload",
+      "intent": "An approved write executes only the exact payload that Demo 12 showed the PM."
+    },
+    {
+      "from": "d13",
+      "to": "d14",
+      "label": "Allowlist boundary",
+      "intent": "Approved writes stay inside the allowlist boundary that Demo 13 enforces."
+    },
+    {
+      "from": "d3",
+      "to": "d17",
+      "label": "Attributed runs",
+      "intent": "Pilot usage counts come from the attributed runs that Demo 3 proves."
+    },
+    {
+      "from": "d11",
+      "to": "d17",
+      "label": "Draft Zero on release",
+      "intent": "Real-release artifacts are the Draft Zero outputs that Demo 11 produces."
+    },
+    {
+      "from": "d14",
+      "to": "d18",
+      "label": "Audited writes",
+      "intent": "The ten-write count reads the audit records that Demo 14 creates."
+    },
+    {
+      "from": "d13",
+      "to": "d18",
+      "label": "Blocked writes logged",
+      "intent": "The zero-unauthorised check relies on refused writes being logged, as Demo 13 proves."
+    },
+    {
+      "from": "d15",
+      "to": "d19",
+      "label": "Phone reply loop",
+      "intent": "The phone-reachable measure uses the Slack reply loop that Demo 15 proves."
+    },
+    {
+      "from": "d16",
+      "to": "d19",
+      "label": "Unattended draft",
+      "intent": "The unattended-draft measure uses the Jira-triggered draft that Demo 16 proves."
+    },
+    {
+      "from": "d6",
+      "to": "d17",
+      "label": "Recalled area and voice",
+      "intent": "Real-release Draft Zeros reflect the area and voice that a fresh session recalls, as Demo 6 proves."
+    }
+  ],
+  "shared_contract": [
+    {
+      "name": "user_identity",
+      "kind": "schema",
+      "value_or_signature": "{ sso_subject, role_template, product_area }",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-1",
+        "slice-2",
+        "slice-3",
+        "slice-4",
+        "slice-5"
+      ]
+    },
+    {
+      "name": "run_record",
+      "kind": "schema",
+      "value_or_signature": "{ run_id, sso_subject, skill, skill_version, provider, model, tokens_in, tokens_out, latency_ms, cost, trigger_type }",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-1",
+        "slice-2",
+        "slice-3",
+        "slice-4",
+        "slice-5"
+      ]
+    },
+    {
+      "name": "provider_interface",
+      "kind": "api",
+      "value_or_signature": "invoke(skill, context, provider_config) -> output",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-2",
+        "slice-3",
+        "slice-4",
+        "slice-5"
+      ]
+    },
+    {
+      "name": "memory_item",
+      "kind": "schema",
+      "value_or_signature": "{ item_id, sso_subject, fact, confirmed_at, source_run_id, deleted_at }",
+      "owner_slice": "slice-2",
+      "consumers": [
+        "slice-1",
+        "slice-3"
+      ]
+    },
+    {
+      "name": "write_request",
+      "kind": "schema",
+      "value_or_signature": "{ request_id, system, target, payload, approver, approved_at, artifact_version, system_ref }",
+      "owner_slice": "slice-4",
+      "consumers": [
+        "slice-3",
+        "slice-5",
+        "merge-1"
+      ]
+    },
+    {
+      "name": "audit_event",
+      "kind": "schema",
+      "value_or_signature": "{ event_id, run_id, event_type, actor, timestamp, target, detail }",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-2",
+        "slice-3",
+        "slice-4",
+        "slice-5",
+        "merge-1"
+      ]
+    }
+  ]
+}
