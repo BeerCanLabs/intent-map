@@ -272,7 +272,7 @@ def v1_to_v3(data: dict) -> dict:
             "phase": raw.get("phase"),
             "value_statement": f"Delivers demonstrable capability: {line}"[:400],
             "demo_line": line[:240],
-            "observable": f"What you see when you watch this demo: {line}"[:1200],
+            "observable": f"What you should expect from this demo: {line}"[:1200],
             "stories": list(raw.get("stories") or []),
             "actions": [{
                 "id": _slugify(f"{sid}-show", prefix="act"),

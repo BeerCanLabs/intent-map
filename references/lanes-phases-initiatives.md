@@ -1,8 +1,8 @@
 # Lanes, Front-Loaded Phases & Initiatives
 
-## 1. Slices & Merge Lanes
+## 1. Slices & the Post-Merge Slice
 - **Slice (`kind: "slice"`):** A dependency-bounded vertical lane that an independent agent team can build in parallel with other slices.
-- **Merge (`kind: "merge"`):** A convergence lane that waits for 2+ slices to complete before running integration or release verification.
+- **Post-merge slice (`kind: "merge"`):** The next slice after the merge points, holding only work that genuinely needs 2+ slices finished (integration, cutover, release verification). It is drawn and labelled as a regular slice continuing the numbering (e.g. `SLICE 4`). Do not add one just because slices share contracts.
   - Set `span: [1, k]` where `k` is the last phase before the merge demo lands, and `span_label` (e.g. `"Wait for Slice 1 & Slice 2 to finish"`).
   - Every `slice` lane with demos must feed (directly or via a later demo in that slice) into at least one Merge demo when a Merge lane exists (enforced as a hard error by `validate`), and `span_label` must match the actual incoming slice dependencies.
 

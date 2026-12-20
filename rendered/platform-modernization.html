@@ -163,14 +163,25 @@ button:focus-visible {
   gap: 8px;
 }
 .detail-panel {
-  margin-top: 16px;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 92vw);
+  z-index: 50;
+  overflow-y: auto;
+  margin: 0;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 22px;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  padding: 24px 24px 32px;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
 }
+body.tray-open .page-shell { margin-right: min(440px, 92vw); }
+@media (max-width: 760px) { body.tray-open .page-shell { margin-right: 0; } }
 .detail-panel[hidden] { display: none; }
+.exec-note { font-weight: 600; border-left: 3px solid var(--border); padding-left: 10px; }
 .detail-header {
   display: flex;
   justify-content: space-between;
@@ -434,9 +445,9 @@ button:focus-visible {
 <g class="edges">
 <path class="edge-path" data-edge-kind="direct" data-from="data-replication" data-to="regional-failover" d="M 461.0 358.0 C 485.6 358.0, 487.9 358.0, 517.0 358.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
 <path class="edge-path" data-edge-kind="direct" data-from="unified-telemetry" data-to="zero-downtime-deploys" d="M 461.0 486.0 C 487.9 486.0, 490.1 486.0, 517.0 486.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
-<path class="edge-path" data-edge-kind="join-in" data-from="regional-routing" data-to="launch-readiness" d="M 461.0 230.0 C 491.8 230.0, 497.4 306.0, 517.0 306.0 L 791.0 306.0 C 813.4 306.0, 819.8 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
-<path class="edge-path" data-edge-kind="join-in" data-from="regional-failover" data-to="launch-readiness" d="M 765.0 358.0 C 806.4 358.0, 813.6 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
-<path class="edge-path" data-edge-kind="join-in" data-from="zero-downtime-deploys" data-to="launch-readiness" d="M 765.0 486.0 C 810.0 486.0, 817.2 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="regional-routing" data-to="launch-readiness" d="M 461.0 230.0 C 477.5 230.0, 477.5 230.0, 491.0 230.0 L 785.0 230.0 C 823.5 230.0, 820.0 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="regional-failover" data-to="launch-readiness" d="M 765.0 358.0 C 781.5 358.0, 781.5 358.0, 795.0 358.0 L 825.0 358.0 C 841.5 358.0, 840.0 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="zero-downtime-deploys" data-to="launch-readiness" d="M 765.0 486.0 C 781.5 486.0, 781.5 486.0, 795.0 486.0 L 825.0 486.0 C 841.5 486.0, 840.0 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
 <path class="edge-path" data-edge-kind="join-out" data-from="regional-routing regional-failover zero-downtime-deploys" data-to="launch-readiness" d="M 860.0 373.0 L 881.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
 </g>
 <g class="merge-points" role="group" aria-label="Merge points">
@@ -535,6 +546,7 @@ button:focus-visible {
     edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
     panel.hidden = true;
     panel.innerHTML = "";
+    document.body.classList.remove("tray-open");
     if (returnFocus && prev) {
       var el = cardById(prev);
       if (el) el.focus();
@@ -615,10 +627,18 @@ button:focus-visible {
         '<div class="detail-block">' +
           '<h3>Value Statement</h3>' +
           '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
-          '<h3>What you see when you watch this demo</h3>' +
+          '<h3>What you should expect from this demo</h3>' +
           '<p>' + esc(demo.observable) + '</p>' +
           '<h3>Execution Classification</h3>' +
           '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+                    (execKind === "DETERMINISTIC"
+            ? '<p class="exec-note">Machine-verifiable: it passes or fails on its own, so no human approval is needed to count it as done.</p>'
+            : '<div class="exec-note"><p>Your part (interactive, needs you):</p><ul class="detail-list">' +
+              (demo.actions || []).filter(function (a) { return a.execution === "INTERACTIVE"; }).map(function (a) {
+                var s = String(a.summary || "");
+                return '<li>You will ' + esc(s.charAt(0).toLowerCase() + s.slice(1)) + '</li>';
+              }).join("") +
+              '</ul><p>The demo counts as done only after you complete these steps.</p></div>') +
         '</div>' +
         '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
       '</div>';
@@ -736,6 +756,7 @@ button:focus-visible {
       }
     }
     panel.hidden = false;
+    document.body.classList.add("tray-open");
     var closeBtn = document.getElementById("close-detail");
     if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
   }
@@ -752,6 +773,14 @@ button:focus-visible {
 
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+
+  // Clicking outside the tray (and not on a demo card) closes it.
+  document.addEventListener("click", function (ev) {
+    if (!selectedId) return;
+    if (panel.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest(".map-card")) return;
+    clearSelection(false);
   });
 })();
 </script>
