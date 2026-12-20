@@ -36,16 +36,6 @@
       "id": "slice-5",
       "name": "Always-On & Slack (P1)",
       "kind": "slice"
-    },
-    {
-      "id": "merge-1",
-      "name": "Pilot Exit Verification",
-      "kind": "merge",
-      "span": [
-        1,
-        4
-      ],
-      "span_label": "Waits on Slices 1-5"
     }
   ],
   "phases": [
@@ -60,10 +50,6 @@
     {
       "phase": 3,
       "working": "A second provider runs the same skill, memory is editable and forgettable, Draft Zero comes out in the company template, and ten approved writes are audited."
-    },
-    {
-      "phase": 4,
-      "working": "Five PMs have used Draft Zero on real releases and the pilot exit test is recorded."
     }
   ],
   "demos": [
@@ -682,44 +668,6 @@
       ]
     },
     {
-      "id": "d17",
-      "demo": 19,
-      "name": "Five PMs produce real artifacts",
-      "lane_id": "merge-1",
-      "phase": 4,
-      "status": "Planned",
-      "status_tone": "neutral",
-      "value_statement": "The pilot proves the assistant helps real product managers on real releases, not on demo data.",
-      "demo_line": "Count PMs whose Draft Zero was used on a real release and confirm the PMs agree it was usable.",
-      "observable": "The audit log lists at least five PMs with Draft Zero outputs on real releases, and each PM confirms the draft was usable.",
-      "acceptance_criteria": [
-        "At least five PMs have a Draft Zero on a real release record.",
-        "Each counted PM confirms the draft was used."
-      ],
-      "actions": [
-        {
-          "id": "d17-a1",
-          "summary": "Count PMs with a Draft Zero on a real release record in the audit log and assert at least five",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
-        },
-        {
-          "id": "d17-a2",
-          "summary": "Each counted PM confirms the Draft Zero was used on a real release",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
-        }
-      ]
-    },
-    {
       "id": "d18",
       "demo": 18,
       "name": "Ten approved writes, zero unauthorised",
@@ -842,18 +790,6 @@
       "intent": "Approved writes stay inside the allowlist boundary that Demo 13 enforces."
     },
     {
-      "from": "d3",
-      "to": "d17",
-      "label": "Attributed runs",
-      "intent": "Pilot usage counts come from the attributed runs that Demo 3 proves."
-    },
-    {
-      "from": "d11",
-      "to": "d17",
-      "label": "Draft Zero on release",
-      "intent": "Real-release artifacts are the Draft Zero outputs that Demo 11 produces."
-    },
-    {
       "from": "d14",
       "to": "d18",
       "label": "Audited writes",
@@ -876,24 +812,6 @@
       "to": "d19",
       "label": "Unattended draft",
       "intent": "The unattended-draft measure uses the Jira-triggered draft that Demo 16 proves."
-    },
-    {
-      "from": "d6",
-      "to": "d17",
-      "label": "Recalled area and voice",
-      "intent": "Real-release Draft Zeros reflect the area and voice that a fresh session recalls, as Demo 6 proves."
-    },
-    {
-      "from": "d19",
-      "to": "d17",
-      "label": "Phone runs (if R5 lands)",
-      "intent": "The PRD's leading metric expects one successful phone run per cohort member, which the exit test counts, as Demo 14 proves."
-    },
-    {
-      "from": "d18",
-      "to": "d17",
-      "label": "Clean write gate",
-      "intent": "The PRD's exit test counts approved writes with zero unauthorised, which Demo 18 proves."
     }
   ],
   "shared_contract": [
@@ -952,8 +870,7 @@
       "owner_slice": "slice-4",
       "consumers": [
         "slice-3",
-        "slice-5",
-        "merge-1"
+        "slice-5"
       ]
     },
     {
@@ -965,9 +882,33 @@
         "slice-2",
         "slice-3",
         "slice-4",
-        "slice-5",
-        "merge-1"
+        "slice-5"
       ]
     }
-  ]
+  ],
+  "closure": {
+    "title": "Pilot exit confirmation",
+    "owner": "Jonathan Bissett",
+    "criteria": [
+      "At least five PMs have a Draft Zero on a real release record in the audit log.",
+      "Each counted PM confirms the Draft Zero was used on that release.",
+      "Ten approved writes exist across at least three approvers, with zero unapproved writes."
+    ],
+    "check": {
+      "driver": "harness-driven",
+      "execution": "DETERMINISTIC",
+      "surfaces": [
+        "api"
+      ],
+      "summary": "Query the audit log for PMs with real-release Draft Zeros and approved writes"
+    },
+    "confirm": {
+      "driver": "human-driven",
+      "execution": "INTERACTIVE",
+      "surfaces": [
+        "ui"
+      ],
+      "summary": "Each counted PM confirms their Draft Zero was used on a real release"
+    }
+  }
 }

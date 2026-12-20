@@ -14,7 +14,7 @@ _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|
 
 _V3_KEYS = {
     "kind", "template", "version", "epic", "approval", "stories",
-    "lanes", "phases", "demos", "edges", "shared_contract",
+    "lanes", "phases", "demos", "edges", "shared_contract", "closure",
 }
 _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
@@ -107,6 +107,33 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     phases = data.get("phases") if isinstance(data.get("phases"), list) else []
     demos = data.get("demos") if isinstance(data.get("demos"), list) else []
     edges = data.get("edges") if isinstance(data.get("edges"), list) else []
+    if not lanes:
+        errors.append("lanes must list every slice and merge row")
+    # Optional epic closure (exit confirmation). It is not a lane or a demo: it must not be
+    # referenced by any demo or edge, and it carries criteria plus one check and one confirm.
+    closure = data.get("closure")
+    if closure is not None:
+        if not isinstance(closure, dict):
+            errors.append("closure must be an object")
+        else:
+            if set(closure) - {"title", "owner", "criteria", "check", "confirm"}:
+                errors.append(f"closure has unknown fields: {', '.join(sorted(set(closure) - {'title','owner','criteria','check','confirm'}))}")
+            if not isinstance(closure.get("title"), str) or len(closure.get("title", "")) < 3:
+                errors.append("closure.title must be a string of at least 3 characters")
+            crit = closure.get("criteria")
+            if not isinstance(crit, list) or not crit or not all(isinstance(c, str) and c.strip() for c in crit):
+                errors.append("closure.criteria must be a non-empty list of strings")
+            for key, want in (("check", "DETERMINISTIC"), ("confirm", "INTERACTIVE")):
+                act = closure.get(key)
+                if not isinstance(act, dict):
+                    errors.append(f"closure.{key} must be an action object")
+                    continue
+                if act.get("execution") != want:
+                    errors.append(f"closure.{key} must be {want}, got {act.get('execution')!r}")
+                if not isinstance(act.get("summary"), str) or len(act.get("summary", "")) < 10:
+                    errors.append(f"closure.{key}.summary must be at least 10 characters")
+            if any(str(v).startswith("closure") for dm in demos for v in [dm.get("id", "")]):
+                errors.append("closure must not be a demo id")
     if not lanes:
         errors.append("lanes must list every slice and merge row")
     if not phases:

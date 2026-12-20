@@ -204,6 +204,7 @@ def _compute_grid_layout(
     col_prefix: str,
     show_pills: bool,
     show_title: bool,
+    closure: dict | None = None,
 ) -> dict:
     """Unified deterministic layout engine for Epic Maps and Initiative Maps.
 
@@ -411,6 +412,10 @@ def _compute_grid_layout(
 
     grid_bottom = int(math.ceil(max(feed_bottom, pm_bottom)))
     total_h = grid_bottom + MARGIN_BOTTOM
+    closure_layout = None
+    if closure:
+        closure_layout = _closure_block(closure, grid_left, grid_right - grid_left, grid_bottom + CLOSURE_GAP)
+        total_h = int(math.ceil(closure_layout["y"] + closure_layout["h"])) + MARGIN_BOTTOM
 
     edge_paths, join_nodes = route_edges(
         edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom
@@ -445,6 +450,38 @@ def _compute_grid_layout(
         "lane_labels": _lane_display_labels(lanes, kind),
         "cards": [card_layout[it["id"]] for it in sorted(items, key=sort_key)],
         "edges": edge_paths,
+        "closure": closure_layout,
+    }
+
+
+CLOSURE_GAP = 28.0
+CLOSURE_PAD = 16.0
+CLOSURE_LINE_H = 18.0
+
+
+def _closure_block(closure: dict, x: float, w: float, y: float) -> dict:
+    """Pixel geometry for the epic closure footer: a confirmation block below the slice grid.
+
+    It is not a lane and carries no phase: it lists the exit criteria plus one check and one confirm.
+    """
+    inner_w = w - 2 * CLOSURE_PAD - 200.0
+    entries = []
+    for crit in closure.get("criteria", []):
+        entries.append({"label": "Criterion", "lines": wrap_text(crit, inner_w, font_size=13.0, max_lines=3)})
+    for key, label in (("check", "Check"), ("confirm", "Confirm")):
+        act = closure.get(key) or {}
+        text = act.get("summary", "")
+        entries.append({
+            "label": f"{label} ({act.get('execution', '')})",
+            "lines": wrap_text(text, inner_w, font_size=13.0, max_lines=3),
+        })
+    body_h = sum(len(e["lines"]) * CLOSURE_LINE_H + 20 for e in entries)
+    h = CLOSURE_PAD + 30 + body_h + CLOSURE_PAD
+    return {
+        "x": x, "y": y, "w": w, "h": h,
+        "title": closure.get("title", "Epic closure"),
+        "owner": closure.get("owner", ""),
+        "entries": entries,
     }
 
 
@@ -452,6 +489,7 @@ def compute_epic_layout(doc: dict, theme: dict, *, show_pills: bool = True, show
     """Compute full pixel geometry for a validated epic-map-v3 view."""
     return _compute_grid_layout(
         kind="epic-map",
+        closure=doc.get("closure"),
         doc=doc,
         lanes=doc["lanes"],
         items=doc["demos"],
