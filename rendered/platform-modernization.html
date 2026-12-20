@@ -406,48 +406,42 @@ button:focus-visible {
 <rect x="24" y="173" width="755" height="114" rx="12" fill="#1084FE" fill-opacity="0.08"/>
 <rect x="24" y="173" width="755" height="114" rx="12" fill="none" stroke="#1084FE" stroke-opacity="0.3" stroke-width="1.2"/>
 <rect x="24" y="173" width="7" height="114" rx="3.5" fill="#1084FE"/>
-<text x="42" y="224.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">TRACK</text>
+<text x="42" y="224.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#1084FE">TRACK 1</text>
 <text x="42" y="241.0" font-size="13" font-weight="700" fill="#111827">Traffic &amp; Routing</text>
 </g>
 <g class="lane-band" data-lane-id="data">
 <rect x="24" y="301" width="755" height="114" rx="12" fill="#FF9800" fill-opacity="0.08"/>
 <rect x="24" y="301" width="755" height="114" rx="12" fill="none" stroke="#FF9800" stroke-opacity="0.3" stroke-width="1.2"/>
 <rect x="24" y="301" width="7" height="114" rx="3.5" fill="#FF9800"/>
-<text x="42" y="352.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">TRACK</text>
+<text x="42" y="352.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#FF9800">TRACK 2</text>
 <text x="42" y="369.0" font-size="13" font-weight="700" fill="#111827">Data &amp; Replication</text>
 </g>
 <g class="lane-band" data-lane-id="operations">
 <rect x="24" y="429" width="755" height="114" rx="12" fill="#8B5CF6" fill-opacity="0.08"/>
 <rect x="24" y="429" width="755" height="114" rx="12" fill="none" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.2"/>
 <rect x="24" y="429" width="7" height="114" rx="3.5" fill="#8B5CF6"/>
-<text x="42" y="480.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">TRACK</text>
+<text x="42" y="480.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#8B5CF6">TRACK 3</text>
 <text x="42" y="497.0" font-size="13" font-weight="700" fill="#111827">Operations</text>
 </g>
 <g class="lane-band" data-lane-id="launch">
 <rect x="861" y="286" width="282" height="144" rx="12" fill="#00BCA6" fill-opacity="0.08"/>
 <rect x="861" y="286" width="282" height="144" rx="12" fill="none" stroke="#00BCA6" stroke-opacity="0.3" stroke-width="1.2"/>
 <rect x="861" y="286" width="7" height="144" rx="3.5" fill="#00BCA6"/>
-<text x="879" y="306.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">MERGE</text>
+<text x="879" y="306.0" font-size="10" font-weight="700" letter-spacing="0.6" fill="#00BCA6">TRACK 4</text>
 <text x="925" y="306.0" font-size="12.5" font-weight="700" fill="#111827">Launch Readiness</text>
 </g>
 </g>
 <g class="edges">
-<path class="edge-path" data-edge-kind="regular" data-from="data-replication" data-to="regional-failover" d="M 461.0 358.0 C 485.6 358.0, 487.9 358.0, 517.0 358.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
-<path class="edge-path" data-edge-kind="regular" data-from="unified-telemetry" data-to="zero-downtime-deploys" d="M 461.0 486.0 C 487.9 486.0, 490.1 486.0, 517.0 486.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
-<path class="edge-path" data-edge-kind="merge-in" data-from="regional-routing" data-to="launch-readiness" d="M 461.0 230.0 C 645.9 230.0, 681.4 306.0, 816.5 306.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
-<path class="edge-path" data-edge-kind="merge-in" data-from="regional-failover" data-to="launch-readiness" d="M 765.0 358.0 C 789.7 358.0, 791.8 358.0, 816.5 358.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
-<path class="edge-path" data-edge-kind="merge-in" data-from="zero-downtime-deploys" data-to="launch-readiness" d="M 765.0 486.0 C 789.7 486.0, 791.8 410.0, 816.5 410.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
-<path class="edge-path" data-edge-kind="merge-out" data-from="regional-routing regional-failover zero-downtime-deploys" data-to="launch-readiness" d="M 823.5 373.0 C 849.4 373.0, 855.1 373.0, 881.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="data-replication" data-to="regional-failover" d="M 461.0 358.0 C 485.6 358.0, 487.9 358.0, 517.0 358.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="direct" data-from="unified-telemetry" data-to="zero-downtime-deploys" d="M 461.0 486.0 C 487.9 486.0, 490.1 486.0, 517.0 486.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="regional-routing" data-to="launch-readiness" d="M 461.0 230.0 C 491.8 230.0, 497.4 306.0, 517.0 306.0 L 791.0 306.0 C 813.4 306.0, 819.8 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="regional-failover" data-to="launch-readiness" d="M 765.0 358.0 C 806.4 358.0, 813.6 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-in" data-from="zero-downtime-deploys" data-to="launch-readiness" d="M 765.0 486.0 C 810.0 486.0, 817.2 373.0, 855.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7"/>
+<path class="edge-path" data-edge-kind="join-out" data-from="regional-routing regional-failover zero-downtime-deploys" data-to="launch-readiness" d="M 860.0 373.0 L 881.0 373.0" fill="none" stroke="#6b7280" stroke-width="1.7" marker-end="url(#arrow-head)"/>
 </g>
-<g class="merge-gates">
-<g class="merge-gate" data-lane-id="launch">
-<rect class="merge-gate-bar" x="816.5" y="294.0" width="7.0" height="128.0" rx="3.5" fill="#00BCA6"/>
-<rect class="merge-gate-pill-bg" x="794.5" y="270.0" width="51.0" height="18" rx="9.0" fill="#ffffff" stroke="#00BCA6" stroke-width="1.4"/>
-<text class="merge-gate-pill" x="820.0" y="282.5" text-anchor="middle" font-size="9.5" font-weight="800" letter-spacing="0.6" fill="#111827">MERGE</text>
-<circle class="merge-gate-node merge-gate-in" cx="816.5" cy="306.0" r="3.4" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
-<circle class="merge-gate-node merge-gate-in" cx="816.5" cy="358.0" r="3.4" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
-<circle class="merge-gate-node merge-gate-in" cx="816.5" cy="410.0" r="3.4" fill="#ffffff" stroke="#00BCA6" stroke-width="1.8"/>
-<circle class="merge-gate-node merge-gate-out" cx="823.5" cy="373.0" r="3.4" fill="#00BCA6" stroke="#ffffff" stroke-width="1.2"/>
+<g class="merge-points" role="group" aria-label="Merge points">
+<g class="merge-point" role="img" data-from="regional-routing regional-failover zero-downtime-deploys" data-to="launch-readiness" aria-label="Merge point: regional-routing, regional-failover, zero-downtime-deploys converge into launch-readiness"><title>Merge point: regional-routing, regional-failover, zero-downtime-deploys converge into launch-readiness</title>
+<circle class="merge-point-dot" cx="855.0" cy="373.0" r="6.0" fill="#6b7280" stroke="#ffffff" stroke-width="2"/>
 </g>
 </g>
 <g class="cards">

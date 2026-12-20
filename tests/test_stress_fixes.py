@@ -246,7 +246,7 @@ class TestCLIAndDeriveFixes(unittest.TestCase):
 
 
 class TestSliceIndependenceHardRule(unittest.TestCase):
-    GANTT_1025 = Path("/workspace/intent-map-test/after-fixes/epic-1025-after.json")
+    GANTT_STAIRCASE = Path("/workspace/intent-map-test/after-fixes/old-gantt-staircase.json")
 
     def _epic_doc(self):
         return copy.deepcopy(load_map_file(ROOT / "examples" / "webhook-delivery.json"))
@@ -308,10 +308,10 @@ class TestSliceIndependenceHardRule(unittest.TestCase):
         res = check_epic_map(doc)
         self.assertTrue(res["ok"], res["errors"])
 
-    def test_old_gantt_chart_1025_is_rejected(self):
-        if not self.GANTT_1025.exists():
+    def test_old_gantt_chart_staircase_is_rejected(self):
+        if not self.GANTT_STAIRCASE.exists():
             self.skipTest("stress-test artifact not present on this box")
-        res = check_map(json.loads(self.GANTT_1025.read_text()))
+        res = check_map(json.loads(self.GANTT_STAIRCASE.read_text()))
         self.assertFalse(res["ok"])
         self.assertTrue(any("violates slice independence" in e for e in res["errors"]))
         self.assertTrue(any("starts in Phase" in e for e in res["errors"]))
@@ -356,22 +356,18 @@ class TestV3RetestFixes(unittest.TestCase):
         slice1_lane = next(l for l in layout["lanes"] if l["lane"]["id"] == "slice-1")
         self.assertGreaterEqual(slice1_lane["h"], c1["h"] + c2["h"] + 20)
 
-    def test_merge_choke_point_centered_and_feeding_bands_terminate(self):
+    def test_post_merge_band_centered_and_feeding_bands_terminate(self):
         from render.layout import compute_epic_layout
         doc = self._epic_doc()
-        layout = compute_epic_layout(doc, load_theme("default"))
-        self.assertEqual(len(layout["merge_gates"]), 1)
-        gate = layout["merge_gates"][0]
-        feed_lanes = [l for l in layout["lanes"] if l["lane"]["kind"] != "merge"]
-        merge_lane = next(l for l in layout["lanes"] if l["lane"]["kind"] == "merge")
+        layout = compute_epic_layout(doc, load_theme('default'))
+        self.assertNotIn("merge-gate", render_svg(doc, theme="default"))
+        feed_lanes = [l for l in layout['lanes'] if l['lane']['kind'] != 'merge']
+        merge_lane = next(l for l in layout['lanes'] if l['lane']['kind'] == 'merge')
         for fl in feed_lanes:
-            self.assertLessEqual(fl["x"] + fl["w"], gate["x"])
-        self.assertGreaterEqual(merge_lane["x"], gate["x"])
-        feed_mid = (min(l["y"] for l in feed_lanes) + max(l["y"] + l["h"] for l in feed_lanes)) / 2.0
-        merge_mid = merge_lane["y"] + merge_lane["h"] / 2.0
+            self.assertLessEqual(fl['x'] + fl['w'], merge_lane['x'])
+        feed_mid = (min(l['y'] for l in feed_lanes) + max(l['y'] + l['h'] for l in feed_lanes)) / 2.0
+        merge_mid = merge_lane['y'] + merge_lane['h'] / 2.0
         self.assertAlmostEqual(merge_mid, feed_mid, delta=2.0)
-        self.assertEqual(len(gate["in_nodes"]), 3)
-        self.assertEqual(len(gate["out_nodes"]), 1)
 
     def test_orphan_slice_rejected_when_merge_lane_exists(self):
         doc = self._epic_doc()
@@ -464,6 +460,67 @@ class TestV3RetestFixes(unittest.TestCase):
                 "summary": summary,
             })
             self.assertEqual(cls_det, "DETERMINISTIC", (summary, rules))
+
+
+class TestPerTargetMergePoints(unittest.TestCase):
+    def _layout(self, name, fn):
+        return fn(load_map_file(ROOT / 'examples' / name), load_theme('default'))
+
+    def test_multi_input_target_gets_one_join_point_and_single_inputs_are_direct(self):
+        from render.layout import compute_epic_layout
+        layout = self._layout('webhook-delivery.json', compute_epic_layout)
+        joins = {j['target']: j for j in layout['join_nodes']}
+        self.assertEqual(set(joins), {'d6'})
+        self.assertEqual(sorted(joins['d6']['sources']), ['d1', 'd4', 'd5'])
+        join_in = [e for e in layout['edges'] if e['kind'] == 'join-in']
+        join_out = [e for e in layout['edges'] if e['kind'] == 'join-out']
+        self.assertEqual(sorted(e['from'] for e in join_in), ['d1', 'd4', 'd5'])
+        self.assertTrue(all(e['to'] == 'd6' for e in join_in))
+        self.assertEqual(len(join_out), 1)
+        self.assertEqual(join_out[0]['to'], 'd6')
+        j = joins['d6']
+        for e in join_in:
+            self.assertAlmostEqual(e['points'][-1][0], j['x'], delta=0.2)
+            self.assertAlmostEqual(e['points'][-1][1], j['y'], delta=0.2)
+        direct = {(e['from'], e['to']) for e in layout['edges'] if e['kind'] == 'direct'}
+        self.assertEqual(direct, {('d2', 'd4'), ('d3', 'd5')})
+
+    def test_join_points_do_not_overlap_cards_and_no_choke_gate(self):
+        from render.layout import compute_epic_layout, compute_initiative_layout
+        for name, fn in (('webhook-delivery.json', compute_epic_layout), ('platform-modernization.json', compute_initiative_layout)):
+            layout = self._layout(name, fn)
+            svg = render_svg(load_map_file(ROOT / 'examples' / name), theme='default')
+            self.assertNotIn('merge-gate', svg, name)
+            self.assertNotIn('>MERGE<', svg, name)
+            self.assertIn('class="merge-point"', svg, name)
+            for j in layout['join_nodes']:
+                for c in layout['cards']:
+                    overlap = (j['x'] + j['r'] > c['x'] and j['x'] - j['r'] < c['x'] + c['w']
+                               and j['y'] + j['r'] > c['y'] and j['y'] - j['r'] < c['y'] + c['h'])
+                    self.assertFalse(overlap, (name, j))
+                for ln in layout['lanes']:
+                    if ln.get('header_layout') == 'left':
+                        self.assertGreater(j['x'] - j['r'], ln['x'] + ln['label_w'], (name, j))
+
+    def test_join_point_accessibility_attributes(self):
+        svg = render_svg(load_map_file(ROOT / 'examples' / 'webhook-delivery.json'), theme='default')
+        self.assertIn('class="merge-point" role="img" data-from="d1 d4 d5" data-to="d6"', svg)
+        self.assertIn('<title>Merge point: d1, d4, d5 converge into d6</title>', svg)
+        self.assertIn('data-edge-kind="join-out" data-from="d1 d4 d5" data-to="d6"', svg)
+        html = render_html(load_map_file(ROOT / 'examples' / 'webhook-delivery.json'), theme='default')
+        self.assertIn('.split(" ")', html)
+
+    def test_post_merge_lane_labelled_as_continuing_slice_or_track(self):
+        from render.layout import compute_epic_layout, compute_initiative_layout
+        lay = self._layout('webhook-delivery.json', compute_epic_layout)
+        self.assertEqual(lay['lane_labels']['merge-1']['tag'], 'SLICE 4')
+        svg = render_svg(load_map_file(ROOT / 'examples' / 'webhook-delivery.json'), theme='default')
+        self.assertIn('>SLICE 4</text>', svg)
+        lay2 = self._layout('platform-modernization.json', compute_initiative_layout)
+        self.assertEqual(lay2['lane_labels']['launch']['tag'], 'TRACK 4')
+        svg2 = render_svg(load_map_file(ROOT / 'examples' / 'platform-modernization.json'), theme='default')
+        self.assertIn('>TRACK 4</text>', svg2)
+        self.assertNotIn('>MERGE</text>', svg + svg2)
 
 if __name__ == "__main__":
     unittest.main()

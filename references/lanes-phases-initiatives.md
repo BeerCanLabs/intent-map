@@ -18,7 +18,7 @@ Phases are computed deterministically from the dependency graph (`core/derive.py
 - No cycles are allowed (DAG).
 - Demos are numbered `1..N` in strict phase order: sorted by `(phase, lane_index, id)`.
 - **Strict axis rule:** X = phase/layer (every phase column is strictly 1 card wide) and Y = parallelism. Whenever a `(lane, phase)` cell contains 2+ parallel demos, they stack vertically within that column and the lane grows taller.
-- **Merge Choke Point:** Feeding slice bands terminate at `P_merge - 1`, converging via smooth curved Bezier arrows into a vertically centered Merge Choke Point gate bar; the post-merge lane band starts at `P_merge` vertically centered alongside the gate.
+- **Per-Target Merge Points:** Feeding slice bands terminate at `P_merge - 1`, and the post-merge lane band starts at `P_merge`, vertically centered on the feeding lanes. Dependencies converge per target: a card with one incoming dependency gets a direct curved arrow; a card with 2+ incoming dependencies gets one small join dot just left of it where exactly those lines meet, followed by one arrow into the card. Post-merge lanes (`kind: "merge"`) are labelled as regular slices continuing the numbering.
 
 ## 3. Epic Map vs. Initiative Map
 | Aspect | Epic Map (`epic-map-v3`) | Initiative Map (`initiative-map-v1`) |
