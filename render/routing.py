@@ -4,10 +4,11 @@ Every edge renders as a smooth cubic Bezier curve (SVG 'C' commands) with
 clearly separated ports and distinct arcs — never collapsing multiple arrows
 onto a shared vertical spine, and never passing behind a non-endpoint card.
 
-For Merge Choke Points, feeding edges curve symmetrically from above and below
-into distinct arrival nodes on the vertical convergence gate bar, and exit
-curves fan cleanly from the right face of the gate bar into the post-merge
-starting demos.
+Per-target merge points: a target card with exactly one incoming dependency
+gets one direct curved arrow. A target card with two or more incoming
+dependencies gets one small join node in the gutter just left of the card:
+every dependency line of that target curves into that single point, and exactly
+one arrow runs from the join node to the target card.
 """
 from __future__ import annotations
 
@@ -170,205 +171,125 @@ def _route_one_curve(
     return _gutter_bypass_curve(x1, y1, x2, y2, obstacles, gutters, spread_idx=spread_idx)
 
 
+JOIN_OFFSET = 26.0   # join node center sits this far left of the target card's left edge
+JOIN_R = 6.0
+
+
 def route_edges(
     edges: list[dict],
     card_layout: dict[str, dict],
     lanes: list[dict],
     grid_top: float,
     grid_bottom: float,
-    merge_gates: list[dict] | None = None,
-) -> list[dict]:
-    """Route all regular edges plus Merge Choke Point incoming/outgoing curves."""
+) -> tuple[list[dict], list[dict]]:
+    """Route dependency curves and per-target join nodes.
+
+    Returns (edge_paths, join_nodes).
+    """
     valid = [e for e in edges if e["from"] in card_layout and e["to"] in card_layout]
-    gates = merge_gates or []
-    gate_by_merge_lane = {g["lane_id"]: g for g in gates}
-
-    # Map each card to its lane_id (works for both epic demos and initiative epics)
-    card_lane: dict[str, str] = {}
-    for cid, c in card_layout.items():
-        if "demo" in c:
-            card_lane[cid] = c["demo"]["lane_id"]
-        elif "epic" in c:
-            card_lane[cid] = c["epic"]["track_id"]
-
-    # Partition edges:
-    # - merge_in_edges: src not in merge lane, dst in a merge lane that has a choke-point gate
-    # - regular_edges: everything else (within-slice, within-merge, or non-gate maps)
-    regular_edges: list[tuple[int, dict]] = []
-    gate_feeds: dict[str, list[dict]] = {g["lane_id"]: [] for g in gates}
-    for idx, e in enumerate(valid):
-        dst_lane = card_lane.get(e["to"], "")
-        src_lane = card_lane.get(e["from"], "")
-        if dst_lane in gate_by_merge_lane and src_lane != dst_lane:
-            gate_feeds[dst_lane].append(e)
-        else:
-            regular_edges.append((idx, e))
 
     def cy(cid: str) -> float:
         c = card_layout[cid]
         return c["y"] + c["h"] / 2.0
 
+    sources_by_target: dict[str, list[str]] = {}
+    for e in valid:
+        lst = sources_by_target.setdefault(e["to"], [])
+        if e["from"] not in lst:
+            lst.append(e["from"])
+    joined_targets = {t for t, srcs in sources_by_target.items() if len(srcs) >= 2}
+
+    joins: dict[str, dict] = {}
+    for t in joined_targets:
+        dst = card_layout[t]
+        joins[t] = {"target": t, "x": dst["x"] - JOIN_OFFSET, "y": cy(t), "r": JOIN_R,
+                    "sources": list(sources_by_target[t])}
+
     boxes = {cid: (c["x"], c["y"], c["w"], c["h"]) for cid, c in card_layout.items()}
     gutters = _lane_gutters(lanes, card_layout, grid_top, grid_bottom)
 
-    result: list[dict] = []
-
-    # 1. Route regular edges with spaced ports & smooth cubic Beziers
-    incoming: dict[str, list[int]] = {}
-    outgoing: dict[str, list[int]] = {}
-    for r_i, (_orig_idx, e) in enumerate(regular_edges):
-        incoming.setdefault(e["to"], []).append(r_i)
-        outgoing.setdefault(e["from"], []).append(r_i)
-
-    in_port: dict[int, float] = {}
-    for dst, idxs in incoming.items():
-        order = sorted(idxs, key=lambda k: (cy(regular_edges[k][1]["from"]), card_layout[regular_edges[k][1]["from"]]["x"], k))
-        ports = _port_positions(card_layout[dst], len(order))
-        for k, r_i in enumerate(order):
-            in_port[r_i] = ports[k]
-
-    out_port: dict[int, float] = {}
-    for src, idxs in outgoing.items():
-        order = sorted(idxs, key=lambda k: (cy(regular_edges[k][1]["to"]), card_layout[regular_edges[k][1]["to"]]["x"], k))
+    # Outgoing ports on each source card: one per distinct destination point
+    # (a direct target, or the join node of a multi-input target).
+    out_links: dict[str, list[tuple[str, float]]] = {}
+    for e in valid:
+        src = e["from"]
+        key = ("join:" + e["to"]) if e["to"] in joined_targets else ("card:" + e["to"])
+        yv = joins[e["to"]]["y"] if e["to"] in joined_targets else cy(e["to"])
+        lst = out_links.setdefault(src, [])
+        if key not in [k for k, _ in lst]:
+            lst.append((key, yv))
+    out_port: dict[tuple[str, str], float] = {}
+    for src, lst in out_links.items():
+        order = sorted(lst, key=lambda kv: (kv[1], kv[0]))
         ports = _port_positions(card_layout[src], len(order))
-        for k, r_i in enumerate(order):
-            out_port[r_i] = ports[k]
+        for k, (key, _y) in enumerate(order):
+            out_port[(src, key)] = ports[k]
 
-    for r_i, (orig_idx, e) in enumerate(regular_edges):
-        src, dst = card_layout[e["from"]], card_layout[e["to"]]
-        obstacles = [b for cid, b in boxes.items() if cid not in (e["from"], e["to"])]
-        x1, y1 = src["x"] + src["w"], out_port[r_i]
-        x2, y2 = dst["x"], in_port[r_i]
-        if x2 > x1 + 4.0:
-            # Slightly vary curvature per fan-out index so curves stay visually distinct
-            c_shift = ((r_i % 3) - 1) * 0.04
-            d_str, samples = _route_one_curve(
-                x1, y1, x2, y2, obstacles, gutters,
-                c1_frac=0.48 + c_shift, c2_frac=0.48 - c_shift, spread_idx=r_i,
-            )
-        else:
-            # Fallback for non-rightward target
-            s2x, s2y = src["x"] + src["w"] / 2.0, src["y"] + src["h"]
-            e2x, e2y = dst["x"] + dst["w"] / 2.0, dst["y"]
-            mid_y = (s2y + e2y) / 2.0
-            d_str = f"M {s2x:.1f} {s2y:.1f} C {s2x:.1f} {mid_y:.1f}, {e2x:.1f} {mid_y:.1f}, {e2x:.1f} {e2y:.1f}"
-            samples = _sample_cubic((s2x, s2y), (s2x, mid_y), (e2x, mid_y), (e2x, e2y))
-        result.append({
-            "index": orig_idx,
-            "from": e["from"],
-            "to": e["to"],
-            "kind": "regular",
-            "label": e.get("label", ""),
-            "intent": e.get("intent", ""),
-            "points": [[round(px, 1), round(py, 1)] for px, py in samples],
-            "d": d_str,
-        })
+    # Incoming ports for direct single-dependency arrows
+    direct_in: dict[str, list[str]] = {}
+    for e in valid:
+        if e["to"] not in joined_targets:
+            direct_in.setdefault(e["to"], [])
+            if e["from"] not in direct_in[e["to"]]:
+                direct_in[e["to"]].append(e["from"])
+    in_port: dict[tuple[str, str], float] = {}
+    for dst, srcs in direct_in.items():
+        order = sorted(srcs, key=lambda s: (cy(s), card_layout[s]["x"], s))
+        ports = _port_positions(card_layout[dst], len(order))
+        for k, s in enumerate(order):
+            in_port[(dst, s)] = ports[k]
 
-    # 2. Route Merge Choke Point incoming & outgoing curves
-    for gate in gates:
-        mlid = gate["lane_id"]
-        feeds = gate_feeds.get(mlid) or []
-        if not feeds:
+    result: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    idx = 0
+    for e in valid:
+        src_id, dst_id = e["from"], e["to"]
+        if (src_id, dst_id) in seen:
             continue
-
-        gate_x = gate["x"]
-        gate_left = gate_x - gate["w"] / 2.0
-        gate_right = gate_x + gate["w"] / 2.0
-
-        # Deduplicate incoming curves by unique feeding card src, collecting all merge targets it feeds
-        targets_by_src: dict[str, list[str]] = {}
-        sources_by_dst: dict[str, list[str]] = {}
-        for e in feeds:
-            targets_by_src.setdefault(e["from"], [])
-            if e["to"] not in targets_by_src[e["from"]]:
-                targets_by_src[e["from"]].append(e["to"])
-            sources_by_dst.setdefault(e["to"], [])
-            if e["from"] not in sources_by_dst[e["to"]]:
-                sources_by_dst[e["to"]].append(e["from"])
-
-        # Order incoming sources top-to-bottom by (cy, -x) so curves funnel symmetrically without crossing
-        ordered_srcs = sorted(targets_by_src.keys(), key=lambda cid: (cy(cid), -card_layout[cid]["x"], cid))
-        ordered_dsts = sorted(sources_by_dst.keys(), key=lambda cid: (cy(cid), card_layout[cid]["x"], cid))
-
-        # Compute arrival y-coordinates on the vertical gate bar (centered around gate["cy"])
-        n_in = len(ordered_srcs)
-        min_bar_span = max(gate["min_h"], (n_in - 1) * 18.0 + 24.0)
-        # Keep the gate bar compact & centered around the post-merge lane midpoint,
-        # spanning at least across the post-merge starting cards
-        dst_ys = [cy(d) for d in ordered_dsts]
-        ideal_top = min(gate["cy"] - min_bar_span / 2.0, min(dst_ys) - 16.0)
-        ideal_bot = max(gate["cy"] + min_bar_span / 2.0, max(dst_ys) + 16.0)
-        # Clamp within canvas top/bottom
-        bar_top = max(grid_top + 28.0, ideal_top)
-        bar_bot = max(bar_top + 48.0, ideal_bot)
-
-        if n_in == 1:
-            in_ys = [(bar_top + bar_bot) / 2.0]
-        else:
-            pad = 12.0
-            span = max(16.0, (bar_bot - bar_top) - 2.0 * pad)
-            in_ys = [bar_top + pad + span * k / (n_in - 1) for k in range(n_in)]
-
-        gate["y"] = round(bar_top, 1)
-        gate["h"] = round(bar_bot - bar_top, 1)
-        gate["in_nodes"] = []
-        gate["out_nodes"] = []
-
-        # Incoming curves: each feeding card -> its own distinct node on left face of gate bar
-        for idx_s, src_id in enumerate(ordered_srcs):
-            src = card_layout[src_id]
+        seen.add((src_id, dst_id))
+        src = card_layout[src_id]
+        obstacles = [b for cid, b in boxes.items() if cid not in (src_id, dst_id)]
+        if dst_id in joined_targets:
+            j = joins[dst_id]
             x1 = src["x"] + src["w"]
-            # If this source also has regular outgoing edges, offset slightly so they don't overlap
-            y1 = cy(src_id)
-            if src_id in outgoing:
-                y1 = min(src["y"] + src["h"] - PORT_INSET, y1 + 8.0)
-            x2 = gate_left
-            y2 = in_ys[idx_s]
-            obstacles = [b for cid, b in boxes.items() if cid != src_id]
-            # Vary curvature gently so curves from different phases remain individually traceable
-            dx = max(20.0, x2 - x1)
-            c1f = 0.52 if dx > 200 else 0.48
-            c2f = 0.38 if dx > 200 else 0.48
-            d_str, samples = _route_one_curve(
-                x1, y1, x2, y2, obstacles, gutters,
-                c1_frac=c1f, c2_frac=c2f, spread_idx=idx_s,
-            )
-            gate["in_nodes"].append({"x": round(x2, 1), "y": round(y2, 1), "from": src_id})
+            y1 = out_port[(src_id, "join:" + dst_id)]
+            x2, y2 = j["x"], j["y"]
+            c_shift = ((idx % 3) - 1) * 0.04
+            d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
+                                              c1_frac=0.50 + c_shift, c2_frac=0.42 - c_shift, spread_idx=idx)
             result.append({
-                "index": 10000 + idx_s,
-                "from": src_id,
-                "to": " ".join(targets_by_src[src_id]),
-                "kind": "merge-in",
-                "gate_lane": mlid,
-                "label": "",
-                "intent": "",
-                "points": [[round(px, 1), round(py, 1)] for px, py in samples],
-                "d": d_str,
+                "index": idx, "from": src_id, "to": dst_id, "kind": "join-in",
+                "label": e.get("label", ""), "intent": e.get("intent", ""),
+                "points": [[round(px, 1), round(py, 1)] for px, py in samples], "d": d_str,
             })
-
-        # Outgoing curves: right face of gate bar -> each post-merge starting card
-        for idx_d, dst_id in enumerate(ordered_dsts):
+        else:
+            x1 = src["x"] + src["w"]
+            y1 = out_port[(src_id, "card:" + dst_id)]
             dst = card_layout[dst_id]
-            x1 = gate_right
-            y2 = cy(dst_id)
-            y1 = max(bar_top + 10.0, min(bar_bot - 10.0, y2))
             x2 = dst["x"]
-            obstacles = [b for cid, b in boxes.items() if cid != dst_id]
-            d_str, samples = _route_one_curve(
-                x1, y1, x2, y2, obstacles, gutters,
-                c1_frac=0.45, c2_frac=0.45, spread_idx=idx_d,
-            )
-            gate["out_nodes"].append({"x": round(x1, 1), "y": round(y1, 1), "to": dst_id})
+            y2 = in_port[(dst_id, src_id)]
+            c_shift = ((idx % 3) - 1) * 0.04
+            d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
+                                              c1_frac=0.48 + c_shift, c2_frac=0.48 - c_shift, spread_idx=idx)
             result.append({
-                "index": 20000 + idx_d,
-                "from": " ".join(sources_by_dst[dst_id]),
-                "to": dst_id,
-                "kind": "merge-out",
-                "gate_lane": mlid,
-                "label": "",
-                "intent": "",
-                "points": [[round(px, 1), round(py, 1)] for px, py in samples],
-                "d": d_str,
+                "index": idx, "from": src_id, "to": dst_id, "kind": "direct",
+                "label": e.get("label", ""), "intent": e.get("intent", ""),
+                "points": [[round(px, 1), round(py, 1)] for px, py in samples], "d": d_str,
             })
+        idx += 1
 
-    return result
+    join_nodes: list[dict] = []
+    for t in sorted(joined_targets, key=lambda t: (joins[t]["x"], joins[t]["y"])):
+        j = joins[t]
+        srcs = sorted(j["sources"], key=lambda s: (cy(s), card_layout[s]["x"], s))
+        j["sources"] = srcs
+        x1, y1 = j["x"] + JOIN_R - 1.0, j["y"]
+        x2 = card_layout[t]["x"]
+        d_str = f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y1:.1f}"
+        result.append({
+            "index": 5000 + len(join_nodes), "from": " ".join(srcs), "to": t, "kind": "join-out",
+            "label": "", "intent": "",
+            "points": [[round(x1, 1), round(y1, 1)], [round(x2, 1), round(y1, 1)]], "d": d_str,
+        })
+        join_nodes.append({"target": t, "sources": srcs, "x": round(j["x"], 1), "y": round(j["y"], 1), "r": JOIN_R})
+    return result, join_nodes

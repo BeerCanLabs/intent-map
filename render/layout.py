@@ -172,6 +172,22 @@ def _feeding_merge_targets(lanes: list[dict], items: list[dict], edges: list[dic
     return result
 
 
+def _lane_display_labels(lanes: list[dict], kind: str) -> dict[str, dict]:
+    """Display tag + title for each lane. Post-merge ('merge') lanes are labelled as regular
+    slices/tracks continuing the numbering, e.g. 'SLICE 6'."""
+    import re
+    word = "SLICE" if kind == "epic-map" else "TRACK"
+    out: dict[str, dict] = {}
+    n = 0
+    for lane in lanes:
+        n += 1
+        name = str(lane.get("name", lane["id"]))
+        m = re.match(r"^\s*(?:slice|track|merge)\s*\d*\s*[:.\u00b7-]\s*(.+)$", name, re.IGNORECASE)
+        title = m.group(1).strip() if m else name
+        out[lane["id"]] = {"tag": f"{word} {n}", "title": title, "stripped": bool(m)}
+    return out
+
+
 def _compute_grid_layout(
     *,
     kind: str,
@@ -223,7 +239,7 @@ def _compute_grid_layout(
     for it in sorted(items, key=sort_key):
         cells.setdefault((it[lane_key], it[col_key]), []).append(it)
 
-    # Identify merge lanes that start at col >= 2 (post-merge lanes with a choke-point gate)
+    # Identify post-merge lanes (kind: merge) that start at col >= 2
     merge_start_col: dict[str, int] = {}
     for lane in lanes:
         if lane.get("kind") == "merge":
@@ -313,7 +329,6 @@ def _compute_grid_layout(
     pm_y_offset = y_grid_start + (max(0.0, (total_feed_h - total_pm_h) / 2.0) if (feeding_lanes and post_merge_lanes) else 0.0)
 
     lane_rects: list[dict] = []
-    merge_gates: list[dict] = []
 
     # Place feeding lanes & their vertically stacked cards
     cur_y = feed_y_offset
@@ -398,27 +413,14 @@ def _compute_grid_layout(
                 info["y"] = cy
                 cy += info["h"] + CARD_GAP_Y
 
-        pre_right = col_x[p_m - 1] + col_widths[p_m - 1]
-        gate_x = (pre_right + band_x) / 2.0
-        merge_gates.append({
-            "lane_id": lid,
-            "phase": p_m,
-            "x": round(gate_x, 1),
-            "w": 7.0,
-            "cy": round(ly + lh / 2.0, 1),
-            "min_h": max(96.0, float(lh) - 16.0),
-            "color": lane_colors[lid],
-            "label": "MERGE",
-        })
-
         cur_pm_y += lh + LANE_GAP
     pm_bottom = cur_pm_y - LANE_GAP if post_merge_lanes else y_grid_start
 
     grid_bottom = int(math.ceil(max(feed_bottom, pm_bottom)))
     total_h = grid_bottom + MARGIN_BOTTOM
 
-    edge_paths = route_edges(
-        edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom, merge_gates=merge_gates
+    edge_paths, join_nodes = route_edges(
+        edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom
     )
 
     phase_headers = [
@@ -446,7 +448,8 @@ def _compute_grid_layout(
         "phase_headers": phase_headers,
         "lanes": lane_rects,
         "merge_bars": [],
-        "merge_gates": merge_gates,
+        "join_nodes": join_nodes,
+        "lane_labels": _lane_display_labels(lanes, kind),
         "cards": [card_layout[it["id"]] for it in sorted(items, key=sort_key)],
         "edges": edge_paths,
     }

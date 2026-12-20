@@ -80,6 +80,10 @@ class TestGutterRouting(unittest.TestCase):
             edges = _layout(name)["edges"]
             self.assertTrue(edges)
             for e in edges:
+                if e.get("kind") == "join-out":
+                    # Short horizontal connector from a join dot into its target card.
+                    self.assertIn(" L ", e["d"], name)
+                    continue
                 self.assertIn(" C ", e["d"], f"{name}: edge {e['from']}->{e['to']} must use smooth cubic Bezier")
                 self.assertGreaterEqual(len(e["points"]), 5)
 
@@ -107,15 +111,14 @@ class TestGutterRouting(unittest.TestCase):
                         vert_xs.append((round(x1, 1), min(y1, y2), max(y1, y2)))
             self.assertEqual(vert_xs, [], f"{name}: found stacked vertical spine segments {vert_xs}")
 
-    def test_merge_gate_incoming_nodes_are_spaced(self):
+    def test_join_points_only_for_multi_input_targets(self):
         for name in MAPS:
             layout = _layout(name)
-            self.assertTrue(layout["merge_gates"], name)
-            gate = layout["merge_gates"][0]
-            ys = sorted(nd["y"] for nd in gate["in_nodes"])
-            self.assertGreaterEqual(len(ys), 3, name)
-            for a, b in zip(ys, ys[1:]):
-                self.assertGreaterEqual(b - a, 12.0, f"{name}: merge gate arrival nodes are bunched")
+            indeg = {}
+            for ed in _doc(name)['edges']:
+                indeg.setdefault(ed['to'], set()).add(ed['from'])
+            expected = {k for k, v in indeg.items() if len(v) >= 2}
+            self.assertEqual({j['target'] for j in layout['join_nodes']}, expected, name)
 
     def test_routing_deterministic(self):
         for name in MAPS:
@@ -188,21 +191,12 @@ class TestContractChipsAndRail(unittest.TestCase):
             c = load_theme(t)["colors"]
             self.assertGreaterEqual(contrast_ratio(c["text"], c["surface"]), 4.5, t)
 
-    def test_merge_choke_point_gate_replaces_wait_rail(self):
+    def test_no_choke_gate_or_wait_rail(self):
         for name in MAPS:
-            svg = render_svg(_doc(name), theme="default")
-            self.assertIn('class="merge-gate"', svg, name)
-            self.assertIn('class="merge-gate-bar"', svg, name)
-            self.assertIn('class="merge-gate-pill"', svg, name)
+            svg = render_svg(_doc(name), theme='default')
+            self.assertNotIn('class="merge-gate', svg, name)
             self.assertNotIn('class="merge-rail"', svg, name)
-            self.assertNotIn("Wait for earlier", svg, name)
-            layout = _layout(name)
-            gate = layout["merge_gates"][0]
-            for ln in layout["lanes"]:
-                if ln["lane"]["kind"] == "merge":
-                    self.assertGreaterEqual(ln["x"], gate["x"], name)
-                else:
-                    self.assertLessEqual(ln["x"] + ln["w"], gate["x"], name)
+            self.assertNotIn('Wait for earlier', svg, name)
 
 if __name__ == "__main__":
     unittest.main()

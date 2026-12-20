@@ -367,19 +367,24 @@ def render_svg(
         out.append(
             f'<rect x="{lx}" y="{ly}" width="7" height="{lh}" rx="3.5" fill="{c}"/>'
         )
+        disp = (layout.get("lane_labels") or {}).get(lane["id"])
         lines = lr_info["label_lines"]
         kind_tag = lane.get("kind", "slice").upper()
+        if disp:
+            kind_tag = disp["tag"]
         if lr_info.get("header_layout") == "top":
             out.append(
                 f'<text x="{lx + 18}" y="{ly + 20:.1f}" font-size="10" font-weight="700" '
                 f'letter-spacing="0.6" fill="{c}">{_esc(kind_tag)}</text>'
             )
-            title_txt = " ".join(lines)
+            title_txt = disp["title"] if disp else " ".join(lines)
             out.append(
                 f'<text x="{lx + 64}" y="{ly + 20:.1f}" font-size="12.5" font-weight="700" '
                 f'fill="{colors["text"]}">{_esc(title_txt)}</text>'
             )
         else:
+            if disp and disp["stripped"]:
+                lines = wrap_text(disp["title"], max(60.0, lr_info["label_w"] - 30.0), font_size=13.0, bold=True, max_lines=4)
             total_txt_h = len(lines) * 18 + 16
             ty0 = ly + (lh - total_txt_h) / 2.0 + 11
             out.append(
@@ -394,93 +399,29 @@ def render_svg(
         out.append("</g>")
     out.append("</g>")
 
-    if layout["merge_bars"]:
-        out.append('<g class="merge-rails">')
-        for mb in layout["merge_bars"]:
-            c = mb["color"]
-            cy = mb.get("cy", mb["y"] + mb["h"] / 2.0)
-            x0, x1 = mb["x"], mb["x"] + mb["w"]
-            label = mb["label"]
-            lab_w = approx_text_w(label, 11.0, True) + 22
-            lab_h = 22
-            lx = (x0 + x1) / 2.0 - lab_w / 2.0
-            out.append(f'<g class="merge-rail" data-lane-id="{_esc(mb["lane_id"])}">')
-            out.append(
-                f'<line class="merge-rail-line" x1="{x0:.1f}" y1="{cy:.1f}" x2="{x1:.1f}" y2="{cy:.1f}" '
-                f'stroke="{c}" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round"/>'
-            )
-            for nx in [x0] + list(mb.get("nodes") or []) + [x1]:
-                if lx - 4 < nx < lx + lab_w + 4:
-                    continue
-                out.append(
-                    f'<circle class="merge-rail-node" cx="{nx:.1f}" cy="{cy:.1f}" r="3.2" '
-                    f'fill="{colors["background"]}" stroke="{c}" stroke-width="1.6"/>'
-                )
-            out.append(
-                f'<rect class="merge-rail-label-bg" x="{lx:.1f}" y="{cy - lab_h / 2.0:.1f}" width="{lab_w:.1f}" '
-                f'height="{lab_h}" rx="{lab_h / 2.0:.1f}" fill="{colors["surface"]}" stroke="{c}" stroke-width="1.2"/>'
-            )
-            out.append(
-                f'<text class="merge-rail-label" x="{(x0 + x1) / 2.0:.1f}" y="{cy + 4.0:.1f}" text-anchor="middle" '
-                f'font-size="11" font-weight="700" fill="{colors["text"]}">{_esc(label)}</text>'
-            )
-            out.append("</g>")
-        out.append("</g>")
-
     out.append('<g class="edges">')
     for ep in layout["edges"]:
-        ekind = ep.get("kind", "regular")
-        marker = "" if ekind == "merge-in" else ' marker-end="url(#arrow-head)"'
+        ekind = ep.get("kind", "direct")
+        marker = "" if ekind == "join-in" else ' marker-end="url(#arrow-head)"'
         out.append(
             f'<path class="edge-path" data-edge-kind="{_esc(ekind)}" data-from="{_esc(ep["from"])}" data-to="{_esc(ep["to"])}" '
             f'd="{ep["d"]}" fill="none" stroke="{colors["arrow"]}" stroke-width="1.7"{marker}/>'
         )
     out.append("</g>")
 
-    if layout.get("merge_gates"):
-        out.append('<g class="merge-gates">')
-        for mg in layout["merge_gates"]:
-            if "y" not in mg or "h" not in mg:
-                continue
-            gx = mg["x"]
-            gw = mg["w"]
-            gy = mg["y"]
-            gh = mg["h"]
-            gc = mg["color"]
-            out.append(f'<g class="merge-gate" data-lane-id="{_esc(mg["lane_id"])}">')
+    if layout.get("join_nodes"):
+        out.append('<g class="merge-points" role="group" aria-label="Merge points">')
+        for jn in layout["join_nodes"]:
+            srcs = " ".join(jn["sources"])
+            title = f'Merge point: {_esc(", ".join(jn["sources"]))} converge into {_esc(jn["target"])}'
             out.append(
-                f'<rect class="merge-gate-bar" x="{gx - gw / 2.0:.1f}" y="{gy:.1f}" width="{gw:.1f}" '
-                f'height="{gh:.1f}" rx="{gw / 2.0:.1f}" fill="{gc}"/>'
-            )
-            pill_txt = mg.get("label") or "MERGE"
-            pw = approx_text_w(pill_txt, 9.5, True) + 16
-            ph = 18
-            px = gx - pw / 2.0
-            steep_from_above = any(
-                ep.get("kind") == "merge-in" and ep.get("gate_lane") == mg["lane_id"]
-                and ep.get("points") and ep["points"][0][1] < gy - 45.0
-                and ep["points"][0][0] > gx - 180.0
-                for ep in layout["edges"]
-            )
-            py = (gy + gh + 6.0) if steep_from_above else max(layout["grid_top"] + 2.0, gy - ph - 6.0)
-            out.append(
-                f'<rect class="merge-gate-pill-bg" x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" '
-                f'height="{ph}" rx="{ph / 2.0:.1f}" fill="{colors["surface"]}" stroke="{gc}" stroke-width="1.4"/>'
+                f'<g class="merge-point" role="img" data-from="{_esc(srcs)}" data-to="{_esc(jn["target"])}" '
+                f'aria-label="{title}"><title>{title}</title>'
             )
             out.append(
-                f'<text class="merge-gate-pill" x="{gx:.1f}" y="{py + 12.5:.1f}" text-anchor="middle" '
-                f'font-size="9.5" font-weight="800" letter-spacing="0.6" fill="{colors["text"]}">{_esc(pill_txt)}</text>'
+                f'<circle class="merge-point-dot" cx="{jn["x"]:.1f}" cy="{jn["y"]:.1f}" r="{jn["r"]:.1f}" '
+                f'fill="{colors["arrow"]}" stroke="{colors["surface"]}" stroke-width="2"/>'
             )
-            for nd in mg.get("in_nodes") or []:
-                out.append(
-                    f'<circle class="merge-gate-node merge-gate-in" cx="{nd["x"]:.1f}" cy="{nd["y"]:.1f}" r="3.4" '
-                    f'fill="{colors["surface"]}" stroke="{gc}" stroke-width="1.8"/>'
-                )
-            for nd in mg.get("out_nodes") or []:
-                out.append(
-                    f'<circle class="merge-gate-node merge-gate-out" cx="{nd["x"]:.1f}" cy="{nd["y"]:.1f}" r="3.4" '
-                    f'fill="{gc}" stroke="{colors["surface"]}" stroke-width="1.2"/>'
-                )
             out.append("</g>")
         out.append("</g>")
 
