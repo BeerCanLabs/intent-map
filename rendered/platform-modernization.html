@@ -163,14 +163,25 @@ button:focus-visible {
   gap: 8px;
 }
 .detail-panel {
-  margin-top: 16px;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 92vw);
+  z-index: 50;
+  overflow-y: auto;
+  margin: 0;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 22px;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  padding: 24px 24px 32px;
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
 }
+body.tray-open .page-shell { margin-right: min(440px, 92vw); }
+@media (max-width: 760px) { body.tray-open .page-shell { margin-right: 0; } }
 .detail-panel[hidden] { display: none; }
+.exec-note { font-weight: 600; border-left: 3px solid var(--border); padding-left: 10px; }
 .detail-header {
   display: flex;
   justify-content: space-between;
@@ -535,6 +546,7 @@ button:focus-visible {
     edgeEls.forEach(function (e) { e.classList.remove("is-connected", "is-dimmed"); });
     panel.hidden = true;
     panel.innerHTML = "";
+    document.body.classList.remove("tray-open");
     if (returnFocus && prev) {
       var el = cardById(prev);
       if (el) el.focus();
@@ -615,10 +627,18 @@ button:focus-visible {
         '<div class="detail-block">' +
           '<h3>Value Statement</h3>' +
           '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
-          '<h3>What you see when you watch this demo</h3>' +
+          '<h3>What you should expect from this demo</h3>' +
           '<p>' + esc(demo.observable) + '</p>' +
           '<h3>Execution Classification</h3>' +
           '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
+                    (execKind === "DETERMINISTIC"
+            ? '<p class="exec-note">Machine-verifiable: it passes or fails on its own, so no human approval is needed to count it as done.</p>'
+            : '<div class="exec-note"><p>Your part (interactive, needs you):</p><ul class="detail-list">' +
+              (demo.actions || []).filter(function (a) { return a.execution === "INTERACTIVE"; }).map(function (a) {
+                var s = String(a.summary || "");
+                return '<li>You will ' + esc(s.charAt(0).toLowerCase() + s.slice(1)) + '</li>';
+              }).join("") +
+              '</ul><p>The demo counts as done only after you complete these steps.</p></div>') +
         '</div>' +
         '<div>' + sampleHtml + criteriaHtml + edgesHtml + '</div>' +
       '</div>';
@@ -736,6 +756,7 @@ button:focus-visible {
       }
     }
     panel.hidden = false;
+    document.body.classList.add("tray-open");
     var closeBtn = document.getElementById("close-detail");
     if (closeBtn) closeBtn.addEventListener("click", function () { clearSelection(true); });
   }
@@ -752,6 +773,14 @@ button:focus-visible {
 
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && selectedId) clearSelection(true);
+  });
+
+  // Clicking outside the tray (and not on a demo card) closes it.
+  document.addEventListener("click", function (ev) {
+    if (!selectedId) return;
+    if (panel.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest(".map-card")) return;
+    clearSelection(false);
   });
 })();
 </script>
