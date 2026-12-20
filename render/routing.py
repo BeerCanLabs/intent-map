@@ -254,82 +254,21 @@ def route_edges(
             c += 1.0
         return clear
 
-    def _place_runs(heights: list[float], n: int, anchor: float) -> list[float] | None:
-        """Pick n heights from the clear list, RUN_GAP apart, centred near anchor. None if they do not fit."""
-        if n <= 0 or not heights:
-            return None
-        best = None
-        for i in range(len(heights)):
-            chosen = [heights[i]]
-            for h in heights[i + 1:]:
-                if len(chosen) == n:
-                    break
-                if h - chosen[-1] >= RUN_GAP - 0.01:
-                    chosen.append(h)
-            if len(chosen) < n:
-                continue
-            mid = (chosen[0] + chosen[-1]) / 2.0
-            score = (abs(mid - anchor), chosen[0])
-            if best is None or score < best[0]:
-                best = (score, chosen)
-        return None if best is None else best[1]
-
-    # Each merge line gets its own horizontal run height. Lines are grouped by source slice:
-    # every merge line that runs through a slice gets a distinct height there, so two lines
-    # leaving the same card (or two cards in one slice) never share a horizontal run.
-    RUN_GAP = 10.0
     join_edges: list[tuple[str, str]] = []
     for e in valid:
         if e["to"] in joined_targets and (e["from"], e["to"]) not in join_edges:
             join_edges.append((e["from"], e["to"]))
-    by_lane: dict[int, list[tuple[str, str]]] = {}
-    for src, dst in join_edges:
-        lane = _rect_lane_for_y(cy(src), feed_rects_all)
-        if lane is None:
-            continue
-        k = id(lane)
-        by_lane.setdefault(k, []).append((src, dst))
 
-    channel: dict[tuple[str, str], float] = {}
-    for k, group in by_lane.items():
-        # Order lines top to bottom by source card, then by the merge point they feed, so
-        # a card's upper port feeds the upper run and runs do not swap places.
-        group = sorted(group, key=lambda sd: (cy(sd[0]), sd[0], joins[sd[1]]["y"], sd[1]))
-        n = len(group)
-        # Clear heights common to every source in this slice.
-        per_src = {src: _clear_heights(src) for src, _ in group}
-        common = None
-        for hs in per_src.values():
-            common = set(hs) if common is None else common & set(hs)
-        common_sorted = sorted(common or [])
-        anchor = sum(cy(src) for src, _ in group) / n
-        placed = _place_runs(common_sorted, n, anchor)
-        if placed is not None:
-            for sd, h in zip(group, placed):
-                channel[sd] = h
-        else:
-            # Not enough shared room: give each source card its own heights instead.
-            by_src: dict[str, list[tuple[str, str]]] = {}
-            for sd in group:
-                by_src.setdefault(sd[0], []).append(sd)
-            for src, sds in by_src.items():
-                hs = per_src[src]
-                got = _place_runs(hs, len(sds), cy(src))
-                if got is None and hs:
-                    # Spread evenly across whatever clear span exists.
-                    lo, hi = hs[0], hs[-1]
-                    got = [lo + (hi - lo) * i / max(1, len(sds) - 1) for i in range(len(sds))] if len(sds) > 1 else [min(hs, key=lambda h: abs(h - cy(src)))]
-                if got is None:
-                    continue
-                for sd, h in zip(sds, got):
-                    channel[sd] = h
+    channel: dict[tuple[str, str], float] = {}   # filled after the exit ports are known
 
     out_links: dict[str, list[tuple[str, float]]] = {}
     for e in valid:
         src = e["from"]
         key = ("join:" + e["to"]) if e["to"] in joined_targets else ("card:" + e["to"])
         if e["to"] in joined_targets:
-            yv = channel.get((src, e["to"]), joins[e["to"]]["y"])
+            # Ports follow the merge points the lines feed, so a card's upper port feeds
+            # the upper merge point. Each merge line then runs straight out at its own port.
+            yv = joins[e["to"]]["y"]
         else:
             yv = cy(e["to"])
         lst = out_links.setdefault(src, [])
@@ -341,6 +280,65 @@ def route_edges(
         ports = _port_positions(card_layout[src], len(order))
         for k, (key, _y) in enumerate(order):
             out_port[(src, key)] = ports[k]
+
+    # Run height of each merge line. A merge line leaves its exit port and runs straight
+    # east at that port's own height whenever the straight path to its gutter channel is
+    # clear of cards and of the other merge lines in the same slice. Only when that path is
+    # blocked does the line change height, and then to the nearest clear height.
+    RUN_GAP = 8.0
+
+    def _straight_clear(src_id: str, y: float, x_end: float) -> bool:
+        lane = _rect_lane_for_y(cy(src_id), feed_rects_all)
+        if lane is None:
+            return False
+        if not (lane["y"] + 4.0 <= y <= lane["y"] + lane["h"] - 4.0):
+            return False
+        sc = card_layout[src_id]
+        x_from = sc["x"] + sc["w"]
+        others = [b for cid, b in boxes.items() if cid != src_id]
+        n = max(2, int((x_end - x_from) / 2.0))
+        run = [(x_from + (x_end - x_from) * t / n, y) for t in range(n + 1)]
+        return not _hits_any_box(run, others, pad=4.0)
+
+    join_x_max = max((j["x"] for j in joins.values()), default=feed_right_all or 0.0)
+    pending: list[tuple[str, str]] = []
+    for src, dst in join_edges:
+        port_y = out_port.get((src, "join:" + dst))
+        if port_y is None:
+            continue
+        x_end = join_x_max
+        if _straight_clear(src, port_y, x_end):
+            channel[(src, dst)] = port_y
+        else:
+            pending.append((src, dst))
+
+    def _lane_key(src_id: str):
+        lane = _rect_lane_for_y(cy(src_id), feed_rects_all)
+        return id(lane) if lane is not None else None
+
+    for src, dst in pending:
+        port_y = out_port[(src, "join:" + dst)]
+        taken = [h for sd, h in channel.items() if _lane_key(sd[0]) == _lane_key(src)]
+        options = [h for h in _clear_heights(src)
+                   if all(abs(h - t) >= RUN_GAP - 0.01 for t in taken)
+                   and _straight_clear(src, h, join_x_max)]
+        if options:
+            channel[(src, dst)] = min(options, key=lambda h: (abs(h - port_y), h))
+
+    # Keep straight runs in one slice apart: if two straight runs ended up closer than
+    # RUN_GAP, move the later one to the nearest clear height that keeps the gap.
+    placed: list[tuple[tuple[str, str], float]] = []
+    for sd in sorted(channel, key=lambda sd: (channel[sd], sd)):
+        h = channel[sd]
+        clash = [t for osd, t in placed if _lane_key(osd[0]) == _lane_key(sd[0]) and abs(t - h) < RUN_GAP - 0.01]
+        if clash and sd not in pending:
+            taken = [t for osd, t in placed if _lane_key(osd[0]) == _lane_key(sd[0])]
+            options = [c for c in _clear_heights(sd[0])
+                       if all(abs(c - t) >= RUN_GAP - 0.01 for t in taken) and _straight_clear(sd[0], c, join_x_max)]
+            if options:
+                h = min(options, key=lambda c: (abs(c - channel[sd]), c))
+        channel[sd] = h
+        placed.append((sd, h))
 
     # Incoming ports for direct single-dependency arrows
     direct_in: dict[str, list[str]] = {}
