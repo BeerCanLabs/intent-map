@@ -409,6 +409,37 @@ def render_svg(
         )
     out.append("</g>")
 
+    closure_layout = layout.get("closure")
+    if closure_layout:
+        cl = closure_layout
+        out.append('<g class="closure" role="group" aria-label="Epic closure">')
+        out.append(
+            f'<rect x="{cl["x"]:.1f}" y="{cl["y"]:.1f}" width="{cl["w"]:.1f}" height="{cl["h"]:.1f}" '
+            f'rx="10" fill="{colors["surface"]}" stroke="{colors["arrow"]}" stroke-width="1.4" stroke-dasharray="6 4"/>'
+        )
+        ty = cl["y"] + 16 + 16
+        for tl in cl["title_lines"]:
+            out.append(
+                f'<text x="{cl["x"] + 16:.1f}" y="{ty:.1f}" font-family="{_esc(font)}" font-size="15" '
+                f'font-weight="700" fill="{colors["text"]}">{_esc(tl)}</text>'
+            )
+            ty += 20
+        ty -= 6
+        for ent in cl["entries"]:
+            ty += 14
+            out.append(
+                f'<text x="{cl["x"] + 16:.1f}" y="{ty:.1f}" font-family="{_esc(font)}" font-size="12" '
+                f'font-weight="700" fill="{colors["textMuted"]}">{_esc(ent["label"].upper())}</text>'
+            )
+            for line in ent["lines"]:
+                out.append(
+                    f'<text x="{cl["x"] + 200:.1f}" y="{ty:.1f}" font-family="{_esc(font)}" font-size="13" '
+                    f'fill="{colors["text"]}">{_esc(line)}</text>'
+                )
+                ty += 18
+            ty += 6
+        out.append("</g>")
+
     if layout.get("join_nodes"):
         out.append('<g class="merge-points" role="group" aria-label="Merge points">')
         for jn in layout["join_nodes"]:

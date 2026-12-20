@@ -22,7 +22,7 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 - `title`: 3–6 words, scannable on a card
 - `value_statement`: Why this demo matters to the user/adopter
 - `demo_line`: One-sentence summary
-- `observable`: Step-by-step description of **what you see when you watch this demo**. For `INTERACTIVE` demos, explicitly name the **human action** (click, type, open) and the **screen/UI surface**.
+- `observable`: Step-by-step description of **what you should expect from this demo**. For `INTERACTIVE` demos, explicitly name the **human action** (click, type, open) and the **screen/UI surface**.
 - `actions[]`: Concrete list of 6-field action objects: `{ id, summary, driver, execution, surfaces, intervention }` (`driver`: `harness-driven` | `human-driven`; `execution`: `DETERMINISTIC` | `INTERACTIVE`; `surfaces`: subset of `api`, `config`, `ui`, `console`, `badge`, `message`, `display`; `intervention`: `none` | `person`; optional `ambiguous`, `human_eyes`).
 - Optional but strongly recommended: `sample_output` (verbatim CLI output, API JSON, or UI state walkthrough) and `acceptance_criteria[]`.
 
@@ -61,3 +61,42 @@ Typical feedback and the minimal patch:
 | "Demo 5 also needs Demo 3" | Add/adjust that one edge (`label` + `intent`), then derive |
 | "Reword the value statement" | That demo's `value_statement` |
 | "Add the shared tier key" | One `shared_contract[]` entry |
+
+## 6. Deterministic Breakdown Decisions
+
+The agent owns the breakdown; these rules make two agents reach the same map from the same input. Apply them in the order given in `SKILL.md` section 0b.
+
+### 6.1 Shared input: Shared Contract entry or dependency edge?
+Ask: *Can the consuming slice build and demo its work against an agreed interface, schema, config, or artifact contract, using fixtures or stubs, without the producing slice being finished?*
+- **Yes** → record the shared input in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`). **No edge.**
+- **No**, because the consuming demo needs the producing demo's actual running result → the two demos are one chain: put them in the **same slice** and add an edge inside that slice.
+- **No**, because the consuming demo is integration/cutover/end-to-end verification that needs several slices finished → it belongs in the post-merge slice, with edges from each slice it integrates.
+
+A dependency edge is only for a demo that cannot be shown until another demo in the **same slice** is done, or for feeding a post-merge demo. Encoding shared inputs as cross-slice edges is wrong: it forces extra merge bands and breaks slice independence.
+
+### 6.2 Slice boundaries
+- A slice is a **dependency-bounded chain** that one agent team can carry independently.
+- Split into separate slices when chains can proceed in parallel against contracts.
+- Keep demos in one slice when each needs the previous demo's result.
+- Tie-breaker: when unsure, separate the demos if an agreed contract is enough for the later one; otherwise keep them together.
+
+### 6.3 Post-merge slice
+- Only work that genuinely requires several slices to be finished goes after the merge point, as the next slice.
+- Do not create a post-merge slice just because slices share contracts.
+- A demo that depends only on its own slice's chain stays in that slice, even if it looks like a final check.
+
+### 6.4 One Epic Map vs Initiative Map
+- One cohesive outcome = one Epic Map.
+- Use an Initiative Map only when the work is genuinely several epics that together deliver a larger outcome.
+- Do not split one epic into an initiative just because it has several parallel slices or touches several components. Tie-breaker: when unsure, keep one Epic Map.
+
+### 6.5 Phases
+- Longest dependency chain within a slice: `phase = 1` with no incoming edges, else `1 + max(dependency phases)`.
+- Independent work is front-loaded to Phase 1.
+
+### 6.6 Self-check before rendering
+- [ ] No cross-slice edges except into the post-merge slice.
+- [ ] Every shared input used by another slice appears in `shared_contract[]`.
+- [ ] Parallel slices start in Phase 1 unless their own chain says otherwise.
+- [ ] The post-merge slice holds only demos that need several slices finished.
+- [ ] One cohesive outcome is one Epic Map.

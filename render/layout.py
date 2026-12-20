@@ -51,9 +51,25 @@ def approx_text_w(text: str, font_size: float = 12.5, bold: bool = False) -> flo
     return total
 
 
-def wrap_text(text: str, max_w: float, font_size: float = 12.5, bold: bool = False, max_lines: int = 4) -> list[str]:
+def _split_long_words(words: list[str], max_w: float, font_size: float, bold: bool) -> list[str]:
+    """Break any single word wider than max_w into pieces that fit."""
+    out: list[str] = []
+    for w in words:
+        while len(w) > 1 and approx_text_w(w, font_size, bold) > max_w:
+            k = len(w) - 1
+            while k > 1 and approx_text_w(w[:k], font_size, bold) > max_w:
+                k -= 1
+            out.append(w[:k])
+            w = w[k:]
+        out.append(w)
+    return out
+
+
+def wrap_text(text: str, max_w: float, font_size: float = 12.5, bold: bool = False, max_lines: int = 4, split_long: bool = False) -> list[str]:
     """Word-wrap text deterministically to fit within max_w pixels."""
     words = (text or "").strip().split()
+    if split_long:
+        words = _split_long_words(words, max_w, font_size, bold)
     if not words:
         return [""]
     lines: list[str] = []
@@ -204,6 +220,7 @@ def _compute_grid_layout(
     col_prefix: str,
     show_pills: bool,
     show_title: bool,
+    closure: dict | None = None,
 ) -> dict:
     """Unified deterministic layout engine for Epic Maps and Initiative Maps.
 
@@ -418,6 +435,10 @@ def _compute_grid_layout(
 
     grid_bottom = int(math.ceil(max(feed_bottom, pm_bottom)))
     total_h = grid_bottom + MARGIN_BOTTOM
+    closure_layout = None
+    if closure:
+        closure_layout = _closure_block(closure, grid_left, grid_right - grid_left, grid_bottom + CLOSURE_GAP)
+        total_h = int(math.ceil(closure_layout["y"] + closure_layout["h"])) + MARGIN_BOTTOM
 
     edge_paths, join_nodes = route_edges(
         edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom
@@ -452,6 +473,41 @@ def _compute_grid_layout(
         "lane_labels": _lane_display_labels(lanes, kind),
         "cards": [card_layout[it["id"]] for it in sorted(items, key=sort_key)],
         "edges": edge_paths,
+        "closure": closure_layout,
+    }
+
+
+CLOSURE_GAP = 28.0
+CLOSURE_PAD = 16.0
+CLOSURE_LINE_H = 18.0
+CLOSURE_LABEL_W = 200.0
+
+
+def _closure_block(closure: dict, x: float, w: float, y: float) -> dict:
+    """Pixel geometry for the epic closure footer: a confirmation block below the slice grid.
+
+    It is not a lane and carries no phase: it lists the exit criteria plus one check and one confirm.
+    Text wraps fully (no truncation); validators cap lengths so the block stays readable.
+    """
+    inner_w = w - 2 * CLOSURE_PAD - CLOSURE_LABEL_W
+    title_w = w - 2 * CLOSURE_PAD
+    title_line = str(closure.get("title", "Epic closure")) + (f' · {closure["owner"]}' if closure.get("owner") else "")
+    title_lines = wrap_text(title_line, title_w, font_size=15.0, bold=True, max_lines=8, split_long=True)
+    entries = []
+    for crit in closure.get("criteria", []):
+        entries.append({"label": "Criterion", "lines": wrap_text(str(crit), inner_w, font_size=13.0, max_lines=12, split_long=True)})
+    for key, label in (("check", "Check"), ("confirm", "Confirm")):
+        act = closure.get(key) or {}
+        entries.append({
+            "label": f"{label} ({act.get('execution', '')})",
+            "lines": wrap_text(str(act.get("summary", "")), inner_w, font_size=13.0, max_lines=12, split_long=True),
+        })
+    body_h = sum(len(e["lines"]) * CLOSURE_LINE_H + 20 for e in entries)
+    h = CLOSURE_PAD + 16 + len(title_lines) * 20 + body_h + CLOSURE_PAD
+    return {
+        "x": x, "y": y, "w": w, "h": h,
+        "title_lines": title_lines,
+        "entries": entries,
     }
 
 
@@ -459,6 +515,7 @@ def compute_epic_layout(doc: dict, theme: dict, *, show_pills: bool = True, show
     """Compute full pixel geometry for a validated epic-map-v3 view."""
     return _compute_grid_layout(
         kind="epic-map",
+        closure=doc.get("closure"),
         doc=doc,
         lanes=doc["lanes"],
         items=doc["demos"],

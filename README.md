@@ -6,6 +6,8 @@ Turn any PRD, GitHub issue, or rough conversation into an interactive, visual bu
 
 A portable, zero-dependency skill for **Claude**, **Cursor**, **Gemini**, and **Grok**.
 
+**The agent owns the breakdown.** Any agent that picks up this skill is responsible for generating the work breakdown itself. The skill tells it how to document that breakdown in a structured data contract so it renders consistently for users, whichever agent produced it.
+
 ![Intent Map example](docs/intent-map-example.png)
 
 ---
