@@ -21,6 +21,46 @@ This skill is **100% portable** across Claude, Gemini, Grok, and Cursor. All val
 
 ---
 
+## 0. Who Owns the Breakdown
+
+**The agent that picks up this skill owns generating the work breakdown.** Nobody hands you a finished map: you read the PRD, issue, or conversation and decide the outcome, the demonstrations, their value statements, the dependencies, the slices, and the phases. This skill tells you **how to document that breakdown** — the structured data contract (`epic-map-v3` / `initiative-map-v1`) — so that the breakdown renders consistently for users no matter which agent produced it. The renderer only draws the structured data you wrote; it never invents or fixes the breakdown. Two agents given the same input and following the rules below should produce very similar maps.
+
+## 0b. Breakdown Decision Procedure (run in this order)
+
+Apply these steps in order. Each step has an explicit tie-breaker so different agents reach the same answer. Full detail and examples: `references/breakdown-rules.md`.
+
+1. **Scope: one Epic Map or an Initiative Map?**
+   - Write the outcome as one sentence: *who* can *do what* when the work ships.
+   - If that sentence names **one cohesive outcome**, build **one Epic Map**, even when the work has many parallel slices or touches several components (for example a front door and a UI in the same outcome stay in one Epic Map as separate slices).
+   - Use an **Initiative Map** only when the work is genuinely **two or more epics that can each ship on their own** and together deliver a larger outcome.
+   - **Tie-breaker:** if you are unsure whether a part is its own epic, keep it as a slice of the one Epic Map. Never split one epic into an initiative just because it has several parallel slices.
+2. **Demonstrations:** list watchable demos (Step 2), each with a value statement.
+3. **Slices: dependency-bounded chains.**
+   - A slice is a chain of demos that **one agent team can carry independently**.
+   - Keep demo B in the same slice as demo A when B **cannot be shown until A is done** (B needs A's result, not just an agreed interface).
+   - Split into separate slices when chains **can proceed in parallel** by building against agreed contracts.
+   - **Tie-breaker:** if two demos could go either way, keep them in one slice only when the later demo needs the earlier demo's actual running result; if an agreed interface, schema, config, or artifact contract is enough, they belong in separate slices.
+   - Target 2–5 parallel slices.
+4. **Shared inputs: Shared Contract, not edges.**
+   - If slice B only needs an **agreed interface, schema, config, or artifact contract** from slice A and can build and demo against that agreement (using fixtures or stubs), record it in `shared_contract[]` with `owner_slice` and `consumers[]`, and **do not add an edge** between the slices.
+   - A dependency edge is only for (a) a demo that cannot be shown until another demo **in the same slice** is done, or (b) a demo in the post-merge slice that genuinely needs feeding slices finished.
+   - Cross-slice edges between `slice` lanes are illegal and rejected by `validate`.
+5. **Post-merge slice (cutover / integration):**
+   - Only work that **genuinely requires several slices to be finished** — integration, cutover, end-to-end verification — goes after the merge point, as the next slice (a lane with `kind: "merge"`, rendered and labelled as the next slice, e.g. `SLICE 6`).
+   - **Do not create a post-merge slice just because slices share contracts.** If no demo needs several slices actually finished, there is no post-merge slice.
+   - Each post-merge demo lists explicit edges from the last demo of every slice it integrates.
+   - **Tie-breaker:** if a candidate "merge" demo depends only on its own slice's chain, it stays in that slice.
+6. **Phases:** `phase = 1` for a demo with no incoming edges, otherwise `1 + max(phase of its dependencies)` — the longest dependency chain within its slice. Independent work is front-loaded to Phase 1. Run `derive`.
+7. **Self-check before rendering** (all must be true):
+   - [ ] No edges between two `slice` lanes; edges into the post-merge slice come from slices, and nothing goes from the post-merge slice back into a slice.
+   - [ ] Every shared input that another slice relies on appears in `shared_contract[]` with its owner and consumers.
+   - [ ] Every `slice` starts in Phase 1 unless its own chain says otherwise (a slice starting later is a validation error).
+   - [ ] The post-merge slice, if any, contains only demos that need several slices finished.
+   - [ ] One cohesive outcome is one Epic Map.
+   - [ ] `validate` reports 0 errors; review warnings.
+
+---
+
 ## Step 1: Intake (PRD or Conversation)
 
 Accept either:
@@ -46,7 +86,7 @@ For every Demo, write:
 - `title`: Short, scannable title (ideally 3–6 words)
 - `value_statement`: Plain-language reason this demo matters to the user/client
 - `demo_line`: One-sentence summary of the demo
-- `observable`: Concrete walkthrough of **what you see when you watch this demo**. For `INTERACTIVE` demos, explicitly name the **human action** and the **screen / UI surface**.
+- `observable`: Concrete walkthrough of **what you should expect from this demo**. For `INTERACTIVE` demos, explicitly name the **human action** and the **screen / UI surface**.
 - `sample_output` *(optional, strongly recommended)*: Concrete CLI output, API payload, or step-by-step UI state transcript shown in the detail panel
 - `acceptance_criteria` *(optional)*: Short bulleted list of pass/fail conditions
 - `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.

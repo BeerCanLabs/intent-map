@@ -14,7 +14,7 @@ _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|
 
 _V3_KEYS = {
     "kind", "template", "version", "epic", "approval", "stories",
-    "lanes", "phases", "demos", "edges", "shared_contract",
+    "lanes", "phases", "demos", "edges", "shared_contract", "closure",
 }
 _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
@@ -107,6 +107,53 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     phases = data.get("phases") if isinstance(data.get("phases"), list) else []
     demos = data.get("demos") if isinstance(data.get("demos"), list) else []
     edges = data.get("edges") if isinstance(data.get("edges"), list) else []
+    # Optional epic closure (exit confirmation). It is not a lane or a demo: it must not be
+    # referenced by any demo or edge, and it carries criteria plus one check and one confirm.
+    closure = data.get("closure")
+    if closure is not None:
+        if not isinstance(closure, dict):
+            errors.append("closure must be an object")
+        else:
+            if set(closure) - {"title", "owner", "criteria", "check", "confirm"}:
+                errors.append(f"closure has unknown fields: {', '.join(sorted(set(closure) - {'title','owner','criteria','check','confirm'}))}")
+            title = closure.get("title")
+            if not isinstance(title, str) or len(title) < 3:
+                errors.append("closure.title must be a string of at least 3 characters")
+            elif len(title) > 140:
+                errors.append(f"closure.title must be at most 140 characters, got {len(title)}")
+            owner = closure.get("owner")
+            if owner is not None and (not isinstance(owner, str) or not 1 <= len(owner) <= 80):
+                errors.append("closure.owner must be a string of 1 to 80 characters")
+            crit = closure.get("criteria")
+            if not isinstance(crit, list) or not crit or not all(isinstance(c, str) and c.strip() for c in crit):
+                errors.append("closure.criteria must be a non-empty list of strings")
+            elif isinstance(crit, list):
+                for i, c in enumerate(crit):
+                    if isinstance(c, str) and not 5 <= len(c) <= 300:
+                        errors.append(f"closure.criteria[{i}] must be 5 to 300 characters, got {len(c)}")
+            for key, want in (("check", "DETERMINISTIC"), ("confirm", "INTERACTIVE")):
+                act = closure.get(key)
+                if not isinstance(act, dict):
+                    errors.append(f"closure.{key} must be an action object")
+                    continue
+                if act.get("execution") != want:
+                    errors.append(f"closure.{key} must be {want}, got {act.get('execution')!r}")
+                summ = act.get("summary")
+                if not isinstance(summ, str) or len(summ) < 10:
+                    errors.append(f"closure.{key}.summary must be at least 10 characters")
+                elif len(summ) > 300:
+                    errors.append(f"closure.{key}.summary must be at most 300 characters, got {len(summ)}")
+                extra_a = set(act) - {"driver", "execution", "surfaces", "summary"}
+                if extra_a:
+                    errors.append(f"closure.{key} has unknown fields: {', '.join(sorted(extra_a))}")
+                if act.get("driver") not in ("harness-driven", "human-driven"):
+                    errors.append(f"closure.{key}.driver must be harness-driven or human-driven")
+                surf = act.get("surfaces")
+                if not isinstance(surf, list) or not surf or not all(s in ("api", "config", "ui", "display", "badge", "console", "message") for s in surf):
+                    errors.append(f"closure.{key}.surfaces must be a non-empty list of known surfaces")
+            for dm in demos:
+                if str(dm.get("id", "")).lower() == "closure":
+                    errors.append("a demo id must not be 'closure': closure is a footer, not a demo")
     if not lanes:
         errors.append("lanes must list every slice and merge row")
     if not phases:
@@ -393,6 +440,14 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                     for c in consumers:
                         if c not in lane_by_id:
                             errors.append(f"shared_contract {cname!r} consumer {c!r} is not a known lane")
+
+    # Breakdown advisory: parallel slices are coupled by the Shared Contract, not by edges.
+    _slice_ids = [l.get("id") for l in lanes if isinstance(l, dict) and l.get("kind") == "slice"]
+    if len(_slice_ids) >= 2 and not data.get("shared_contract"):
+        warnings.append(
+            "2+ parallel slices but no shared_contract entries: record each interface, schema, config or artifact "
+            "that one slice agrees with another in shared_contract (owner + consumers) instead of adding dependency edges"
+        )
 
     view = json.loads(json.dumps(data))
     for demo in view["demos"]:
