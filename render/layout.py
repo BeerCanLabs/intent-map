@@ -204,6 +204,7 @@ def _compute_grid_layout(
     col_prefix: str,
     show_pills: bool,
     show_title: bool,
+    closure: dict | None = None,
 ) -> dict:
     """Unified deterministic layout engine for Epic Maps and Initiative Maps.
 
@@ -324,9 +325,10 @@ def _compute_grid_layout(
         if post_merge_lanes else 0
     )
 
-    # Vertically center post-merge lanes against feeding lanes (and vice versa if post-merge is taller)
-    feed_y_offset = y_grid_start + (max(0.0, (total_pm_h - total_feed_h) / 2.0) if (feeding_lanes and post_merge_lanes) else 0.0)
-    pm_y_offset = y_grid_start + (max(0.0, (total_feed_h - total_pm_h) / 2.0) if (feeding_lanes and post_merge_lanes) else 0.0)
+    # Slice bands start at the grid top; post-merge (merge) bands sit below the feeding stack so that
+    # each slice band can span its full dependency chain without overlapping a merge band.
+    feed_y_offset = y_grid_start
+    pm_y_offset = y_grid_start + total_feed_h + (LANE_GAP if (feeding_lanes and post_merge_lanes) else 0)
 
     lane_rects: list[dict] = []
 
@@ -337,18 +339,10 @@ def _compute_grid_layout(
         lh = feed_heights[lid]
         ly = round(cur_y)
 
-        # Feeding lane terminates at the end of P_merge - 1 if it feeds a post-merge lane
-        fed_merges = [mlid for mlid in feeding_map.get(lid, set()) if merge_start_col.get(mlid, 0) >= 2]
-        if fed_merges:
-            p_m = min(merge_start_col[mlid] for mlid in fed_merges)
-            band_right = col_x[p_m - 1] + col_widths[p_m - 1]
-        elif post_merge_lanes:
-            # Even if an Initiative Map track has no direct edge into merge, keep it within pre-merge cols if its cards end before merge
-            max_item_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
-            earliest_m = min(merge_start_col[l["id"]] for l in post_merge_lanes)
-            band_right = (col_x[earliest_m - 1] + col_widths[earliest_m - 1]) if max_item_col < earliest_m else grid_right
-        else:
-            band_right = grid_right
+        # A feeding band spans its own dependency chain: from the grid left to the right edge of its
+        # last demo's phase column. Merge points that occur mid-chain do not clip it.
+        last_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
+        band_right = min(grid_right, col_x[last_col] + col_widths[last_col] + LANE_PAD_X)
 
         lane_rects.append({
             "lane": lane,
@@ -418,6 +412,10 @@ def _compute_grid_layout(
 
     grid_bottom = int(math.ceil(max(feed_bottom, pm_bottom)))
     total_h = grid_bottom + MARGIN_BOTTOM
+    closure_layout = None
+    if closure:
+        closure_layout = _closure_block(closure, grid_left, grid_right - grid_left, grid_bottom + CLOSURE_GAP)
+        total_h = int(math.ceil(closure_layout["y"] + closure_layout["h"])) + MARGIN_BOTTOM
 
     edge_paths, join_nodes = route_edges(
         edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom
@@ -452,6 +450,38 @@ def _compute_grid_layout(
         "lane_labels": _lane_display_labels(lanes, kind),
         "cards": [card_layout[it["id"]] for it in sorted(items, key=sort_key)],
         "edges": edge_paths,
+        "closure": closure_layout,
+    }
+
+
+CLOSURE_GAP = 28.0
+CLOSURE_PAD = 16.0
+CLOSURE_LINE_H = 18.0
+
+
+def _closure_block(closure: dict, x: float, w: float, y: float) -> dict:
+    """Pixel geometry for the epic closure footer: a confirmation block below the slice grid.
+
+    It is not a lane and carries no phase: it lists the exit criteria plus one check and one confirm.
+    """
+    inner_w = w - 2 * CLOSURE_PAD - 200.0
+    entries = []
+    for crit in closure.get("criteria", []):
+        entries.append({"label": "Criterion", "lines": wrap_text(crit, inner_w, font_size=13.0, max_lines=3)})
+    for key, label in (("check", "Check"), ("confirm", "Confirm")):
+        act = closure.get(key) or {}
+        text = act.get("summary", "")
+        entries.append({
+            "label": f"{label} ({act.get('execution', '')})",
+            "lines": wrap_text(text, inner_w, font_size=13.0, max_lines=3),
+        })
+    body_h = sum(len(e["lines"]) * CLOSURE_LINE_H + 20 for e in entries)
+    h = CLOSURE_PAD + 30 + body_h + CLOSURE_PAD
+    return {
+        "x": x, "y": y, "w": w, "h": h,
+        "title": closure.get("title", "Epic closure"),
+        "owner": closure.get("owner", ""),
+        "entries": entries,
     }
 
 
@@ -459,6 +489,7 @@ def compute_epic_layout(doc: dict, theme: dict, *, show_pills: bool = True, show
     """Compute full pixel geometry for a validated epic-map-v3 view."""
     return _compute_grid_layout(
         kind="epic-map",
+        closure=doc.get("closure"),
         doc=doc,
         lanes=doc["lanes"],
         items=doc["demos"],

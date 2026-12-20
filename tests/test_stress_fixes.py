@@ -356,18 +356,23 @@ class TestV3RetestFixes(unittest.TestCase):
         slice1_lane = next(l for l in layout["lanes"] if l["lane"]["id"] == "slice-1")
         self.assertGreaterEqual(slice1_lane["h"], c1["h"] + c2["h"] + 20)
 
-    def test_post_merge_band_centered_and_feeding_bands_terminate(self):
+    def test_merge_band_below_feeding_stack_and_slice_bands_span_chain(self):
         from render.layout import compute_epic_layout
         doc = self._epic_doc()
         layout = compute_epic_layout(doc, load_theme('default'))
         self.assertNotIn("merge-gate", render_svg(doc, theme="default"))
         feed_lanes = [l for l in layout['lanes'] if l['lane']['kind'] != 'merge']
         merge_lane = next(l for l in layout['lanes'] if l['lane']['kind'] == 'merge')
+        # Merge band sits below the whole slice stack, so it never overlaps a slice band.
+        feed_bottom = max(l['y'] + l['h'] for l in feed_lanes)
+        self.assertGreaterEqual(merge_lane['y'], feed_bottom)
+        # Each slice band spans every demo in its chain, including demos after a merge point.
+        cards = {c['demo']['id']: c for c in layout['cards']}
         for fl in feed_lanes:
-            self.assertLessEqual(fl['x'] + fl['w'], merge_lane['x'])
-        feed_mid = (min(l['y'] for l in feed_lanes) + max(l['y'] + l['h'] for l in feed_lanes)) / 2.0
-        merge_mid = merge_lane['y'] + merge_lane['h'] / 2.0
-        self.assertAlmostEqual(merge_mid, feed_mid, delta=2.0)
+            lane_id = fl['lane']['id']
+            for c in layout['cards']:
+                if c['demo']['lane_id'] == lane_id:
+                    self.assertLessEqual(cards[c['demo']['id']]['x'] + cards[c['demo']['id']]['w'], fl['x'] + fl['w'])
 
     def test_orphan_slice_rejected_when_merge_lane_exists(self):
         doc = self._epic_doc()
