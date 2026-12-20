@@ -239,8 +239,6 @@ def route_edges(
         for k, s in enumerate(order):
             in_port[(dst, s)] = ports[k]
 
-    corridor_geo = _plan_corridors(valid, card_layout, lanes, joins, joined_targets, out_port, boxes)
-
     result: list[dict] = []
     seen: set[tuple[str, str]] = set()
     idx = 0
@@ -257,12 +255,8 @@ def route_edges(
             y1 = out_port[(src_id, "join:" + dst_id)]
             x2, y2 = j["x"], j["y"]
             c_shift = ((idx % 3) - 1) * 0.04
-            geo = corridor_geo.get((src_id, dst_id))
-            if geo is not None:
-                d_str, samples = _corridor_curve(x1, y1, x2, y2, geo)
-            else:
-                d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
-                                                  c1_frac=0.50 + c_shift, c2_frac=0.42 - c_shift, spread_idx=idx)
+            d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
+                                              c1_frac=0.50 + c_shift, c2_frac=0.42 - c_shift, spread_idx=idx)
             result.append({
                 "index": idx, "from": src_id, "to": dst_id, "kind": "join-in",
                 "label": e.get("label", ""), "intent": e.get("intent", ""),
@@ -299,155 +293,3 @@ def route_edges(
         })
         join_nodes.append({"target": t, "sources": srcs, "x": round(j["x"], 1), "y": round(j["y"], 1), "r": JOIN_R})
     return result, join_nodes
-
-
-# ---------------------------------------------------------------------------
-# Lane-corridor routing into per-target merge points.
-#
-# A cross-lane dependency that feeds a join node in a later column leaves its
-# source card, eases into a horizontal corridor that belongs to its own lane
-# (inside the lane band, or in the gutter just below it), follows that corridor
-# to the right edge of the feeding bands, and only then curves down or up into
-# the join dot. Lines from different slices therefore stay in separate
-# horizontal tracks and converge only near their target's join point.
-# ---------------------------------------------------------------------------
-
-CORRIDOR_MIN_RUN = 40.0     # skip corridors when the source is already close to the join column
-CORRIDOR_TRACK_GAP = 7.0   # vertical spacing between corridor tracks
-CORRIDOR_SEP = 5.0         # minimum separation from cards
-CORRIDOR_FAN = 64.0      # horizontal distance used to fan from the band edge into the join dot
-
-
-def _cubic_str(p0, p1, p2, p3) -> str:
-    return f"C {p1[0]:.1f} {p1[1]:.1f}, {p2[0]:.1f} {p2[1]:.1f}, {p3[0]:.1f} {p3[1]:.1f}"
-
-
-def _lane_of_card(card: dict, lanes: list[dict]) -> dict | None:
-    """Lane band that owns a card, by the card's lane id (bands can overlap vertically)."""
-    demo = card.get("demo") or {}
-    lid = demo.get("lane_id", demo.get("track_id"))
-    for ln in lanes:
-        if ln["lane"].get("id") == lid:
-            return ln
-    cyv = card["y"] + card["h"] / 2.0
-    for ln in lanes:
-        if ln["y"] - 0.5 <= cyv <= ln["y"] + ln["h"] + 0.5 and ln["x"] <= card["x"] <= ln["x"] + ln["w"]:
-            return ln
-    return None
-
-
-def _corridor_curve(x1: float, y1: float, x2: float, y2: float, geo: dict) -> tuple[str, list[tuple[float, float]]]:
-    yc = geo["yc"]
-    xa = geo["xa"]
-    xb = geo["xb"]
-    parts = [f"M {x1:.1f} {y1:.1f}"]
-    pts: list[tuple[float, float]] = []
-    # 1. ease from the source port into the corridor
-    if abs(yc - y1) < 0.5 and xa <= x1 + 1:
-        pts.append((x1, y1))
-    else:
-        p0, p3 = (x1, y1), (xa, yc)
-        p1 = (x1 + (xa - x1) * 0.55, y1)
-        p2 = (xa - (xa - x1) * 0.45, yc)
-        parts.append(_cubic_str(p0, p1, p2, p3))
-        pts += _sample_cubic(p0, p1, p2, p3, steps=12)
-    # 2. straight horizontal run along the corridor
-    if xb > xa + 0.5:
-        parts.append(f"L {xb:.1f} {yc:.1f}")
-        pts.append((xb, yc))
-    # 3. curve from the corridor end into the join dot (arrive horizontally)
-    p0, p3 = (xb, yc), (x2, y2)
-    span = max(10.0, x2 - xb)
-    p1 = (xb + span * 0.55, yc)
-    p2 = (x2 - span * 0.50, y2)
-    parts.append(_cubic_str(p0, p1, p2, p3))
-    pts += _sample_cubic(p0, p1, p2, p3, steps=20)
-    return " ".join(parts), pts
-
-
-def _plan_corridors(valid, card_layout, lanes, joins, joined_targets, out_port, boxes) -> dict:
-    if not lanes:
-        return {}
-
-    def cy(cid: str) -> float:
-        c = card_layout[cid]
-        return c["y"] + c["h"] / 2.0
-
-    feeding = [ln for ln in lanes if ln["lane"].get("kind") != "merge"]
-    cands: list[dict] = []
-    seen: set[tuple[str, str]] = set()
-    for e in valid:
-        s, t = e["from"], e["to"]
-        if t not in joined_targets or (s, t) in seen:
-            continue
-        seen.add((s, t))
-        src, dst = card_layout[s], card_layout[t]
-        ls, lt = _lane_of_card(src, lanes), _lane_of_card(dst, lanes)
-        if ls is None or lt is None or ls is lt:
-            continue
-        j = joins[t]
-        x1 = src["x"] + src["w"]
-        if j["x"] - x1 < CORRIDOR_MIN_RUN + 30.0:
-            continue
-        # Sources already near the band edge still get a short corridor into the gap
-        # before the join column, so they turn toward the join only past the corridor ends.
-        band_right = ls["x"] + ls["w"]
-        cands.append({"s": s, "t": t, "lane": ls, "x1": x1,
-                      "y1": out_port[(s, "join:" + t)], "jx": j["x"], "jy": j["y"],
-                      "band_right": band_right})
-    if not cands:
-        return {}
-
-    feed_right = max((ln["x"] + ln["w"] for ln in feeding), default=0.0)
-    all_boxes = list(boxes.values())
-
-    def clear_track(yc: float, xa: float, xb: float) -> bool:
-        for bx, by, bw, bh in all_boxes:
-            if bx < xb + 2 and bx + bw > xa - 2 and by - CORRIDOR_SEP < yc < by + bh + CORRIDOR_SEP:
-                return False
-        return True
-
-    by_lane: dict[int, list[dict]] = {}
-    for c in cands:
-        by_lane.setdefault(id(c["lane"]), []).append(c)
-
-    plan: dict = {}
-    for _lid, group in by_lane.items():
-        ln = group[0]["lane"]
-        # stable order: by source port height, then target height
-        group.sort(key=lambda c: (c["y1"], c["jy"], c["s"], c["t"]))
-        n = len(group)
-        lane_top, lane_bot = ln["y"], ln["y"] + ln["h"]
-        used: list[float] = []
-        for k, c in enumerate(group):
-            x1 = c["x1"]
-            xa = x1 + 30.0
-            xb = max(c["band_right"] + 6.0, min(feed_right + 6.0, c["jx"] - CORRIDOR_FAN))
-            xb = min(xb, c["jx"] - 40.0)
-            if c["band_right"] < c["x1"] + CORRIDOR_MIN_RUN:
-                xb = c["jx"] - 30.0
-            if xb < x1 + 12.0:
-                continue
-            xa = min(xa, x1 + max(6.0, (xb - x1) * 0.5))
-            # preferred track: spread tracks downward from just below the lane's cards,
-            # staying inside the band when there is room, otherwise in the gutter below.
-            base = c["y1"]
-            options: list[float] = [base]
-            step = CORRIDOR_TRACK_GAP
-            for m in range(1, 14):
-                options.append(base + m * step)
-                options.append(base - m * step)
-            chosen = None
-            for yc in options:
-                if yc < lane_top + 4.0:
-                    continue
-                if any(abs(yc - u) < step - 0.5 for u in used):
-                    continue
-                if clear_track(yc, x1 + 2.0, xb):
-                    chosen = yc
-                    break
-            if chosen is None:
-                continue
-            used.append(chosen)
-            plan[(c["s"], c["t"])] = {"yc": chosen, "xa": xa, "xb": xb}
-    return plan

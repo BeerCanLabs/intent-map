@@ -1,4 +1,4 @@
-"""Tests for the optional epic closure footer, layout invariants, corridor routing and breakdown warnings."""
+"""Tests for the optional epic closure footer, layout invariants, smooth curve routing and breakdown warnings."""
 from __future__ import annotations
 
 import copy
@@ -114,19 +114,25 @@ class TestLayoutKeptFromMain(unittest.TestCase):
             self.assertAlmostEqual(post_mid, feed_mid, delta=2.0, msg=name)
 
 
-class TestCorridorRouting(unittest.TestCase):
+class TestSmoothCurveRouting(unittest.TestCase):
     def _layout(self, name):
         return compute_epic_layout(load_map_file(ROOT / "examples" / name), load_theme("default"))
 
-    def test_cross_slice_join_lines_run_in_lane_corridors(self):
-        layout = self._layout("webhook-delivery.json")
-        e = next(e for e in layout["edges"] if e["kind"] == "join-in" and e["from"] == "d1")
-        self.assertIn(" L ", e["d"])
-        ys = [p[1] for p in e["points"]]
-        # the corridor keeps the line at its source height for most of its run
-        self.assertLess(abs(e["points"][0][1] - min(ys)), 1.0)
+    def test_dependency_lines_are_smooth_curves_without_corridor_runs(self):
+        # Routing module is identical to main: smooth cubic curves, no straight corridor runs.
+        for name, fn in (("webhook-delivery.json", compute_epic_layout), ("platform-modernization.json", compute_initiative_layout)):
+            layout = fn(load_map_file(ROOT / "examples" / name), load_theme("default"))
+            for e in layout["edges"]:
+                if e["kind"] == "join-out":
+                    continue
+                self.assertIn(" C ", e["d"], (name, e["from"], e["to"]))
+                if e["kind"] == "join-in" and " L " in e["d"]:
+                    # Only the pre-existing gutter bypass may contain a straight segment.
+                    self.assertEqual(e["d"].count(" L "), 1, (name, e["d"]))
+        src = (ROOT / "render" / "routing.py").read_text()
+        self.assertNotIn("corridor", src.lower())
 
-    def test_corridors_do_not_cross_cards(self):
+    def test_curves_do_not_cross_cards(self):
         for name in ("webhook-delivery.json", "platform-modernization.json"):
             layout = self._layout(name) if name.startswith("webhook") else compute_initiative_layout(load_map_file(ROOT / "examples" / name), load_theme("default"))
             for e in layout["edges"]:
