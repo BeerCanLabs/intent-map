@@ -723,7 +723,7 @@
       "id": "d18",
       "demo": 18,
       "name": "Ten approved writes, zero unauthorised",
-      "lane_id": "merge-1",
+      "lane_id": "slice-4",
       "phase": 3,
       "status": "Planned",
       "status_tone": "neutral",
@@ -761,7 +761,7 @@
       "id": "d19",
       "demo": 14,
       "name": "Phone and unattended runs for the cohort",
-      "lane_id": "merge-1",
+      "lane_id": "slice-5",
       "phase": 2,
       "status": "P1 - not a gate",
       "status_tone": "neutral",
@@ -882,6 +882,18 @@
       "to": "d17",
       "label": "Recalled area and voice",
       "intent": "Real-release Draft Zeros reflect the area and voice that a fresh session recalls, as Demo 6 proves."
+    },
+    {
+      "from": "d19",
+      "to": "d17",
+      "label": "Phone runs (if R5 lands)",
+      "intent": "The PRD's leading metric expects one successful phone run per cohort member, which the exit test counts, as Demo 14 proves."
+    },
+    {
+      "from": "d18",
+      "to": "d17",
+      "label": "Clean write gate",
+      "intent": "The PRD's exit test counts approved writes with zero unauthorised, which Demo 18 proves."
     }
   ],
   "shared_contract": [
