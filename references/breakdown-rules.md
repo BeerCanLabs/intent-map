@@ -32,7 +32,7 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 
 ## 4b. Slice Consolidation Rules (2–5 Parallel Slices, Never 1-Demo-Per-Story)
 - A **Slice** is an independent **parallel agent-team lane**, not a wrapper around a single story.
-- Target **2–5 parallel `slice` lanes** plus **1 optional `merge` row** where slices converge.
+- Target **2–5 parallel `slice` lanes** plus **1 optional post-merge slice** (a lane with `kind: "merge"`, rendered and labelled as the next numbered slice) where slices converge.
 - When an epic has **10–15 stories**, group sequential or tightly coupled stories into the same slice across Phases 1..N (e.g., Slice 1: Auth & Core API, Slice 2: CLI & Release Bundle, Slice 3: CDN & Hosting, Merge 1: Cutover & Verification).
 - **Anti-pattern:** Creating 12–15 lanes with 1 demo each produces a giant diagonal staircase with no real parallel team boundaries. `core/validate.py` emits a warning when an Epic Map has >6 slices or mostly 1-demo slices.
 
@@ -40,8 +40,8 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 - **A slice is independent from other slices — that is its defining character.**
 - Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
 - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal**; `core/validate.py` rejects them as **hard errors**, and also rejects any `slice` lane whose first demo is in Phase > 1.
-- Allowed edges: `slice-X -> slice-X` (serial chain within one independent slice), `slice-X -> merge-Y` (slices converging into a Merge row), `merge-Y -> merge-Z`.
-- If you are tempted to draw a waterfall / Gantt-chart staircase (Slice 1 in Phase 1 → Slice 2 in Phase 2 → Slice 3 in Phase 3 …), **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs, then converge at a **Merge** row.
+- Allowed edges: `slice-X -> slice-X` (serial chain within one independent slice), `slice-X -> merge-Y` (slices converging into the post-merge slice), `merge-Y -> merge-Z`.
+- If you are tempted to draw a waterfall / Gantt-chart staircase (Slice 1 in Phase 1 → Slice 2 in Phase 2 → Slice 3 in Phase 3 …), **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs, then converge in a **post-merge slice**.
 - Consolidating slices must never turn independent slices into a sequence: 2–5 consolidated slices still each start in Phase 1.
 - **Merge integration rule:** While parallel slices build independently against the Shared Contract, Merge cutover/verification demos MUST carry explicit dependency edges from every slice they integrate (an orphan slice with no path to Merge is a hard validation error), and `span_label` must accurately match the actual incoming slice dependencies.
 

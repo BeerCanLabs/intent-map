@@ -1,23 +1,33 @@
-"""Smooth, curved, individually traceable cubic Bezier edge routing.
+"""Deterministic edge routing: smooth Bezier direct edges and straight, elbowed merge lines.
 
-Every edge renders as a smooth cubic Bezier curve (SVG 'C' commands) with
-clearly separated ports and distinct arcs — never collapsing multiple arrows
-onto a shared vertical spine, and never passing behind a non-endpoint card.
+Every edge is built from smooth cubic segments (SVG 'C' commands) with clearly
+separated ports — never collapsing multiple arrows onto a shared vertical spine.
 
 Per-target merge points: a target card with exactly one incoming dependency
-gets one direct curved arrow. A target card with two or more incoming
+gets one direct smooth cubic Bezier arrow. A target card with two or more incoming
 dependencies gets one small join node in the gutter just left of the card:
-every dependency line of that target curves into that single point, and exactly
-one arrow runs from the join node to the target card.
-Rendering rules for merge (join) lines, enforced by tests/test_join_routing_rules.py:
-  - A merge line leaves its source card at a clear height inside the source's own slice,
-    then runs down the empty gutter to the merge point.
-  - Clear height: a gap between that slice's other cards that the horizontal run can use.
-    The source card's ports are ordered by that height, so merge lines never cross the
-    arrows to direct targets from the same card.
-  - Merge lines never enter another card, another slice's band, or come closer than the
-    tested clearance to an unrelated card.
-  - Each merge line gets its own channel x in the gutter; no two share a vertical.
+every dependency line (merge line) of that target ends at that single point, and
+exactly one arrow runs from the join node to the target card.
+Rendering rules for merge (join) lines, enforced by tests/test_join_routing_rules.py,
+tests/test_merge_line_exits.py, tests/test_merge_line_overlap.py and
+tests/test_multiphase_merge_routing.py:
+  - A merge line exits straight east out of its source card when that horizontal run is
+    clear, takes rounded elbows into a separated vertical channel in the local gutter just
+    before that target's join dot, and curves into the dot.
+  - Channels are ordered so lines stay parallel without bundling or crossing; no two share
+    a vertical or run on top of each other.
+  - Merge lines always move forward: they never run backward, left of their source card's
+    right edge, including from Phase 2+ source cards to Phase 3+ merge targets.
+  - Lines from the same source card stay separate, each with its own exit port and
+    horizontal run. Source ports are ordered so merge lines never cross the direct arrows
+    from the same card.
+  - A merge line never enters another feeding slice's band (only its own source slice),
+    never crosses any card (including its own source card and intermediate cards inside a
+    multi-phase merge lane), never crosses the merge lane's label text, and keeps the
+    tested clearance from unrelated cards.
+  - In a multi-phase merge lane the join dot sits just left of its target card inside the
+    lane rather than on the outer lane perimeter; lines may pass through empty lane margin
+    to reach it without touching cards or labels.
 These are rendering rules only. They do not decide which dependencies a map contains.
 
 """
