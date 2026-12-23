@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import re
 
-from .classify import HARNESS_RULE, classify_action, demo_execution
+from urllib.parse import urlsplit
+
+from .classify import HARNESS_RULE, classify_action, demo_execution, demo_warnings
 from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
 
@@ -43,6 +45,31 @@ NO_APPROVAL_GATE = (
 
 def _is_int(v: object) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
+
+
+def is_safe_link(value: object) -> bool:
+    """True for an https:// URL with a host, or a relative link with no scheme.
+
+    Rejects javascript:, data:, vbscript:, http:, file: and any other scheme, protocol-relative
+    links (//host/...), backslashes, and control characters or whitespace (which browsers may
+    strip, turning "java\tscript:" into a script URL).
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or len(text) > 300:
+        return False
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in text) or "\\" in text:
+        return False
+    if text.startswith("//"):
+        return False
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return False
+    if parts.scheme:
+        return parts.scheme.lower() == "https" and bool(parts.netloc)
+    return True
 
 
 def outcome_problem(text: object) -> str | None:
@@ -409,6 +436,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
     for ref, count in covered.items():
         if count > 1:
             warnings.append(f"story {ref} appears in {count} demos: consider splitting it")
+    for demo in demos:
+        warnings.extend(demo_warnings(demo))
 
     if "shared_contract" in data:
         sc = data["shared_contract"]
@@ -496,7 +525,8 @@ def check_epic_map(data: dict) -> dict:
         res["source_template"] = "epic-map-v2"
         return res
     if tpl == "epic-map-v3":
-        res = _check_v3(data, cover_stories=False, require_value_statement=True)
+        # Every listed story must appear in at least one demo, so a dropped ticket is caught.
+        res = _check_v3(data, cover_stories=True, require_value_statement=True)
         res["source_template"] = "epic-map-v3"
         return res
     return _fail(["template must be 'epic-map-v1', 'epic-map-v2', or 'epic-map-v3'"])
@@ -615,6 +645,11 @@ def check_initiative_map(data: dict) -> dict:
             em = ep["epic_map"]
             if not isinstance(em, str) or not em.strip() or len(em) > 300:
                 errors.append(f"epic {eid} epic_map must be a non-empty string (<= 300 chars)")
+            elif not is_safe_link(em):
+                errors.append(
+                    f"epic {eid} epic_map {em!r} is not a safe link: use an https:// URL or a relative path "
+                    "(no javascript:, data:, http:, file:, or protocol-relative // links)"
+                )
         if "child_issues" in ep:
             ci = ep["child_issues"]
             if not isinstance(ci, list) or any(

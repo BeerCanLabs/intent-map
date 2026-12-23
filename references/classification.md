@@ -28,7 +28,9 @@ Every entry in `demos[].actions[]` must carry these 6 required fields (plus opti
      - `driver == "human-driven"` or `intervention == "person"`
      - `surfaces` includes any UI surface (`"ui"`, `"display"`) or human-eyes surface (`"badge"`, `"console"`, `"message"`, `"display"`)
      - `human_eyes: true` or `ambiguous: true`
-     - `summary` contains explicit human-eyes/UI cues (`status badge`, `badge`, `rendered`, `refusal message`, `browser console`, `console display/output/view/screen/ui/switcher`, `on screen`, `click`, `button`, `form`, `human eyes`, `for a person`, `a person`). Note: a bare product or service noun like `"console"` in an automated CLI/API/config check (e.g. `"Assert the staging cluster has no console service"`) does **not** force `INTERACTIVE`.
+     - `summary` contains explicit human-eyes/UI cues (`status badge`, `badge`, `rendered`, `refusal message`, `browser console`, `console display/output/view/screen/ui/switcher`, `on screen`, `click`, `button`, `human eyes`, `for a person`, `a person`). Note: a bare product or service noun like `"console"` in an automated CLI/API/config check (e.g. `"Assert the staging cluster has no console service"`) does **not** force `INTERACTIVE`.
+     - `summary` contains a human-judgment cue (`looks`, `look right`, `review`, `decide`, `approver`, `judge`, `human judgment`). Word boundaries apply, so `lookup` does not match.
+     - The ambiguous word `form`/`forms` does **not** force `INTERACTIVE` by itself. When the labels explicitly say `harness-driven`, `api`/`config`, and `none`, it produces a **warning** instead (in `validate` output and in `classify`), so a payload such as `POST a form payload and assert 201` stays `DETERMINISTIC` but is flagged for confirmation.
    - **Gray-area tie-breaker:** Any missing/unknown field, unknown surface, empty `surfaces`, short `summary` (<10 chars), or `ambiguous: true` defaults to **`INTERACTIVE`**.
 
 2. **Demo-level rollup (`demo_execution`):**
@@ -40,3 +42,9 @@ Every entry in `demos[].actions[]` must carry these 6 required fields (plus opti
 - `driver: "harness-driven"`, `surfaces: ["config"]`, `intervention: "none"`, `summary: "Assert the staging cluster has no legacy console service running"` → **`DETERMINISTIC`**
 - `driver: "human-driven"`, `surfaces: ["ui", "badge"]`, `intervention: "person"`, `summary: "Open the Endpoint Health page, click Pause, and confirm the badge changes to Paused"` → **`INTERACTIVE`**
 - `driver: "harness-driven"`, `surfaces: ["console"]`, `intervention: "none"`, `summary: "Print formatted cost table for a person to review before continuing"` → **`INTERACTIVE`** (`console` surface + human-eyes cue)
+
+## CLI Labels
+`python3 cli/map.py classify --summary "..."` requires `--driver`, `--surfaces`, and `--intervention` to be given explicitly. It no longer assumes `harness-driven`, `api`, and `none`, so an unlabeled action cannot silently pass as `DETERMINISTIC`. (`classify --file <map>` reads the labels from each action.)
+
+- `driver: "harness-driven"`, `surfaces: ["api"]`, `intervention: "none"`, `summary: "Check the page looks right to the approver"` → **`INTERACTIVE`** (judgment cue)
+- `driver: "harness-driven"`, `surfaces: ["api"]`, `intervention: "none"`, `summary: "POST a form payload and assert 201"` → **`DETERMINISTIC`** with a warning about `form`
