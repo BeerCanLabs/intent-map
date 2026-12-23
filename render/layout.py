@@ -264,7 +264,22 @@ def _compute_grid_layout(
             if l_cols:
                 merge_start_col[lane["id"]] = min(l_cols)
 
-    merge_boundary_cols = {c for c in merge_start_col.values() if c >= 2}
+    item_col = {it["id"]: it[col_key] for it in items}
+    item_lane = {it["id"]: it[lane_key] for it in items}
+    incoming_by_target: dict[str, set[str]] = {}
+    for e in edges:
+        if e["from"] in item_col and e["to"] in item_col:
+            incoming_by_target.setdefault(e["to"], set()).add(e["from"])
+    join_boundary_cols: set[int] = set()
+    join_col_edge_count: dict[int, int] = {}
+    for t, srcs in incoming_by_target.items():
+        if len(srcs) >= 2 and item_col[t] >= 2:
+            if any(item_lane[s] != item_lane[t] for s in srcs):
+                c_t = item_col[t]
+                join_boundary_cols.add(c_t)
+                join_col_edge_count[c_t] = join_col_edge_count.get(c_t, 0) + len(srcs)
+
+    merge_boundary_cols = {c for c in merge_start_col.values() if c >= 2} | join_boundary_cols
     feeding_map = _feeding_merge_targets(lanes, items, edges, lane_key=lane_key)
 
     # Rule 1: Uniform 1-card-wide column width across all phases/layers
@@ -274,7 +289,12 @@ def _compute_grid_layout(
     cursor_x = MARGIN_X + lane_label_w + 16
     for c in col_list:
         if c > 1:
-            cursor_x += MERGE_GATE_GAP if c in merge_boundary_cols else COL_GAP
+            if c in merge_boundary_cols:
+                n_join = join_col_edge_count.get(c, 0)
+                gap = max(MERGE_GATE_GAP, 24 + 8 * n_join) if n_join > 10 else MERGE_GATE_GAP
+                cursor_x += gap
+            else:
+                cursor_x += COL_GAP
         col_x[c] = cursor_x
         cursor_x += col_widths[c]
     total_w = cursor_x + MARGIN_X
@@ -354,16 +374,18 @@ def _compute_grid_layout(
         lh = feed_heights[lid]
         ly = round(cur_y)
 
-        # Feeding lane terminates at the end of P_merge - 1 if it feeds a post-merge lane
+        # Feeding lane terminates at the end of P_merge - 1 unless it owns cards in later phases
+        max_item_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
         fed_merges = [mlid for mlid in feeding_map.get(lid, set()) if merge_start_col.get(mlid, 0) >= 2]
         if fed_merges:
             p_m = min(merge_start_col[mlid] for mlid in fed_merges)
-            band_right = col_x[p_m - 1] + col_widths[p_m - 1]
+            end_col = max(p_m - 1, max_item_col)
+            band_right = col_x[end_col] + col_widths[end_col]
         elif post_merge_lanes:
             # Even if an Initiative Map track has no direct edge into merge, keep it within pre-merge cols if its cards end before merge
-            max_item_col = max((it[col_key] for it in items if it[lane_key] == lid), default=1)
             earliest_m = min(merge_start_col[l["id"]] for l in post_merge_lanes)
-            band_right = (col_x[earliest_m - 1] + col_widths[earliest_m - 1]) if max_item_col < earliest_m else grid_right
+            end_col = max(earliest_m - 1, max_item_col)
+            band_right = (col_x[end_col] + col_widths[end_col]) if end_col < max_col else grid_right
         else:
             band_right = grid_right
 

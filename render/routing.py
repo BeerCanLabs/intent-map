@@ -194,6 +194,99 @@ JOIN_OFFSET = 26.0   # join node center sits this far left of the target card's 
 JOIN_R = 6.0
 
 
+
+def _horiz_cubic(x0: float, x1: float, y: float, steps: int = 16) -> tuple[str, list[tuple[float, float]]]:
+    dx = x1 - x0
+    c1x = x0 + dx / 3.0
+    c2x = x0 + 2.0 * dx / 3.0
+    d = f"C {c1x:.1f} {y:.1f}, {c2x:.1f} {y:.1f}, {x1:.1f} {y:.1f}"
+    pts = [(x0 + dx * i / steps, y) for i in range(steps + 1)]
+    return d, pts
+
+
+def _vert_cubic(x: float, y0: float, y1: float, steps: int = 16) -> tuple[str, list[tuple[float, float]]]:
+    dy = y1 - y0
+    c1y = y0 + dy / 3.0
+    c2y = y0 + 2.0 * dy / 3.0
+    d = f"C {x:.1f} {c1y:.1f}, {x:.1f} {c2y:.1f}, {x:.1f} {y1:.1f}"
+    pts = [(x, y0 + dy * i / steps) for i in range(steps + 1)]
+    return d, pts
+
+
+def _elbow_drop_path(
+    x1: float,
+    y1: float,
+    step_x: float,
+    yc: float,
+    slot_x: float,
+    x2: float,
+    y2: float,
+) -> tuple[str, list[tuple[float, float]]]:
+    """Build a smooth cubic-only path: optional step to yc, straight horizontal run to slot_x,
+    rounded 90-deg elbow, vertical channel at slot_x, and quarter-ellipse into (x2, y2)."""
+    k = 0.552
+    cmds: list[str] = [f"M {x1:.1f} {y1:.1f}"]
+    samples: list[tuple[float, float]] = [(x1, y1)]
+
+    if abs(yc - y1) > 0.5 and step_x > x1 + 1.0:
+        d_step, s_step = _smooth_s_curve(x1, y1, step_x, yc, c1_frac=0.55, c2_frac=0.45)
+        cmds.append(d_step[d_step.index("C "):])
+        samples.extend(s_step[1:])
+        hx0 = step_x
+    else:
+        hx0 = x1
+        yc = y1
+
+    dy = y2 - yc
+    ady = abs(dy)
+    if ady < 1.0:
+        d_h, s_h = _horiz_cubic(hx0, x2, yc, steps=20)
+        cmds.append(d_h)
+        samples.extend(s_h[1:])
+        return " ".join(cmds), samples
+
+    s = 1.0 if dy >= 0.0 else -1.0
+    dx_in = max(0.0, slot_x - hx0)
+    dx_out = max(1.0, x2 - slot_x)
+    r1 = min(14.0, dx_in * 0.45, ady * 0.35)
+    r2 = min(ady - r1, max(12.0, min(ady * 0.48, dx_out * 0.85)))
+
+    elbow_start_x = slot_x - r1
+    if elbow_start_x - hx0 > 0.5:
+        d_h, s_h = _horiz_cubic(hx0, elbow_start_x, yc, steps=20)
+        cmds.append(d_h)
+        samples.extend(s_h[1:])
+
+    ya = yc + s * r1
+    if r1 > 0.5:
+        p0 = (elbow_start_x, yc)
+        p1 = (elbow_start_x + r1 * k, yc)
+        p2 = (slot_x, yc + s * r1 * (1.0 - k))
+        p3 = (slot_x, ya)
+        cmds.append(f"C {p1[0]:.1f} {p1[1]:.1f}, {p2[0]:.1f} {p2[1]:.1f}, {p3[0]:.1f} {p3[1]:.1f}")
+        samples.extend(_sample_cubic(p0, p1, p2, p3, steps=10)[1:])
+    else:
+        ya = yc
+
+    yb = y2 - s * r2
+    if abs(yb - ya) > 0.5:
+        d_v, s_v = _vert_cubic(slot_x, ya, yb, steps=max(8, int(abs(yb - ya) / 8.0) + 1))
+        cmds.append(d_v)
+        samples.extend(s_v[1:])
+    else:
+        yb = ya
+
+    # Quarter-ellipse turn from vertical at (slot_x, yb) horizontally into (x2, y2)
+    q0 = (slot_x, yb)
+    q1 = (slot_x, yb + s * (y2 - yb) * s * k)
+    q2 = (x2 - dx_out * (1.0 - k), y2)
+    q3 = (x2, y2)
+    cmds.append(f"C {q1[0]:.1f} {q1[1]:.1f}, {q2[0]:.1f} {q2[1]:.1f}, {q3[0]:.1f} {q3[1]:.1f}")
+    samples.extend(_sample_cubic(q0, q1, q2, q3, steps=14)[1:])
+
+    return " ".join(cmds), samples
+
+
 def route_edges(
     edges: list[dict],
     card_layout: dict[str, dict],
@@ -211,6 +304,10 @@ def route_edges(
         c = card_layout[cid]
         return c["y"] + c["h"] / 2.0
 
+    def cx(cid: str) -> float:
+        c = card_layout[cid]
+        return c["x"] + c["w"] / 2.0
+
     sources_by_target: dict[str, list[str]] = {}
     for e in valid:
         lst = sources_by_target.setdefault(e["to"], [])
@@ -227,50 +324,39 @@ def route_edges(
     boxes = {cid: (c["x"], c["y"], c["w"], c["h"]) for cid, c in card_layout.items()}
     gutters = _lane_gutters(lanes, card_layout, grid_top, grid_bottom)
 
-    # Outgoing ports on each source card: one per distinct destination point
-    # (a direct target, or the join node of a multi-input target).
-    # Merge lines leave their source slice at a clear channel height (a gap between the
-    # slice's other cards). That height also orders the source's ports, so the merge line
-    # never crosses an arrow to a direct target on the same card.
-    feed_rects_all = [r for r in lanes if r.get("lane", {}).get("kind") != "merge"]
-    feed_right_all = max((r["x"] + r["w"] for r in feed_rects_all), default=None)
+    feed_rects = [r for r in lanes if r.get("lane", {}).get("kind") != "merge"]
+    merge_rects = [r for r in lanes if r.get("lane", {}).get("kind") == "merge"]
 
-    def _clear_heights(src_id: str) -> list[float]:
-        """Heights inside the source's own slice where a horizontal run to the right is clear of cards."""
-        lane = _rect_lane_for_y(cy(src_id), feed_rects_all)
-        if lane is None or feed_right_all is None:
-            return []
-        lane_top_, lane_bot_ = lane["y"], lane["y"] + lane["h"]
-        same = [b for cid, b in boxes.items()
-                if cid != src_id and lane_top_ <= cy(cid) <= lane_bot_]
-        sc = card_layout[src_id]
-        x_from = sc["x"] + sc["w"]
-        clear = []
-        c = lane_top_ + 6.0
-        while c <= lane_bot_ - 6.0:
-            run = [(x_from + (feed_right_all - x_from) * t / 48.0, c) for t in range(49)]
-            if not _hits_any_box(run, same, pad=4.0):
-                clear.append(round(c, 1))
-            c += 1.0
-        return clear
+    def _lane_for_card(cid: str) -> dict | None:
+        x_c, y_c = cx(cid), cy(cid)
+        for r in lanes:
+            if r["x"] <= x_c <= r["x"] + r["w"] and r["y"] <= y_c <= r["y"] + r["h"]:
+                return r
+        return _rect_lane_for_y(y_c, feed_rects)
+
+    # Local gutter left boundary for each joined target: right edge of the column
+    # immediately preceding the target's join dot. Guarantees every source card in
+    # an earlier phase has x1 <= gutter_left < slot_x < x2 (never routing backward).
+    gutter_left_for: dict[str, float | None] = {}
+    for t, j in joins.items():
+        jx = j["x"]
+        prev_cards = [c["x"] + c["w"] for c in card_layout.values() if c["x"] + c["w"] < jx]
+        prev_bands = [r["x"] + r["w"] for r in feed_rects if r["x"] + r["w"] < jx]
+        cands_x = prev_cards + prev_bands
+        gutter_left_for[t] = max(cands_x) if cands_x else None
 
     join_edges: list[tuple[str, str]] = []
     for e in valid:
         if e["to"] in joined_targets and (e["from"], e["to"]) not in join_edges:
             join_edges.append((e["from"], e["to"]))
 
-    channel: dict[tuple[str, str], float] = {}   # filled after the exit ports are known
-
+    # Outgoing ports on each source card: ordered by destination height so merge lines
+    # never cross direct arrows from the same card.
     out_links: dict[str, list[tuple[str, float]]] = {}
     for e in valid:
         src = e["from"]
         key = ("join:" + e["to"]) if e["to"] in joined_targets else ("card:" + e["to"])
-        if e["to"] in joined_targets:
-            # Ports follow the merge points the lines feed, so a card's upper port feeds
-            # the upper merge point. Each merge line then runs straight out at its own port.
-            yv = joins[e["to"]]["y"]
-        else:
-            yv = cy(e["to"])
+        yv = joins[e["to"]]["y"] if e["to"] in joined_targets else cy(e["to"])
         lst = out_links.setdefault(src, [])
         if key not in [k for k, _ in lst]:
             lst.append((key, yv))
@@ -281,62 +367,190 @@ def route_edges(
         for k, (key, _y) in enumerate(order):
             out_port[(src, key)] = ports[k]
 
-    # Run height of each merge line. A merge line leaves its exit port and runs straight
-    # east at that port's own height whenever the straight path to its gutter channel is
-    # clear of cards and of the other merge lines in the same slice. Only when that path is
-    # blocked does the line change height, and then to the nearest clear height.
-    RUN_GAP = 8.0
+    def _edge_obstacles(src_id: str, dst_id: str, g_left: float) -> tuple[
+        list[tuple[float, float, float, float]],
+        list[tuple[float, float, float, float]],
+        list[tuple[float, float, float, float]],
+    ]:
+        src_lane = _lane_for_card(src_id)
+        card_obs = [b for cid, b in boxes.items() if cid not in (src_id, dst_id)]
+        band_obs = [
+            (r["x"], r["y"], r["w"], r["h"])
+            for r in feed_rects
+            if r is not src_lane
+        ]
+        merge_obs: list[tuple[float, float, float, float]] = []
+        for mr in merge_rects:
+            if mr is src_lane:
+                continue
+            if mr["x"] < g_left:
+                ox0 = mr["x"] - 12.0
+                ox1 = min(mr["x"] + mr["w"], g_left)
+                if ox1 > ox0:
+                    merge_obs.append((ox0, mr["y"], ox1 - ox0, mr["h"]))
+        return card_obs, band_obs, merge_obs
 
-    def _straight_clear(src_id: str, y: float, x_end: float) -> bool:
-        lane = _rect_lane_for_y(cy(src_id), feed_rects_all)
-        if lane is None:
+    def _pts_clear(
+        pts: list[tuple[float, float]],
+        card_obs: list[tuple[float, float, float, float]],
+        band_obs: list[tuple[float, float, float, float]],
+        merge_obs: list[tuple[float, float, float, float]],
+    ) -> bool:
+        if _hits_any_box(pts, card_obs, pad=5.5):
             return False
-        if not (lane["y"] + 4.0 <= y <= lane["y"] + lane["h"] - 4.0):
+        if _hits_any_box(pts, merge_obs, pad=5.5):
             return False
+        if _hits_any_box(pts, band_obs, pad=1.5):
+            return False
+        return True
+
+    def _horiz_clear(
+        x_from: float,
+        x_to: float,
+        y: float,
+        card_obs: list[tuple[float, float, float, float]],
+        band_obs: list[tuple[float, float, float, float]],
+        merge_obs: list[tuple[float, float, float, float]],
+    ) -> bool:
+        if x_to <= x_from:
+            return True
+        n = max(4, int((x_to - x_from) / 3.0))
+        pts = [(x_from + (x_to - x_from) * t / n, y) for t in range(n + 1)]
+        return _pts_clear(pts, card_obs, band_obs, merge_obs)
+
+    def _step_x_for(src_id: str, y1: float, yc: float, g_left: float,
+                    card_obs: list[tuple[float, float, float, float]],
+                    merge_obs: list[tuple[float, float, float, float]]) -> float:
         sc = card_layout[src_id]
-        x_from = sc["x"] + sc["w"]
-        others = [b for cid, b in boxes.items() if cid != src_id]
-        n = max(2, int((x_end - x_from) / 2.0))
-        run = [(x_from + (x_end - x_from) * t / n, y) for t in range(n + 1)]
-        return not _hits_any_box(run, others, pad=4.0)
+        x1 = sc["x"] + sc["w"]
+        src_lane = _lane_for_card(src_id)
+        # If there is another card in the same slice to the right of src, step inside the column gap.
+        has_right_sibling = False
+        if src_lane is not None:
+            lt, lb = src_lane["y"], src_lane["y"] + src_lane["h"]
+            for cid, c in card_layout.items():
+                if cid != src_id and lt <= cy(cid) <= lb and c["x"] > x1:
+                    has_right_sibling = True
+                    break
+        if has_right_sibling:
+            return min(x1 + 12.0, g_left)
+        y_lo, y_hi = min(y1, yc) - 6.0, max(y1, yc) + 6.0
+        limit = g_left - 4.0
+        for bx, by, bw, bh in card_obs + merge_obs:
+            if bx > x1 and by <= y_hi and by + bh >= y_lo:
+                limit = min(limit, bx - 10.0)
+        return max(x1 + 8.0, min(x1 + 28.0, limit))
 
-    join_x_max = max((j["x"] for j in joins.values()), default=feed_right_all or 0.0)
+    def _candidate_heights(
+        src_id: str,
+        dst_id: str,
+        y1: float,
+        g_left: float,
+        card_obs: list[tuple[float, float, float, float]],
+        band_obs: list[tuple[float, float, float, float]],
+        merge_obs: list[tuple[float, float, float, float]],
+    ) -> list[float]:
+        sc = card_layout[src_id]
+        x1 = sc["x"] + sc["w"]
+        src_lane = _lane_for_card(src_id)
+        raw: list[float] = []
+        if src_lane is not None:
+            lt, lb = src_lane["y"], src_lane["y"] + src_lane["h"]
+            c = lt + 6.0
+            while c <= lb - 6.0:
+                raw.append(round(c, 1))
+                c += 2.0
+        # Add clear gaps just above/below any intermediate merge-lane obstacle
+        # and midpoints between that merge obstacle and neighboring feeding bands.
+        for _ox, oy, _ow, oh in merge_obs:
+            raw.extend([round(oy - 10.0, 1), round(oy + oh + 10.0, 1)])
+            for _bx, by, _bw, bh in band_obs:
+                if by > oy + oh and by - (oy + oh) >= 12.0:
+                    raw.append(round((oy + oh + by) / 2.0, 1))
+                if by + bh < oy and oy - (by + bh) >= 12.0:
+                    raw.append(round((by + bh + oy) / 2.0, 1))
+        valid_h: list[float] = []
+        for h in sorted(set(raw)):
+            if not (grid_top + 4.0 <= h <= grid_bottom - 4.0):
+                continue
+            sx = _step_x_for(src_id, y1, h, g_left, card_obs, merge_obs)
+            _, s_step = _smooth_s_curve(x1, y1, sx, h, c1_frac=0.55, c2_frac=0.45)
+            if not _pts_clear(s_step, card_obs, band_obs, merge_obs):
+                continue
+            if not _horiz_clear(sx, g_left, h, card_obs, band_obs, merge_obs):
+                continue
+            valid_h.append(h)
+        return valid_h
+
+    RUN_GAP = 8.0
+    channel: dict[tuple[str, str], float] = {}
+    step_x_map: dict[tuple[str, str], float] = {}
+    straight_direct_join: set[tuple[str, str]] = set()
     pending: list[tuple[str, str]] = []
+
     for src, dst in join_edges:
         port_y = out_port.get((src, "join:" + dst))
-        if port_y is None:
+        g_left = gutter_left_for.get(dst)
+        if port_y is None or g_left is None:
             continue
-        x_end = join_x_max
-        if _straight_clear(src, port_y, x_end):
+        sc = card_layout[src]
+        x1 = sc["x"] + sc["w"]
+        x2, y2 = joins[dst]["x"], joins[dst]["y"]
+        if x1 > g_left + 0.5 or x2 - g_left < 20.0:
+            continue
+        card_obs, band_obs, merge_obs = _edge_obstacles(src, dst, g_left)
+        # Pure straight horizontal edge directly into join dot (e.g., Phase 2 merge card -> Phase 3 merge card)
+        if abs(y2 - port_y) < 1.0 and _horiz_clear(x1, x2, port_y, card_obs, band_obs, merge_obs):
             channel[(src, dst)] = port_y
+            step_x_map[(src, dst)] = x1
+            straight_direct_join.add((src, dst))
+            continue
+        if _horiz_clear(x1, g_left, port_y, card_obs, band_obs, merge_obs):
+            channel[(src, dst)] = port_y
+            step_x_map[(src, dst)] = x1
         else:
             pending.append((src, dst))
 
-    def _lane_key(src_id: str):
-        lane = _rect_lane_for_y(cy(src_id), feed_rects_all)
-        return id(lane) if lane is not None else None
+    def _x_ranges_overlap(sd1: tuple[str, str], sd2: tuple[str, str]) -> bool:
+        a0 = card_layout[sd1[0]]["x"] + card_layout[sd1[0]]["w"]
+        a1 = gutter_left_for.get(sd1[1]) or a0
+        b0 = card_layout[sd2[0]]["x"] + card_layout[sd2[0]]["w"]
+        b1 = gutter_left_for.get(sd2[1]) or b0
+        return a0 < b1 and b0 < a1
 
     for src, dst in pending:
         port_y = out_port[(src, "join:" + dst)]
-        taken = [h for sd, h in channel.items() if _lane_key(sd[0]) == _lane_key(src)]
-        options = [h for h in _clear_heights(src)
-                   if all(abs(h - t) >= RUN_GAP - 0.01 for t in taken)
-                   and _straight_clear(src, h, join_x_max)]
+        g_left = gutter_left_for[dst]
+        assert g_left is not None
+        card_obs, band_obs, merge_obs = _edge_obstacles(src, dst, g_left)
+        taken = [h for osd, h in channel.items() if _x_ranges_overlap(osd, (src, dst))]
+        cands = _candidate_heights(src, dst, port_y, g_left, card_obs, band_obs, merge_obs)
+        options = [h for h in cands if all(abs(h - t) >= RUN_GAP - 0.01 for t in taken)]
+        if not options:
+            options = cands
         if options:
-            channel[(src, dst)] = min(options, key=lambda h: (abs(h - port_y), h))
+            best = min(options, key=lambda h: (abs(h - port_y), h))
+            channel[(src, dst)] = best
+            step_x_map[(src, dst)] = _step_x_for(src, port_y, best, g_left, card_obs, merge_obs)
 
-    # Keep straight runs in one slice apart: if two straight runs ended up closer than
-    # RUN_GAP, move the later one to the nearest clear height that keeps the gap.
+    # Keep straight runs whose horizontal spans overlap apart by RUN_GAP.
     placed: list[tuple[tuple[str, str], float]] = []
     for sd in sorted(channel, key=lambda sd: (channel[sd], sd)):
         h = channel[sd]
-        clash = [t for osd, t in placed if _lane_key(osd[0]) == _lane_key(sd[0]) and abs(t - h) < RUN_GAP - 0.01]
+        if sd in straight_direct_join:
+            placed.append((sd, h))
+            continue
+        clash = [t for osd, t in placed if _x_ranges_overlap(osd, sd) and abs(t - h) < RUN_GAP - 0.01]
         if clash and sd not in pending:
-            taken = [t for osd, t in placed if _lane_key(osd[0]) == _lane_key(sd[0])]
-            options = [c for c in _clear_heights(sd[0])
-                       if all(abs(c - t) >= RUN_GAP - 0.01 for t in taken) and _straight_clear(sd[0], c, join_x_max)]
+            g_left = gutter_left_for[sd[1]]
+            assert g_left is not None
+            card_obs, band_obs, merge_obs = _edge_obstacles(sd[0], sd[1], g_left)
+            taken = [t for osd, t in placed if _x_ranges_overlap(osd, sd)]
+            cands = _candidate_heights(sd[0], sd[1], out_port[(sd[0], "join:" + sd[1])], g_left, card_obs, band_obs, merge_obs)
+            options = [c for c in cands if all(abs(c - t) >= RUN_GAP - 0.01 for t in taken)]
             if options:
                 h = min(options, key=lambda c: (abs(c - channel[sd]), c))
+                step_x_map[sd] = _step_x_for(sd[0], out_port[(sd[0], "join:" + sd[1])], h, g_left, card_obs, merge_obs)
         channel[sd] = h
         placed.append((sd, h))
 
@@ -354,32 +568,52 @@ def route_edges(
         for k, s in enumerate(order):
             in_port[(dst, s)] = ports[k]
 
-    feed_rects = [r for r in lanes if r.get("lane", {}).get("kind") != "merge"]
-    join_total = sum(1 for e in valid if e["to"] in joined_targets)
-    # Channel order. Channels are handed out left to right in edge order, then the channels
-    # of merge lines leaving the same card are re-dealt so the line that ends lower turns
-    # first when dropping and last when rising. Otherwise that line's turn would cut across
-    # its sibling's horizontal run.
-    join_order: list[tuple[str, str]] = []
-    for e in valid:
-        if e["to"] in joined_targets and (e["from"], e["to"]) not in join_order:
-            join_order.append((e["from"], e["to"]))
-    slot_rank: dict[tuple[str, str], int] = {sd: i for i, sd in enumerate(join_order)}
-    by_source: dict[str, list[tuple[str, str]]] = {}
-    for sd in join_order:
-        by_source.setdefault(sd[0], []).append(sd)
-    for src, sds in by_source.items():
-        if len(sds) < 2:
+    # Per-gutter vertical channel assignment:
+    # Group non-horizontal join-in edges by their gutter (gutter_left, x2).
+    # Order by |yc - y2| ascending (closest to join dot turns first / leftmost,
+    # farthest runs farthest east / rightmost) so nested elbows never cross.
+    gutter_groups: dict[tuple[float, float], list[tuple[str, str]]] = {}
+    for sd in join_edges:
+        if sd not in channel or sd in straight_direct_join:
             continue
-        ranks = sorted(slot_rank[sd] for sd in sds)
-        yc_of = lambda sd: channel.get(sd, cy(sd[0]))
-        going_down = sum(1 for sd in sds if joins[sd[1]]["y"] >= yc_of(sd))
-        if going_down * 2 >= len(sds):
-            want = sorted(sds, key=lambda sd: (-joins[sd[1]]["y"], -yc_of(sd), sd[1]))
-        else:
-            want = sorted(sds, key=lambda sd: (joins[sd[1]]["y"], yc_of(sd), sd[1]))
-        for sd, r_ in zip(want, ranks):
-            slot_rank[sd] = r_
+        g_left = gutter_left_for.get(sd[1])
+        if g_left is None:
+            continue
+        key = (round(g_left, 1), round(joins[sd[1]]["x"], 1))
+        gutter_groups.setdefault(key, []).append(sd)
+
+    slot_x_map: dict[tuple[str, str], float] = {}
+    for (g_left, gx2), group in gutter_groups.items():
+        ordered = sorted(
+            group,
+            key=lambda sd: (abs(channel[sd] - joins[sd[1]]["y"]), channel[sd], sd[0], sd[1]),
+        )
+        rank: dict[tuple[str, str], int] = {sd: i for i, sd in enumerate(ordered)}
+        # Same-source re-deal: lines leaving the same card into the same gutter turn
+        # so the one ending lower turns first when dropping and last when rising.
+        by_source: dict[str, list[tuple[str, str]]] = {}
+        for sd in ordered:
+            by_source.setdefault(sd[0], []).append(sd)
+        for src, sds in by_source.items():
+            if len(sds) < 2:
+                continue
+            ranks = sorted(rank[sd] for sd in sds)
+            going_down = sum(1 for sd in sds if joins[sd[1]]["y"] >= channel[sd])
+            if going_down * 2 >= len(sds):
+                want = sorted(sds, key=lambda sd: (-joins[sd[1]]["y"], -channel[sd], sd[1]))
+            else:
+                want = sorted(sds, key=lambda sd: (joins[sd[1]]["y"], channel[sd], sd[1]))
+            for sd, r_ in zip(want, ranks):
+                rank[sd] = r_
+
+        m = len(ordered)
+        span = gx2 - g_left
+        pad_l = 8.0 if span >= 30.0 else 4.0
+        pad_r = 10.0 if span >= 30.0 else 4.0
+        usable = max(2.0, (gx2 - pad_r) - (g_left + pad_l))
+        for sd in ordered:
+            slot_x_map[sd] = (g_left + pad_l) + usable * (rank[sd] + 0.5) / m
+
     result: list[dict] = []
     seen: set[tuple[str, str]] = set()
     idx = 0
@@ -395,43 +629,15 @@ def route_edges(
             x1 = src["x"] + src["w"]
             y1 = out_port[(src_id, "join:" + dst_id)]
             x2, y2 = j["x"], j["y"]
-            lane = _rect_lane_for_y(cy(src_id), feed_rects)
-            feed_right = max((r["x"] + r["w"] for r in feed_rects), default=None)
-            routed = None
-            if lane is not None and feed_right is not None and x2 - feed_right >= 24:
-                # Stage 1: leave the source card and travel inside its own slice, around
-                # unrelated cards in that slice, to a clear height at the slice's right edge.
-                lane_top, lane_bot = lane["y"], lane["y"] + lane["h"]
-                same_lane = [b for cid, b in boxes.items()
-                             if cid != src_id and lane_top <= cy(cid) <= lane_bot]
-                slot_x = feed_right + (x2 - feed_right) * (slot_rank[(src_id, dst_id)] + 1) / (join_total + 1)
-                # Candidate exit heights: the source port itself, then gaps just above and
-                # below every other card in this slice, then the top padding.
-                if (src_id, dst_id) in channel:
-                    cands = [channel[(src_id, dst_id)]]
-                else:
-                    cands = [y1, lane_top + 8.0]
-                    for (bx, by, bw, bh) in same_lane:
-                        cands += [by - 6.0, by + bh + 6.0]
-                    cands = sorted(set(round(c, 1) for c in cands
-                                       if lane_top + 2.0 <= c <= lane_bot - 2.0),
-                                   key=lambda c: (abs(c - y1), c))
-                gap_x = x1 + 12.0   # the gap between this column and the next one
-                for yc in cands:
-                    # A: out of the source card, up or down through the column gap.
-                    dA, sA = _smooth_s_curve(x1, y1, gap_x, yc, c1_frac=0.6, c2_frac=0.4)
-                    # B: horizontal run at yc to the channel, which must be clear of cards.
-                    bxs = [gap_x + (slot_x - gap_x) * t / 24 for t in range(25)]
-                    sB = [(bx_, yc) for bx_ in bxs]
-                    if _hits_any_box(sA, same_lane, pad=3.0) or _hits_any_box(sB, same_lane, pad=3.0):
-                        continue
-                    # C: from the channel, down the empty gutter into the merge point.
-                    dC, sC = _smooth_s_curve(slot_x, yc, x2, y2, c1_frac=0.5, c2_frac=0.5)
-                    d_B = f" C {gap_x + (slot_x - gap_x) / 3:.1f} {yc:.1f} {gap_x + 2 * (slot_x - gap_x) / 3:.1f} {yc:.1f} {slot_x:.1f} {yc:.1f}"
-                    routed = (dA + d_B + " " + dC[dC.index("C "):], sA + sB[1:] + sC[1:])
-                    break
-            if routed is not None:
-                d_str, samples = routed
+            sd = (src_id, dst_id)
+            if sd in straight_direct_join:
+                d_h, s_h = _horiz_cubic(x1, x2, y1, steps=20)
+                d_str, samples = f"M {x1:.1f} {y1:.1f} {d_h}", s_h
+            elif sd in channel and sd in slot_x_map:
+                yc = channel[sd]
+                sx = step_x_map.get(sd, x1)
+                slot_x = slot_x_map[sd]
+                d_str, samples = _elbow_drop_path(x1, y1, sx, yc, slot_x, x2, y2)
             else:
                 c_shift = ((idx % 3) - 1) * 0.04
                 d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,

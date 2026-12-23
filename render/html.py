@@ -11,6 +11,8 @@ from render.theme import resolve_theme
 _INTERACTIVE_JS = r"""
 (function () {
   var data = JSON.parse(document.getElementById("map-data").textContent);
+  var derivedEl = document.getElementById("map-derived");
+  var derived = derivedEl ? JSON.parse(derivedEl.textContent) : {};
   var panel = document.getElementById("detail-panel");
   var cards = Array.prototype.slice.call(document.querySelectorAll(".map-card"));
   var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
@@ -86,9 +88,10 @@ _INTERACTIVE_JS = r"""
     var byId = {};
     (data.demos || []).forEach(function (d) { byId[d.id] = d; });
 
-    var execKind = demo.execution || "INTERACTIVE";
+    var meta = derived[demo.id] || {};
+    var execKind = demo.execution || meta.execution || "INTERACTIVE";
     var execLower = String(execKind).toLowerCase();
-    var reasons = demo.execution_reasons || [];
+    var reasons = demo.execution_reasons || meta.execution_reasons || [];
     var reasonText = reasons.length
       ? reasons.join(" ")
       : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
@@ -364,7 +367,16 @@ def render_html(
             '</ul>'
         )
 
-    embedded_json = json.dumps(enriched, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
+    embedded_json = json.dumps(doc, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
+    derived_map: dict[str, dict] = {}
+    if kind == "epic-map":
+        for d in enriched.get("demos") or []:
+            if "id" in d:
+                derived_map[d["id"]] = {
+                    "execution": d.get("execution"),
+                    "execution_reasons": d.get("execution_reasons") or [],
+                }
+    derived_json = json.dumps(derived_map, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
 
     banner_html = ""
     if kind == "initiative-map":
@@ -808,6 +820,7 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   {contract_html}
 </main>
 <script type="application/json" id="map-data">{embedded_json}</script>
+<script type="application/json" id="map-derived">{derived_json}</script>
 <script>{_INTERACTIVE_JS}</script>
 </body>
 </html>
