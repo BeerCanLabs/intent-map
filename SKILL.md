@@ -13,7 +13,7 @@ The map-type names `epic-map` and `initiative-map` stay unchanged, and legacy `e
 
 Turn a PRD, design doc, or freeform verbal/text conversation into a clear, stakeholder-ready **Epic Map** (or **Initiative Map** when work spans 2+ epics) that shows:
 - **What** a real user or stakeholder can watch working at each step (**Demonstrations**)
-- **Which** tracks can be built in parallel by independent agent teams (**Slices** + **Merge** rows)
+- **Which** tracks can be built in parallel by independent agent teams (**Slices**, plus an optional post-merge slice)
 - **When** each demo lands (**Phases**, computed by front-loaded ASAP longest-chain scheduling)
 - **How** each demo is verified (**DETERMINISTIC** vs **INTERACTIVE**)
 
@@ -90,6 +90,7 @@ For every Demo, write:
 - `sample_output` *(optional, strongly recommended)*: Concrete CLI output, API payload, or step-by-step UI state transcript shown in the detail panel
 - `acceptance_criteria` *(optional)*: Short bulleted list of pass/fail conditions
 - `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
+- Top-level `stories` *(optional)*: the epic's full story/issue list. On `epic-map-v3` maps, whenever this list is present, `validate` enforces story coverage (`cover_stories`) as an **error**: every story in it must appear in at least one demo's `stories[]`.
 - `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (all 6 fields required):
   ```json
   {
@@ -121,25 +122,31 @@ Verify your classification with:
 ```bash
 python3 cli/map.py classify --file my-epic.json
 ```
+To classify a single action, `python3 cli/map.py classify --summary "..."` requires `--driver`, `--surfaces`, and `--intervention` to be given explicitly (it exits with an error if any is missing, so an unlabeled action cannot silently pass as `DETERMINISTIC`); `classify --file` reads the labels from each action. Human-judgment cues in a summary (`looks`, `look right`, `review`, `decide`, `approver`, `judge`, `human judgment`) force `INTERACTIVE`. The ambiguous word `form` does not force `INTERACTIVE` by itself; when the labels explicitly say harness-driven, API/config, and none, it produces a warning instead.
 
 See `references/classification.md` for the full decision table.
 
 ---
 
-## Step 4: Derive Slices, Merge Rows, Edges & Front-Loaded Phases
+## Step 4: Derive Slices, Post-Merge Slices, Edges & Front-Loaded Phases
 
 > **A slice is independent from other slices — that is its defining character.**
 >
 > - Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
-> - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as **hard errors**, as is any `slice` lane that starts after Phase 1. Allowed edges: `slice-X -> slice-X` (serial chain inside one slice), `slice-X -> merge-Y` (slices converging into a Merge row), and `merge-Y -> merge-Z`.
-> - If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or you need to define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge at a **Merge** row.
+> - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as **hard errors**, as is any `slice` lane that starts after Phase 1. Allowed edges: `slice-X -> slice-X` (serial chain inside one slice), `slice-X -> merge-Y` (slices converging into the post-merge slice), and `merge-Y -> merge-Z`.
+> - If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or you need to define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge in a **post-merge slice**.
 > - This rule is about Epic Map **slices**. Initiative Map **tracks** are different: cross-track dependencies between epics are valid there.
 
-1. **Slices (Lanes) — Consolidation Rule:** A slice is a **parallel agent-team lane** (typically **2–5 slices** + 1 optional Merge row), NEVER 1-demo-per-story! When an epic has 10–15 stories, group sequential or tightly related stories into cohesive parallel slices so each slice represents a real team track — never create a 15-lane diagonal staircase.
-2. **Merge Rows:** When 2+ slices must join for end-to-end integration or release verification, add a `merge` lane with `span: [1, N]` (wait bar across earlier phases) and `span_label`. While slices build independently against the Shared Contract, Merge cutover/integration demos MUST carry explicit dependency edges from every slice they integrate (orphan slices with no path to Merge are rejected by `validate`), and `span_label` must match actual incoming slice dependencies.
+1. **Slices (Lanes) — Consolidation Rule:** A slice is a **parallel agent-team lane** (typically **2–5 slices** + 1 optional post-merge slice), NEVER 1-demo-per-story! When an epic has 10–15 stories, group sequential or tightly related stories into cohesive parallel slices so each slice represents a real team track — never create a 15-lane diagonal staircase.
+2. **Post-Merge Slice:** When 2+ slices must join for end-to-end integration or release verification, add a lane with `kind: "merge"`, which is rendered and labelled as the next numbered slice (e.g. `SLICE 6`), with `span: [1, N]` and `span_label` in the data. While slices build independently against the Shared Contract, Merge cutover/integration demos MUST carry explicit dependency edges from every slice they integrate (orphan slices with no path to Merge are rejected by `validate`), and `span_label` must match actual incoming slice dependencies.
 3. **Edges:** Connect prerequisite demos with `{ from, to, label, intent }`, where `intent` states the exact **behavioral boundary** (what the upstream demo proves or supplies that the downstream demo relies on).
 4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`).
-5. **Visual Axes & Per-Target Merge Points:** Every phase column is strictly 1 card wide (X = phase/time); parallel demos in the same `(lane, phase)` stack vertically (Y = parallelism). Feeding slice bands end before the phase where post-merge work begins, and the post-merge band stays vertically centered on the feeding lanes. A demo with exactly one incoming dependency gets one direct curved arrow. A demo with **2+ incoming dependencies** gets its own small **merge point** (join dot) in the gutter just left of that card: each of that demo's dependency lines curves into that single point, and exactly one arrow runs from the join point to the card (e.g. if Demo X needs Demos 1, 2 and 4, lines from 1, 2 and 4 converge into one point, then one arrow goes to Demo X). This applies everywhere, including inside slices. There is no single full-height gate. Lanes with `kind: "merge"` are drawn and labelled as regular slices continuing the numbering (e.g. `SLICE 4`); the merge points are the visual for merging.
+5. **Visual Axes & Per-Target Merge Points:** Every phase column is strictly 1 card wide (X = phase/time); parallel demos in the same `(lane, phase)` stack vertically (Y = parallelism). A feeding slice band extends horizontally to enclose every demo that belongs to that slice, including demos in Phase 2 or later (it does not stop at the end of Phase 1 when the slice continues). The post-merge band stays vertically centered on the feeding lanes. Lanes with `kind: "merge"` are rendered and labelled as the next numbered slice (e.g. `SLICE 6`); the merge points are the visual for merging.
+   - **Direct edges:** A demo with exactly one incoming dependency gets one direct smooth cubic Bezier arrow.
+   - **Merge lines:** A demo with **2+ incoming dependencies** gets its own small **merge point** (join dot) in the gutter about 26px left of that card, vertically centered on it. Each of that demo's dependency lines is a merge line: it exits straight east out of its source card when that horizontal run is clear, takes rounded elbows into a separated vertical channel in the local gutter just before that target's join dot, and curves into the dot. Channels are ordered so the lines stay parallel without bundling or crossing. Exactly one arrow then runs from the join dot to the card (e.g. if Demo X needs Demos 1, 2 and 4, lines from 1, 2 and 4 converge into one point, then one arrow goes to Demo X). This applies everywhere, including inside slices. There is no single full-height gate.
+   - **Forward only:** Merge lines always move forward. They never run backward, left of their source card's right edge, including when a Phase 2 or later source card feeds a Phase 3 or later merge target.
+   - **Separate exits:** Lines from the same source card stay separate, each with its own exit port and horizontal run.
+   - **Obstacles:** A merge line never enters another *feeding* slice's band (only its own source slice), never crosses any card (including its own source card and intermediate cards inside a multi-phase post-merge lane), and never crosses the post-merge lane's label text. In a multi-phase post-merge lane, the join dot sits just left of its target card inside the lane rather than strictly on the outer lane perimeter; lines may travel through empty lane margin to reach it without touching cards or labels.
 6. **Front-Loaded Phases (ASAP):** Every demo sits in `phase = 1` if it has no incoming edges, or `phase = 1 + max(dep.phase)` otherwise. Never leave idle gaps. Number demos `1..N` in strict phase order (`(phase, lane_index, id)`).
 
 Compute phases and demo numbers automatically:
@@ -166,6 +173,10 @@ Useful CLI flags:
 - `--no-title` (embed cleanly inside another page)
 - `python3 cli/map.py convert old-v1.yaml --out new-v3.json` (upgrades v1 YAML/JSON or v2 JSON to `epic-map-v3`)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)
+
+On Initiative Maps, an `epic_map` link is valid only as an `https://` URL with a host or a safe relative path; `validate` rejects other schemes (`javascript:`, `data:`, `http:`, `file:`, ...), protocol-relative `//host` links, backslashes, and whitespace or control characters, and the HTML renderer shows an unsafe value as plain text instead of a link.
+
+The rendered HTML embeds the raw map JSON unchanged in `<script id="map-data">`, so extracting that JSON and running `validate` on it succeeds. Derived per-demo `execution` and `execution_reasons` are embedded separately in `<script id="map-derived">`, which the demo tray uses.
 
 See `references/visual-spec.md` for visual standards and theme tokens.
 

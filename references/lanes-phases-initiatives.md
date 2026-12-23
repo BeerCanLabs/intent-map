@@ -8,7 +8,7 @@
 
 - **A slice is independent from other slices — that is its defining character.** Every `slice` lane starts in **Phase 1** and runs in parallel with all other slices, coordinated up front by the **Shared Contract** (agreed file schemas, API contracts, manifest fields, env vars) — NOT by waiting on another slice to finish.
 - Cross-slice edges (`slice-A -> slice-B`) and `merge -> slice` edges are **illegal** and rejected by `validate` as hard errors; a `slice` lane that starts after Phase 1 is also a hard error. Allowed: `slice-X -> slice-X`, `slice-X -> merge-Y`, `merge-Y -> merge-Z`.
-- If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge at a **Merge** row.
+- If you are tempted to draw a waterfall / Gantt-chart staircase from Slice 1 → Slice 2 → Slice 3 → Slice 4, **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs and then converge in a **post-merge slice**.
 - **Initiative Map tracks are different:** on an Initiative Map, cross-track dependencies between epics are valid and expected, because epics in one cohesive initiative converge toward one shared outcome.
 
 ## 2. Front-Loaded (ASAP) Phase Scheduling
@@ -18,7 +18,7 @@ Phases are computed deterministically from the dependency graph (`core/derive.py
 - No cycles are allowed (DAG).
 - Demos are numbered `1..N` in strict phase order: sorted by `(phase, lane_index, id)`.
 - **Strict axis rule:** X = phase/layer (every phase column is strictly 1 card wide) and Y = parallelism. Whenever a `(lane, phase)` cell contains 2+ parallel demos, they stack vertically within that column and the lane grows taller.
-- **Per-Target Merge Points:** Feeding slice bands terminate at `P_merge - 1`, and the post-merge lane band starts at `P_merge`, vertically centered on the feeding lanes. Dependencies converge per target: a card with one incoming dependency gets a direct curved arrow; a card with 2+ incoming dependencies gets one small join dot just left of it where exactly those lines meet, followed by one arrow into the card. Post-merge lanes (`kind: "merge"`) are labelled as regular slices continuing the numbering.
+- **Per-Target Merge Points:** Each feeding slice band extends to enclose every demo that belongs to that slice, including Phase 2+ demos, and the post-merge lane band starts at `P_merge`, vertically centered on the feeding lanes. Dependencies converge per target: a card with one incoming dependency gets a direct curved arrow; a card with 2+ incoming dependencies gets one small join dot just left of it where exactly those lines meet, followed by one arrow into the card. Post-merge lanes (`kind: "merge"`) are labelled as regular slices continuing the numbering.
 
 ## 3. Epic Map vs. Initiative Map
 | Aspect | Epic Map (`epic-map-v3`) | Initiative Map (`initiative-map-v1`) |
