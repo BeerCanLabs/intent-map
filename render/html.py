@@ -16,6 +16,28 @@ _INTERACTIVE_JS = r"""
   var edgeEls = Array.prototype.slice.call(document.querySelectorAll(".edge-path"));
   var selectedId = null;
 
+  // Only https:// URLs with a host and relative links (no scheme, not //host) become links.
+  // Anything else, such as javascript:, data:, http:, file:, or embedded whitespace/control
+  // characters, is shown as plain text. Mirrors core.validate.is_safe_link.
+  function safeHref(value) {
+    if (typeof value !== "string") return false;
+    var text = value.trim();
+    if (!text || text.length > 300) return false;
+    if (/[\s\\]/.test(text) || /[\u0000-\u001f\u007f]/.test(text)) return false;
+    if (text.indexOf("//") === 0) return false;
+    var m = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(text);
+    if (m) {
+      if (m[1].toLowerCase() !== "https") return false;
+      try {
+        var u = new URL(text);
+        return u.protocol === "https:" && !!u.hostname;
+      } catch (e) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function esc(str) {
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
@@ -160,9 +182,13 @@ _INTERACTIVE_JS = r"""
       : "";
     var mapRef = "";
     if (typeof epic.epic_map === "string" && epic.epic_map) {
-      mapRef = '<p><a href="' + esc(epic.epic_map) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>';
+      mapRef = safeHref(epic.epic_map)
+        ? '<p><a href="' + esc(epic.epic_map.trim()) + '">Epic Map: ' + esc(epic.epic_map) + ' →</a></p>'
+        : '<p>Epic Map: ' + esc(epic.epic_map) + '</p>';
     } else if (epic.epic_map && epic.epic_map.url) {
-      mapRef = '<p><a href="' + esc(epic.epic_map.url) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>';
+      mapRef = safeHref(epic.epic_map.url)
+        ? '<p><a href="' + esc(String(epic.epic_map.url).trim()) + '" target="_blank" rel="noopener">Open Epic Map →</a></p>'
+        : '<p>Epic Map: ' + esc(epic.epic_map.url) + '</p>';
     }
 
     var edgeItems = [];

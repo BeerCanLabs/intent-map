@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.classify import classify_action, demo_execution
+from core.classify import action_warnings, classify_action, demo_execution, demo_warnings
 from core.convert import load_map_file, normalize_epic_map
 from core.derive import derive_epic_schedule, derive_initiative_layers
 from core.validate import check_map
@@ -60,6 +60,7 @@ def _cmd_classify(args: argparse.Namespace) -> int:
                 "name": d.get("name"),
                 "execution": ex,
                 "rules": rules,
+                "warnings": demo_warnings(d),
             })
         if args.json:
             print(json.dumps(rows, indent=2))
@@ -67,10 +68,27 @@ def _cmd_classify(args: argparse.Namespace) -> int:
             for r in rows:
                 reason = "; ".join(r["rules"]) if r["rules"] else "Harness-driven config/API only"
                 print(f'Demo {r["demo"]} ({r["id"]}): {r["execution"]} — {reason}')
+                for w in r["warnings"]:
+                    print(f"  WARNING: {w}", file=sys.stderr)
         return 0
 
     if not args.summary:
         print("Provide either --file <map> or --summary <text>", file=sys.stderr)
+        return 2
+    missing = [
+        flag for flag, value in (
+            ("--driver", args.driver),
+            ("--surfaces", args.surfaces),
+            ("--intervention", args.intervention),
+        ) if value is None
+    ]
+    if missing:
+        print(
+            "classify --summary needs explicit labels: missing " + ", ".join(missing)
+            + ". Pass --driver (harness-driven|human-driven), --surfaces (comma-separated), "
+            "and --intervention (none|person).",
+            file=sys.stderr,
+        )
         return 2
     action = {
         "driver": args.driver,
@@ -79,10 +97,13 @@ def _cmd_classify(args: argparse.Namespace) -> int:
         "summary": args.summary,
     }
     ex, rules = classify_action(action)
+    warns = action_warnings(action)
     if args.json:
-        print(json.dumps({"execution": ex, "rules": rules}, indent=2))
+        print(json.dumps({"execution": ex, "rules": rules, "warnings": warns}, indent=2))
     else:
         print(f"{ex}: {'; '.join(rules) if rules else 'Harness-driven config/API only'}")
+        for w in warns:
+            print(f"WARNING: {w}", file=sys.stderr)
     return 0
 
 
@@ -175,9 +196,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_cls = sub.add_parser("classify", help="Classify an action or all demos in a map")
     p_cls.add_argument("--file", help="Path to epic map file")
-    p_cls.add_argument("--driver", default="harness-driven", choices=["harness-driven", "human-driven"])
-    p_cls.add_argument("--surfaces", default="api", help="Comma-separated surfaces (api,config,ui,display,badge,console,message)")
-    p_cls.add_argument("--intervention", default="none", choices=["none", "person"])
+    p_cls.add_argument("--driver", choices=["harness-driven", "human-driven"], help="Required with --summary: harness-driven or human-driven")
+    p_cls.add_argument("--surfaces", help="Required with --summary: comma-separated surfaces (api,config,ui,display,badge,console,message)")
+    p_cls.add_argument("--intervention", choices=["none", "person"], help="Required with --summary: none or person")
     p_cls.add_argument("--summary", help="Action summary text")
     p_cls.add_argument("--json", action="store_true", help="Output JSON")
     p_cls.set_defaults(func=_cmd_classify)
