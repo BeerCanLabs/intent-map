@@ -140,7 +140,7 @@ _INTERACTIVE_JS = r"""
     var humanHtml = "";
     if (humanSteps.length) {
       var kindLabel = { "approval": "Approval", "decision": "Decision", "manual-action": "Manual action" };
-      var whenLabel = { "before": "Before", "if-needed": "If needed" };
+      var whenLabel = { "before": "Hard stop \u00b7 Before", "if-needed": "If needed" };
       var verifyItems = (demo.actions || []).map(function (a) {
         return '<li><span class="hs-badge hs-exec">' + esc(a.execution || "") + '</span> ' + esc(a.summary) + '</li>';
       }).join("");
@@ -152,14 +152,14 @@ _INTERACTIVE_JS = r"""
         if (h.owner) extra += '<span class="hs-meta"><strong>Owner:</strong> ' + esc(h.owner) + '</span>';
         return '<li class="hs-item"><span class="hs-badges">' +
           '<span class="hs-badge hs-kind hs-kind-' + esc(k) + '">' + esc(kindLabel[k] || k) + '</span>' +
-          '<span class="hs-badge hs-when">' + esc(whenLabel[w] || w) + '</span></span>' +
+          '<span class="hs-badge hs-when ' + (w === "before" ? "hs-hard" : "hs-cond") + '">' + esc(whenLabel[w] || w) + '</span></span>' +
           '<span class="hs-summary">' + esc(h.summary) + '</span>' + extra + '</li>';
       }).join("");
       humanHtml =
         '<div class="detail-block verify-block"><h3>Verification actions</h3>' +
           '<p class="hs-note">These checks prove the completed work and decide the demo\'s classification.</p>' +
           '<ul class="detail-list hs-list">' + verifyItems + '</ul></div>' +
-        '<div class="detail-block human-steps-block"><h3>Human gates &amp; actions</h3>' +
+        '<div class="detail-block human-steps-block" id="tray-human-steps"><h3>Human gates &amp; actions</h3>' +
           '<p class="hs-note">Approvals, decisions and manual steps around this demo. They are not part of the demo and do not change its classification.</p>' +
           '<ul class="detail-list hs-list hs-steps">' + stepItems + '</ul></div>';
     }
@@ -328,6 +328,20 @@ _INTERACTIVE_JS = r"""
     });
   });
 
+  function openFromMarker(markerEl) {
+    var target = cardById(markerEl.getAttribute("data-card-id"));
+    if (!target) return;
+    if (selectedId !== target.getAttribute("data-card-id")) selectCard(target);
+    var section = document.getElementById("tray-human-steps");
+    if (section && section.scrollIntoView) section.scrollIntoView({ block: "nearest" });
+  }
+  Array.prototype.slice.call(document.querySelectorAll(".human-marker")).forEach(function (markerEl) {
+    markerEl.addEventListener("click", function (ev) { ev.stopPropagation(); openFromMarker(markerEl); });
+    markerEl.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openFromMarker(markerEl); }
+    });
+  });
+
   cards.forEach(function (cardEl) {
     cardEl.addEventListener("click", function () { selectCard(cardEl); });
     cardEl.addEventListener("keydown", function (ev) {
@@ -348,6 +362,7 @@ _INTERACTIVE_JS = r"""
     if (panel.contains(ev.target)) return;
     if (ev.target.closest && ev.target.closest(".map-card")) return;
     if (ev.target.closest && ev.target.closest(".hs-demo-link")) return;
+    if (ev.target.closest && ev.target.closest(".human-marker")) return;
     clearSelection(false);
   });
 })();
@@ -468,7 +483,7 @@ def render_html(
     human_html = ""
     if kind == "epic-map":
         kind_labels = {"approval": "Approval", "decision": "Decision", "manual-action": "Manual action"}
-        when_labels = {"before": "Before", "if-needed": "If needed"}
+        when_labels = {"before": "Hard stop \u00b7 Before", "if-needed": "If needed"}
         hrows = []
         for d in sorted((d for d in enriched.get("demos") or [] if isinstance(d, dict)), key=lambda d: d.get("demo") or 0):
             steps = d.get("human_steps")
@@ -486,7 +501,7 @@ def render_html(
                     f'aria-label="Open details for Demo {escape(str(d.get("demo", "")))}">Demo {escape(str(d.get("demo", "")))}</button>'
                     f'<span class="hs-demo-name">{escape(str(d.get("name", "")))}</span></td>'
                     f'<td><span class="hs-badge hs-kind hs-kind-{escape(k)}">{escape(kind_labels.get(k, k))}</span></td>'
-                    f'<td><span class="hs-badge hs-when">{escape(when_labels.get(w, w))}</span></td>'
+                    f'<td><span class="hs-badge hs-when {"hs-hard" if w == "before" else "hs-cond"}">{escape(when_labels.get(w, w))}</span></td>'
                     f'<td class="hs-needed">{escape(str(h.get("summary") or ""))}'
                     + (f'<span class="hs-reason">{escape(str(h["reason"]))}</span>' if h.get("reason") else "")
                     + "</td>"
@@ -495,7 +510,7 @@ def render_html(
                 )
         if hrows:
             human_html = (
-                '<section class="contract-section human-steps-section" aria-labelledby="human-steps-title">'
+                '<section class="contract-section human-steps-section" id="human-gates" aria-labelledby="human-steps-title">'
                 '<h2 id="human-steps-title">Human Gates &amp; Actions</h2>'
                 '<p class="human-steps-intro">Approvals, decisions and manual steps that people handle around a demo. '
                 'They are not part of the demo itself and do not change its DETERMINISTIC or INTERACTIVE classification.</p>'
@@ -937,6 +952,23 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   padding: 2px 5px;
   border-radius: 4px;
 }}
+.hs-when.hs-hard {{
+  background: #B45309;
+  border: 1.6px solid #7C2D12;
+  color: #FFFFFF;
+  font-weight: 800;
+}}
+.hs-when.hs-cond {{
+  background: var(--surface);
+  border: 1.4px dashed #B45309;
+  color: #9A3412;
+  font-weight: 700;
+}}
+.human-marker {{ cursor: pointer; outline: none; }}
+.human-marker:focus-visible .stop-gate-bg,
+.human-marker:focus-visible .if-needed-bg {{ stroke-width: 3; }}
+.stoppage-summary-link {{ cursor: pointer; }}
+#human-gates {{ scroll-margin-top: 16px; }}
 </style>
 </head>
 <body>

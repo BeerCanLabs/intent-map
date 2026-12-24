@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from render.routing import route_edges
+from render.routing import route_edges, JOIN_OFFSET, JOIN_R
 
 MARGIN_X = 24
 MARGIN_TOP = 16
@@ -285,6 +285,64 @@ def _compute_grid_layout(
     # Rule 1: Uniform 1-card-wide column width across all phases/layers
     col_widths: dict[int, int] = {c: card_w_std + LANE_PAD_X * 2 for c in col_list}
 
+    # Hard-stop gates (human_steps with when == "before") sit on the flow line just left of
+    # their demo card. Gutters and the Phase 1 left margin widen only where a gate needs room.
+    gate_info: dict[str, dict] = {}
+    if kind == "epic-map":
+        for it in items:
+            steps = human_steps_of(it)
+            before = [h for h in steps if h.get("when") == "before"]
+            if before:
+                label = stop_gate_label(before)
+                gate_info[it["id"]] = {"before": before, "label": label, "w": stop_gate_width(label)}
+    incoming_ids: dict[str, set[str]] = {}
+    for e in edges:
+        if e.get("from") in item_col and e.get("to") in item_col and e.get("from") != e.get("to"):
+            incoming_ids.setdefault(e["to"], set()).add(e["from"])
+
+    def _gate_arrow_out(gid: str) -> float:
+        # Merge targets start their lane inside the post-join run, so leave room for the
+        # lane's left border between the gate and the card.
+        if len(incoming_ids.get(gid, ())) >= 2:
+            return max(GATE_ARROW_OUT, LANE_PAD_X + 10.0)
+        return GATE_ARROW_OUT
+
+    def _gate_need(gid: str) -> float:
+        return GATE_LINE_IN + gate_info[gid]["w"] + _gate_arrow_out(gid)
+
+    extra_gap_before: dict[int, float] = {}
+    join_offsets: dict[str, float] = {}
+    phase1_extra = 0.0
+    for gid, g in gate_info.items():
+        c = item_col[gid]
+        n_in = len(incoming_ids.get(gid, ()))
+        need = _gate_need(gid)
+        if n_in >= 2:
+            # Gate sits between the join dot and the card.
+            join_offsets[gid] = JOIN_R + GATE_AFTER_JOIN + g["w"] + _gate_arrow_out(gid)
+            base_gap = MERGE_GATE_GAP if c in merge_boundary_cols else COL_GAP
+            # Keep the room the merge channels had left of the dot: dot moves left by the delta.
+            delta = join_offsets[gid] - JOIN_OFFSET
+            extra_gap_before[c] = max(extra_gap_before.get(c, 0.0), delta + 4)
+        elif n_in == 1:
+            base_gap = MERGE_GATE_GAP if c in merge_boundary_cols else COL_GAP
+            avail = LANE_PAD_X + base_gap + LANE_PAD_X
+            if c > 1 and avail < need + 2 * GATE_CLEAR:
+                extra_gap_before[c] = max(extra_gap_before.get(c, 0.0), need + 2 * GATE_CLEAR - avail)
+        if n_in == 0 or c == 1 and n_in == 0:
+            # Phase 1 / no incoming edge: entry stub on the left edge of the card.
+            left_room = (16 + LANE_PAD_X) if c == 1 else (LANE_PAD_X + (MERGE_GATE_GAP if c in merge_boundary_cols else COL_GAP))
+            if c == 1:
+                if left_room < need + GATE_CLEAR + 4:
+                    phase1_extra = max(phase1_extra, need + GATE_CLEAR + 4 - left_room)
+            else:
+                base_gap = MERGE_GATE_GAP if c in merge_boundary_cols else COL_GAP
+                avail = LANE_PAD_X + base_gap + LANE_PAD_X
+                if avail < need + 2 * GATE_CLEAR:
+                    extra_gap_before[c] = max(extra_gap_before.get(c, 0.0), need + 2 * GATE_CLEAR - avail)
+    if phase1_extra:
+        col_widths[1] = col_widths[1] + int(math.ceil(phase1_extra))
+
     col_x: dict[int, int] = {}
     cursor_x = MARGIN_X + lane_label_w + 16
     for c in col_list:
@@ -295,6 +353,8 @@ def _compute_grid_layout(
                 cursor_x += gap
             else:
                 cursor_x += COL_GAP
+            if extra_gap_before.get(c):
+                cursor_x += int(math.ceil(extra_gap_before[c]))
         col_x[c] = cursor_x
         cursor_x += col_widths[c]
     total_w = cursor_x + MARGIN_X
@@ -303,19 +363,19 @@ def _compute_grid_layout(
     item_key = "demo" if kind == "epic-map" else "epic"
     for (lid, c), cell_items in cells.items():
         card_w = col_widths[c] - LANE_PAD_X * 2
+        if c == 1 and phase1_extra:
+            # The Phase 1 column grew only to make room left of its cards; cards keep their width.
+            card_w = card_w_std
         inner_w = card_w - CARD_PAD_X * 2
         for it in cell_items:
             title_lines = wrap_text(it[title_key], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=6)
             card_h = CARD_PAD_TOP + CARD_HEADER_H + 6 + len(title_lines) * TITLE_LINE_H + CARD_PAD_BOTTOM
             card_h = max(card_h, min_card_h)
-            human_rows = human_tag_rows(human_step_tags(it), inner_w) if kind == "epic-map" else []
-            card_h += human_rows_height(len(human_rows))
             card_layout[it["id"]] = {
                 item_key: it,
                 "w": card_w,
                 "h": card_h,
                 "title_lines": title_lines,
-                "human_rows": human_rows,
                 "color": lane_colors[lid],
             }
 
@@ -338,7 +398,11 @@ def _compute_grid_layout(
             cell_items = cells.get((lid, c), [])
             if not cell_items:
                 continue
-            ch = sum(card_layout[it["id"]]["h"] for it in cell_items) + CARD_GAP_Y * (len(cell_items) - 1)
+            ch = sum(card_layout[it["id"]]["h"] for it in cell_items)
+            for a, b in zip(cell_items, cell_items[1:]):
+                ch += max(CARD_GAP_Y, if_needed_extra()) if any(h.get("when") == "if-needed" for h in human_steps_of(a)) else CARD_GAP_Y
+            if cell_items and any(h.get("when") == "if-needed" for h in human_steps_of(cell_items[-1])):
+                ch += if_needed_extra()
             max_h = max(max_h, ch)
         return max_h
 
@@ -408,13 +472,17 @@ def _compute_grid_layout(
             cell_items = cells.get((lid, c), [])
             if not cell_items:
                 continue
-            total_stack_h = sum(card_layout[it["id"]]["h"] for it in cell_items) + CARD_GAP_Y * (len(cell_items) - 1)
+            total_stack_h = sum(card_layout[it["id"]]["h"] for it in cell_items)
+            for a, b in zip(cell_items, cell_items[1:]):
+                total_stack_h += max(CARD_GAP_Y, if_needed_extra()) if any(h.get("when") == "if-needed" for h in human_steps_of(a)) else CARD_GAP_Y
+            if cell_items and any(h.get("when") == "if-needed" for h in human_steps_of(cell_items[-1])):
+                total_stack_h += if_needed_extra()
             cy = ly + (lh - total_stack_h) // 2
             for it in cell_items:
                 info = card_layout[it["id"]]
-                info["x"] = col_x[c] + LANE_PAD_X
+                info["x"] = col_x[c] + LANE_PAD_X + (int(math.ceil(phase1_extra)) if c == 1 else 0)
                 info["y"] = cy
-                cy += info["h"] + CARD_GAP_Y
+                cy += info["h"] + (max(CARD_GAP_Y, if_needed_extra()) if any(h.get("when") == "if-needed" for h in human_steps_of(it)) else CARD_GAP_Y)
 
         cur_y += lh + LANE_GAP
     feed_bottom = cur_y - LANE_GAP if feeding_lanes else y_grid_start
@@ -447,13 +515,17 @@ def _compute_grid_layout(
             cell_items = cells.get((lid, c), [])
             if not cell_items:
                 continue
-            total_stack_h = sum(card_layout[it["id"]]["h"] for it in cell_items) + CARD_GAP_Y * (len(cell_items) - 1)
+            total_stack_h = sum(card_layout[it["id"]]["h"] for it in cell_items)
+            for a, b in zip(cell_items, cell_items[1:]):
+                total_stack_h += max(CARD_GAP_Y, if_needed_extra()) if any(h.get("when") == "if-needed" for h in human_steps_of(a)) else CARD_GAP_Y
+            if cell_items and any(h.get("when") == "if-needed" for h in human_steps_of(cell_items[-1])):
+                total_stack_h += if_needed_extra()
             cy = cards_area_top + (cards_area_h - total_stack_h) // 2
             for it in cell_items:
                 info = card_layout[it["id"]]
-                info["x"] = col_x[c] + LANE_PAD_X
+                info["x"] = col_x[c] + LANE_PAD_X + (int(math.ceil(phase1_extra)) if c == 1 else 0)
                 info["y"] = cy
-                cy += info["h"] + CARD_GAP_Y
+                cy += info["h"] + (max(CARD_GAP_Y, if_needed_extra()) if any(h.get("when") == "if-needed" for h in human_steps_of(it)) else CARD_GAP_Y)
 
         cur_pm_y += lh + LANE_GAP
     pm_bottom = cur_pm_y - LANE_GAP if post_merge_lanes else y_grid_start
@@ -466,8 +538,14 @@ def _compute_grid_layout(
         total_h = int(math.ceil(closure_layout["y"] + closure_layout["h"])) + MARGIN_BOTTOM
 
     edge_paths, join_nodes = route_edges(
-        edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom
+        edges, card_layout, lane_rects, header_y + HEADER_H + 6, grid_bottom,
+        join_offsets=join_offsets or None,
     )
+    stop_gates, if_needed_markers, edge_cuts = ([], [], {})
+    if kind == "epic-map":
+        stop_gates, if_needed_markers, edge_cuts = place_human_markers(
+            items, card_layout, edge_paths, join_nodes, incoming_ids, gate_info, lane_rects
+        )
 
     phase_headers = [
         {
@@ -499,6 +577,10 @@ def _compute_grid_layout(
         "cards": [card_layout[it["id"]] for it in sorted(items, key=sort_key)],
         "edges": edge_paths,
         "closure": closure_layout,
+        "stop_gates": stop_gates,
+        "if_needed_markers": if_needed_markers,
+        "edge_cuts": edge_cuts,
+        "phase1_extra": phase1_extra,
     }
 
 
@@ -577,14 +659,26 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
     )
 
 
-# Human gates & actions markers (demos[].human_steps). These are secondary tags placed on their
-# own row under the card title, visually separate from the DETERMINISTIC / INTERACTIVE pill.
+# Human gates & actions (demos[].human_steps).
+# Every human requirement is a work stoppage, so it is never drawn as a badge inside a demo
+# card. Steps with when == "before" become bold hard-stop gates on the flow line just before
+# the demo card; steps with when == "if-needed" become dashed markers branching off the
+# card's bottom edge, outside the card.
 HUMAN_KIND_ORDER = ("approval", "decision", "manual-action")
 HUMAN_KIND_TAG = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL"}
-HUMAN_TAG_FONT = 8.5
-HUMAN_TAG_H = 15
-HUMAN_TAG_GAP = 4
-HUMAN_ROW_GAP = 7
+
+STOP_GATE_H = 22.0
+STOP_GATE_FONT = 9.0
+STOP_ICON_W = 9.0
+GATE_LINE_IN = 12.0     # visible line before the gate
+GATE_ARROW_OUT = 16.0   # short arrow from the gate into the card
+GATE_AFTER_JOIN = 9.0   # gap between a join dot's edge and the gate
+GATE_CLEAR = 6.0        # breathing room between a gate and neighbouring cards
+
+IF_TICK_H = 9.0         # dashed tick from the card's bottom edge down to the marker
+IF_MARKER_H = 18.0
+IF_CLEAR = 7.0          # clearance below an if-needed marker
+IF_MARKER_FONT = 8.5
 
 
 def human_steps_of(demo: object) -> list[dict]:
@@ -594,44 +688,163 @@ def human_steps_of(demo: object) -> list[dict]:
     return [h for h in demo["human_steps"] if isinstance(h, dict)]
 
 
-def human_step_tags(demo: object) -> list[tuple[str, str]]:
-    """Return [(kind, label)] compact tags, one per kind present, in a fixed order.
+def stop_gate_label(before: list[dict]) -> str:
+    """Label for a hard-stop gate: the kind for one step, otherwise "N STOPS"."""
+    if len(before) == 1:
+        return HUMAN_KIND_TAG.get(str(before[0].get("kind")), "STOP")
+    return f"{len(before)} STOPS"
 
-    A single step of a kind reads "APPROVAL"; several read "2 APPROVALS".
-    """
-    steps = human_steps_of(demo)
-    out: list[tuple[str, str]] = []
-    for kind in HUMAN_KIND_ORDER:
-        n = sum(1 for h in steps if h.get("kind") == kind)
-        if n:
-            tag = HUMAN_KIND_TAG[kind]
-            out.append((kind, tag if n == 1 else f"{n} {tag}S"))
-    unknown = [h for h in steps if h.get("kind") not in HUMAN_KIND_ORDER]
-    if unknown and not out:
-        out.append(("manual-action", "HUMAN"))
+
+def stop_gate_width(label: str) -> float:
+    return round(7 + STOP_ICON_W + 5 + approx_text_w(label, STOP_GATE_FONT, bold=True) + 8, 1)
+
+
+def if_needed_label(steps: list[dict]) -> str:
+    if len(steps) == 1:
+        kind = HUMAN_KIND_TAG.get(str(steps[0].get("kind")), "HUMAN").lower()
+        return f"if needed · {kind}"
+    return f"if needed · {len(steps)}"
+
+
+def if_needed_width(label: str) -> float:
+    return round(8 + approx_text_w(label, IF_MARKER_FONT, bold=True) + 8, 1)
+
+
+def if_needed_extra() -> float:
+    return IF_TICK_H + IF_MARKER_H + IF_CLEAR
+
+
+def human_step_counts(doc: dict) -> tuple[int, int]:
+    """(hard stops, if-needed steps) across all demos of an epic map."""
+    hard = cond = 0
+    if not isinstance(doc, dict) or doc.get("kind", "epic-map") != "epic-map":
+        return 0, 0
+    for d in doc.get("demos") or []:
+        for h in human_steps_of(d):
+            if h.get("when") == "before":
+                hard += 1
+            elif h.get("when") == "if-needed":
+                cond += 1
+    return hard, cond
+
+
+def stoppage_summary_text(hard: int, cond: int) -> str:
+    parts = []
+    if hard:
+        parts.append(f"{hard} hard stop{'s' if hard != 1 else ''}")
+    if cond:
+        parts.append(f"{cond} if needed")
+    return " · ".join(parts)
+
+
+def _step_title_lines(steps: list[dict], heading: str) -> str:
+    kind_words = {"approval": "Approval", "decision": "Decision", "manual-action": "Manual action"}
+    lines = [heading]
+    for h in steps:
+        line = f"{kind_words.get(str(h.get('kind')), str(h.get('kind', '')))}: {h.get('summary', '')}"
+        if h.get("reason"):
+            line += f" (Why: {h['reason']})"
+        if h.get("owner"):
+            line += f" — Owner: {h['owner']}"
+        lines.append(line)
+    lines.append("Click to open this demo's details.")
+    return "\n".join(lines)
+
+
+def _truncate_polyline(points: list, x_cut: float) -> list[tuple[float, float]]:
+    """Keep the part of a sampled edge path up to x_cut, ending exactly at x_cut."""
+    out: list[tuple[float, float]] = []
+    for i, (px, py) in enumerate(points):
+        if px < x_cut - 0.05:
+            out.append((px, py))
+            continue
+        if i > 0:
+            qx, qy = points[i - 1]
+            if px != qx:
+                t = (x_cut - qx) / (px - qx)
+                out.append((x_cut, qy + (py - qy) * t))
+            else:
+                out.append((x_cut, py))
+        break
     return out
 
 
-def human_tag_width(label: str) -> float:
-    return approx_text_w(label, font_size=HUMAN_TAG_FONT, bold=True) + 12
+def place_human_markers(items, card_layout, edge_paths, join_nodes, incoming_ids, gate_info, lane_rects):
+    """Compute stop gates, if-needed markers, and the edge truncations the gates need."""
+    stop_gates: list[dict] = []
+    if_markers: list[dict] = []
+    cuts: dict[int, dict] = {}
+    joins_by_target = {j["target"]: j for j in join_nodes}
+    ordered = sorted(items, key=lambda it: (it.get("demo", 0), it["id"]))
 
+    for it in ordered:
+        cid = it["id"]
+        card = card_layout.get(cid)
+        if not card:
+            continue
+        steps = human_steps_of(it)
+        n_in = len(incoming_ids.get(cid, ()))
+        if cid in gate_info:
+            g = gate_info[cid]
+            gw = g["w"]
+            arrow_out = GATE_ARROW_OUT
+            if n_in >= 2 and cid in joins_by_target:
+                arrow_out = max(GATE_ARROW_OUT, LANE_PAD_X + 10.0)
+            x_right = card["x"] - arrow_out
+            x_left = x_right - gw
+            incoming = [ep for ep in edge_paths if ep.get("to") == cid and ep.get("kind") in ("direct", "join-out")]
+            if n_in >= 2 and cid in joins_by_target:
+                y_mid = joins_by_target[cid]["y"]
+                placement = "merge"
+            elif incoming:
+                pts = incoming[0].get("points") or []
+                y_mid = pts[-1][1] if pts else card["y"] + card["h"] / 2.0
+                placement = "entry"
+            else:
+                y_mid = card["y"] + card["h"] / 2.0
+                placement = "start"
+            gate = {
+                "target": cid,
+                "demo": it.get("demo"),
+                "x": round(x_left, 1),
+                "y": round(y_mid - STOP_GATE_H / 2.0, 1),
+                "w": gw,
+                "h": STOP_GATE_H,
+                "label": g["label"],
+                "placement": placement,
+                "count": len(g["before"]),
+                "title": _step_title_lines(g["before"], f"Hard stop before Demo {it.get('demo')}: a person must act before this demo can proceed."),
+            }
+            if placement == "start":
+                gate["stub_x"] = round(x_left - GATE_LINE_IN, 1)
+            stop_gates.append(gate)
+            for ep in incoming:
+                pts = ep.get("points") or []
+                kept = _truncate_polyline(pts, x_left)
+                if len(kept) >= 2:
+                    d = "M " + " L ".join(f"{px:.1f} {py:.1f}" for px, py in kept)
+                    cuts[ep["index"]] = {"d": d, "y_end": kept[-1][1]}
+            gate["arrow_y"] = round(y_mid, 1)
 
-def human_tag_rows(tags: list[tuple[str, str]], inner_w: float) -> list[list[tuple[str, str]]]:
-    """Pack tags into rows that fit the card's inner width."""
-    rows: list[list[tuple[str, str]]] = []
-    cur: list[tuple[str, str]] = []
-    used = 0.0
-    for kind, label in tags:
-        w = human_tag_width(label)
-        if cur and used + HUMAN_TAG_GAP + w > inner_w:
-            rows.append(cur)
-            cur, used = [], 0.0
-        used += (HUMAN_TAG_GAP if cur else 0) + w
-        cur.append((kind, label))
-    if cur:
-        rows.append(cur)
-    return rows
-
-
-def human_rows_height(n_rows: int) -> int:
-    return (HUMAN_ROW_GAP + n_rows * HUMAN_TAG_H + (n_rows - 1) * 3) if n_rows else 0
+        cond = [h for h in steps if h.get("when") == "if-needed"]
+        if cond:
+            label = if_needed_label(cond)
+            mw = if_needed_width(label)
+            mw = min(mw, card["w"] - 8)
+            mx = card["x"] + card["w"] - 12 - mw
+            tick_x = mx + mw - 14
+            my = card["y"] + card["h"] + IF_TICK_H
+            if_markers.append({
+                "target": cid,
+                "demo": it.get("demo"),
+                "x": round(mx, 1),
+                "y": round(my, 1),
+                "w": round(mw, 1),
+                "h": IF_MARKER_H,
+                "tick_x": round(tick_x, 1),
+                "tick_y0": round(card["y"] + card["h"], 1),
+                "label": label,
+                "count": len(cond),
+                "title": _step_title_lines(cond, f"If needed at Demo {it.get('demo')}: work pauses only if this is triggered."),
+            })
+    return stop_gates, if_markers, cuts

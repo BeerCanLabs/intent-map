@@ -16,7 +16,7 @@ from core.classify import classify_action, demo_execution
 from core.convert import load_map_file, normalize_epic_map
 from core.validate import check_map, gate_action_warnings
 from render.html import render_html
-from render.layout import compute_epic_layout, human_step_tags
+from render.layout import compute_epic_layout, human_step_counts, stop_gate_label, stoppage_summary_text
 from render.svg import render_svg
 from render.theme import resolve_theme
 
@@ -219,58 +219,218 @@ class TestGateWarnings(unittest.TestCase):
         self.assertEqual(self.gate_warnings(base_map()), [])
 
 
-class TestHumanStepsRendering(unittest.TestCase):
-    def test_card_tags(self):
-        self.assertEqual(human_step_tags({"human_steps": ALL_STEPS}),
-                         [("approval", "APPROVAL"), ("decision", "2 DECISIONS"), ("manual-action", "MANUAL")])
-        self.assertEqual(human_step_tags({}), [])
+THEME = resolve_theme("default")["theme"]
 
-    def test_renderer_emits_markers_tray_and_table(self):
-        doc = with_steps()
-        d = det_demo(doc)
-        html = render_html(check_map(doc)["view"])
-        svg = render_svg(check_map(doc)["view"])
-        for out in (html, svg):
-            self.assertIn('class="human-steps-tags"', out)
-            self.assertIn(">APPROVAL</text>", out)
-            self.assertIn(">2 DECISIONS</text>", out)
-            self.assertIn(">MANUAL</text>", out)
-            self.assertIn("Human gates and actions: 1 approval, 2 decisions, 1 manual action.", out)
-            self.assertIn("Human Gates &amp; Actions", out)
-        self.assertIn('class="contract-section human-steps-section"', html)
-        self.assertIn(f'data-demo-id="{d["id"]}"', html)
+
+def layout_of(doc: dict) -> dict:
+    return compute_epic_layout(check_map(doc)["view"], THEME)
+
+
+def cards_by_id(layout: dict) -> dict:
+    return {c["demo"]["id"]: c for c in layout["cards"]}
+
+
+def set_steps(doc: dict, demo_id: str, steps: list[dict]) -> None:
+    next(d for d in doc["demos"] if d["id"] == demo_id)["human_steps"] = copy.deepcopy(steps)
+
+
+def step(sid: str, kind: str, when: str) -> dict:
+    return {"id": sid, "kind": kind, "when": when, "summary": f"Human step {sid} for the {kind} case"}
+
+
+def fixture_map() -> dict:
+    """Webhook example with: Phase 1 start gate (d2), sequential entry gate plus if-needed (d4),
+    if-needed only (d5), and a merge target with a before gate plus if-needed (d6)."""
+    doc = base_map()
+    set_steps(doc, "d2", [step("h2", "decision", "before")])
+    set_steps(doc, "d4", [step("h4a", "approval", "before"), step("h4b", "manual-action", "if-needed")])
+    set_steps(doc, "d5", [step("h5", "manual-action", "if-needed")])
+    set_steps(doc, "d6", [step("h6a", "approval", "before"), step("h6b", "decision", "if-needed")])
+    return doc
+
+
+def lane_of(layout: dict, card: dict) -> dict:
+    return next(l for l in layout["lanes"] if l["lane"]["id"] == card["demo"]["lane_id"])
+
+
+def rects_overlap(a, b, pad: float = 0.0) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw + pad and bx < ax + aw + pad and ay < by + bh + pad and by < ay + ah + pad
+
+
+class TestHumanStepsRendering(unittest.TestCase):
+    def test_gate_labels(self):
+        self.assertEqual(stop_gate_label([step("a", "approval", "before")]), "APPROVAL")
+        self.assertEqual(stop_gate_label([step("a", "manual-action", "before")]), "MANUAL")
+        self.assertEqual(stop_gate_label([step("a", "decision", "before"), step("b", "approval", "before")]), "2 STOPS")
+
+    def test_no_footer_badges_inside_cards_and_card_sizes_unchanged(self):
+        doc = fixture_map()
+        for out in (render_html(doc), render_svg(doc)):
+            self.assertNotIn("human-steps-tags", out)
+            self.assertNotIn("human-tag", out)
+        plain = cards_by_id(layout_of(base_map()))
+        stepped = cards_by_id(layout_of(doc))
+        for cid, card in plain.items():
+            self.assertEqual(card["h"], stepped[cid]["h"], cid)
+            self.assertEqual(card["w"], stepped[cid]["w"], cid)
+            self.assertNotIn("human_rows", stepped[cid])
+
+    def test_stop_gate_placements(self):
+        layout = layout_of(fixture_map())
+        gates = {g["target"]: g for g in layout["stop_gates"]}
+        self.assertEqual(set(gates), {"d2", "d4", "d6"})
+        self.assertEqual(gates["d2"]["placement"], "start")
+        self.assertEqual(gates["d4"]["placement"], "entry")
+        self.assertEqual(gates["d6"]["placement"], "merge")
+        cards = cards_by_id(layout)
+        for g in gates.values():
+            # gate sits just left of its card, leaving room for the short arrow into the card
+            self.assertLess(g["x"] + g["w"], cards[g["target"]]["x"])
+            expected = 24.0 if g["placement"] == "merge" else 16.0
+            self.assertAlmostEqual(cards[g["target"]]["x"] - (g["x"] + g["w"]), expected, delta=0.2)
+        # a merge gate ends before its lane's left border
+        mg = gates["d6"]
+        lane = lane_of(layout, cards["d6"])
+        self.assertLessEqual(mg["x"] + mg["w"], lane["x"] - 4)
+        # merge gate sits between the join dot and the card
+        join = next(j for j in layout["join_nodes"] if j["target"] == "d6")
+        self.assertLess(join["x"] + join["r"], gates["d6"]["x"])
+        svg = render_svg(fixture_map())
+        self.assertEqual(svg.count('class="stop-gate human-marker"'), 3)
+        self.assertIn("stop-gate-stub", svg)
+
+    def test_incoming_edges_stop_at_gates(self):
+        layout = layout_of(fixture_map())
+        cuts = layout["edge_cuts"]
+        gates = {g["target"]: g for g in layout["stop_gates"]}
+        cut_targets = set()
+        for ep in layout["edges"]:
+            if ep["index"] in cuts:
+                cut_targets.add(ep["to"])
+                end_x = float(cuts[ep["index"]]["d"].split(" L ")[-1].split()[0])
+                self.assertAlmostEqual(end_x, gates[ep["to"]]["x"], delta=0.15)
+        self.assertEqual(cut_targets, {"d4", "d6"})
+
+    def test_if_needed_markers_are_outside_below_cards(self):
+        layout = layout_of(fixture_map())
+        markers = {m["target"]: m for m in layout["if_needed_markers"]}
+        self.assertEqual(set(markers), {"d4", "d5", "d6"})
+        cards = cards_by_id(layout)
+        for cid, m in markers.items():
+            c = cards[cid]
+            self.assertGreater(m["y"], c["y"] + c["h"])
+            self.assertGreaterEqual(m["x"], c["x"])
+            self.assertLessEqual(m["x"] + m["w"], c["x"] + c["w"])
+            # stays inside its lane band
+            lane = lane_of(layout, c)
+            self.assertLessEqual(m["y"] + m["h"], lane["y"] + lane["h"])
+        self.assertEqual(markers["d4"]["label"], "if needed \u00b7 manual")
+        # if-needed steps never cut an arrow
+        self.assertNotIn("d5", {ep["to"] for ep in layout["edges"] if ep["index"] in layout["edge_cuts"]})
+
+    def test_markers_do_not_overlap_cards(self):
+        for doc in (fixture_map(),):
+            layout = layout_of(doc)
+            boxes = [(c["x"], c["y"], c["w"], c["h"]) for c in layout["cards"]]
+            for g in layout["stop_gates"]:
+                for b in boxes:
+                    self.assertFalse(rects_overlap((g["x"], g["y"], g["w"], g["h"]), b), g["target"])
+            for m in layout["if_needed_markers"]:
+                for b in boxes:
+                    self.assertFalse(rects_overlap((m["x"], m["y"], m["w"], m["h"]), b), m["target"])
+
+    def test_stacked_parallel_phase_with_gates(self):
+        doc = base_map()
+        # d2 and d3 are both Phase 1 starts in different slices; stack a second Phase 1 demo is not
+        # possible without schema changes, so stack in Phase 2: d4 (slice-2) gets a sibling.
+        d4 = next(d for d in doc["demos"] if d["id"] == "d4")
+        sib = copy.deepcopy(d4)
+        sib["id"] = "d4b"
+        sib["name"] = "Replay a second batch"
+        sib["actions"] = [dict(a, id=a["id"] + "b") for a in sib["actions"]]
+        doc["demos"].append(sib)
+        # renumber demos in phase order
+        order = sorted(doc["demos"], key=lambda d: (d["phase"], d["demo"], d["id"]))
+        for n, d in enumerate(order, start=1):
+            d["demo"] = n
+        doc["demos"] = order
+        doc["edges"].append({"from": "d2", "to": "d4b", "label": "Dead-letter entries", "intent": "Replay reads the dead-letter records."})
+        set_steps(doc, "d4", [step("s1", "approval", "before"), step("s2", "manual-action", "if-needed")])
+        set_steps(doc, "d4b", [step("s3", "decision", "before"), step("s4", "decision", "before"), step("s5", "manual-action", "if-needed")])
+        res = check_map(doc)
+        self.assertTrue(res["ok"], res["errors"])
+        layout = layout_of(doc)
+        cards = cards_by_id(layout)
+        self.assertEqual(cards["d4"]["x"], cards["d4b"]["x"])
+        gates = {g["target"]: g for g in layout["stop_gates"]}
+        self.assertEqual(gates["d4b"]["label"], "2 STOPS")
+        markers = {m["target"]: m for m in layout["if_needed_markers"]}
+        upper, lower = sorted((cards["d4"], cards["d4b"]), key=lambda c: c["y"])
+        upper_id = upper["demo"]["id"]
+        m = markers[upper_id]
+        # the upper card's if-needed marker fits in the gap above the lower stacked card
+        self.assertGreaterEqual(m["y"], upper["y"] + upper["h"])
+        self.assertLessEqual(m["y"] + m["h"], lower["y"])
+        boxes = [(c["x"], c["y"], c["w"], c["h"]) for c in layout["cards"]]
+        for item in list(gates.values()) + list(markers.values()):
+            for b in boxes:
+                self.assertFalse(rects_overlap((item["x"], item["y"], item["w"], item["h"]), b), item["target"])
+        lane = next(l for l in layout["lanes"] if l["lane"]["id"] == "slice-2")
+        lm = markers[lower["demo"]["id"]]
+        self.assertLessEqual(lm["y"] + lm["h"], lane["y"] + lane["h"])
+
+    def test_header_stoppage_count_and_pluralization(self):
+        self.assertEqual(stoppage_summary_text(3, 4), "3 hard stops \u00b7 4 if needed")
+        self.assertEqual(stoppage_summary_text(1, 0), "1 hard stop")
+        self.assertEqual(stoppage_summary_text(0, 1), "1 if needed")
+        self.assertEqual(stoppage_summary_text(0, 0), "")
+        doc = fixture_map()
+        self.assertEqual(human_step_counts(doc), (3, 3))
+        html = render_html(doc)
+        self.assertIn('class="stoppage-summary"', html)
+        self.assertIn("3 hard stops \u00b7 3 if needed", html)
+        self.assertIn('href="#human-gates"', html)
+        self.assertIn('id="human-gates"', html)
+        one = base_map()
+        set_steps(one, "d1", [step("o1", "approval", "before")])
+        self.assertIn("1 hard stop</text>", render_svg(one))
+
+    def test_tray_and_table_distinguish_hard_stops(self):
+        html = render_html(fixture_map())
+        self.assertIn("Hard stop \u00b7 Before", html)
+        self.assertIn("hs-hard", html)
+        self.assertIn("hs-cond", html)
         self.assertIn("Verification actions", html)
         self.assertIn("Human gates &amp; actions", html)
-        self.assertIn("If needed", html)
-        self.assertIn("Service admin", html)
-        self.assertIn('class="human-steps-svg"', svg)
-        # table comes after Shared Contract in the HTML
-        self.assertLess(html.index('id="shared-contract-title"'), html.index('id="human-steps-title"'))
+        svg = render_svg(fixture_map())
+        self.assertIn("hs-when-hard", svg)
+        self.assertIn("hs-when-cond", svg)
+        self.assertLess(html.index('id="shared-contract-title"'), html.index('id="human-gates"'))
 
     def test_renderer_omits_everything_when_absent(self):
         doc = base_map()
         html = render_html(doc)
         svg = render_svg(doc)
         for out in (html, svg):
-            self.assertNotIn("human-steps-tags", out)
-            self.assertNotIn("Human Gates", out)
-            self.assertNotIn("human-steps-svg", out)
-        self.assertNotIn('class="contract-section human-steps-section"', html)
+            for needle in ('class="stop-gate', 'class="if-needed-marker', 'class="stoppage-summary', "Human Gates", 'class="human-steps-svg', 'data-stoppage'):
+                self.assertNotIn(needle, out)
+        # static CSS/JS may mention marker classes; the rendered SVG body must not contain markers
+        body = html[html.index("<body"):]
+        self.assertNotIn('class="stop-gate', body)
+        self.assertNotIn('class="stoppage-summary-link', html)
+        self.assertNotIn('href="#human-gates"', html)
+        self.assertNotIn('id="human-gates"', html)
 
-    def test_cards_without_steps_keep_their_height_and_cards_with_steps_grow(self):
-        theme = resolve_theme("default")["theme"]
-        def by_id(layout):
-            return {c["demo"]["id"]: c for c in layout["cards"]}
-        plain = by_id(compute_epic_layout(base_map(), theme))
-        stepped_doc = with_steps()
-        stepped = by_id(compute_epic_layout(stepped_doc, theme))
-        sid = det_demo(stepped_doc)["id"]
-        for cid, card in plain.items():
-            if cid != sid:
-                self.assertEqual(card["h"], stepped[cid]["h"], cid)
-                self.assertEqual(card.get("human_rows") or [], [])
-        self.assertGreater(stepped[sid]["h"], plain[sid]["h"])
-        self.assertEqual(len(stepped[sid]["human_rows"]), 1)
+    def test_existing_example_svg_matches_v020_baseline(self):
+        # v0.1.2 / v0.2.0 rendering of the webhook example, compared by SHA-256 of the SVG.
+        import hashlib
+        svg = render_svg(load_map_file(EXAMPLE), theme="default")
+        self.assertEqual(
+            hashlib.sha256(svg.encode("utf-8")).hexdigest(),
+            "b995659481e66f022429784ebc326d43bc23b11af4b13c35a762e311ad633fe7",
+        )
 
 
 if __name__ == "__main__":

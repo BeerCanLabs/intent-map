@@ -26,7 +26,7 @@ A demo is **not** the place where work is done; it is where completed work is **
 3. **Approval to start work, or a human decision / coordination** — a person gives the go-ahead before risky or irreversible work runs, or chooses or coordinates something (a maintenance window, which identity to use). Record it in the demo's `human_steps[]` with `kind: "approval"` or `kind: "decision"`.
 4. **Human action required where agents cannot act** — an elevated or UI-only confirmation, a missing permission scope, or a step in an external system. Record it in `human_steps[]` with `kind: "manual-action"`.
 
-A human sign-off on completed work (1 or 2) is not the same as human approval to do work (3) or human intervention required where agents cannot act (4). `human_steps[]` never changes the `DETERMINISTIC` / `INTERACTIVE` classification, which comes from `actions[]` only.
+A human sign-off on completed work (1 or 2) is not the same as human approval to do work (3) or human intervention required where agents cannot act (4). Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card: `before` steps render as bold hard-stop gates on the flow line just before the demo, and `if-needed` steps render as dashed markers below the card. `human_steps[]` never changes the `DETERMINISTIC` / `INTERACTIVE` classification, which comes from `actions[]` only.
 
 Example, from a fictional payment-service cutover:
 

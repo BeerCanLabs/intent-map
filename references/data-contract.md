@@ -39,4 +39,4 @@ An optional `human_steps[]` array on an `epic-map-v3` demo records human touchpo
 - `reason` (optional, 5–300 chars): why a person is needed or what triggers an `if-needed` step
 - `owner` (optional, 1–80 chars): a role label such as `"Repository admin"` or `"Release approver"`
 
-Unknown fields are rejected. `human_steps[]` is preserved by `convert` for v3 maps and by the HTML round-trip, and never affects `demo_execution`. The renderer shows compact tags on the card, a "Human gates & actions" section in the demo tray, and a "Human Gates & Actions" table below the map.
+Unknown fields are rejected. `human_steps[]` is preserved by `convert` for v3 maps and by the HTML round-trip, and never affects `demo_execution`. The renderer shows `before` steps as hard-stop gates on the flow line before the demo and `if-needed` steps as dashed markers below the card (never as badges inside the card), a stoppage count in the header, a "Human gates & actions" section in the demo tray, and a "Human Gates & Actions" table below the map.

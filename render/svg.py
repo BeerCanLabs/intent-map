@@ -6,8 +6,8 @@ from core.classify import demo_execution
 from render.layout import (
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
-    human_steps_of, human_tag_width, HUMAN_TAG_FONT, HUMAN_TAG_H, HUMAN_TAG_GAP, HUMAN_ROW_GAP,
-    INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W, CARD_PAD_BOTTOM,
+    human_steps_of, human_step_counts, stoppage_summary_text, STOP_GATE_FONT, IF_MARKER_FONT, STOP_ICON_W,
+    INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
 )
 from render.theme import resolve_theme
 
@@ -206,14 +206,14 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
         return [], 0
     colors = theme["colors"]
     kind_labels = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL ACTION"}
-    when_labels = {"before": "Before", "if-needed": "If needed"}
+    when_labels = {"before": "Hard stop \u00b7 Before", "if-needed": "If needed"}
     bx = MARGIN_X_SVG
     bw = width - 2 * MARGIN_X_SVG
     pad = 16
     inner_w = bw - 2 * pad
     c_demo = max(150, int(inner_w * 0.18))
     c_kind = max(120, int(inner_w * 0.13))
-    c_when = max(90, int(inner_w * 0.10))
+    c_when = max(130, int(inner_w * 0.13))
     c_owner = max(120, int(inner_w * 0.14))
     c_need = max(220, inner_w - c_demo - c_kind - c_when - c_owner)
     xs = [bx + pad]
@@ -276,8 +276,24 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
             f'<text x="{xs[1] + kw / 2:.1f}" y="{ry + 18.3}" text-anchor="middle" font-size="9" font-weight="700" '
             f'letter-spacing="0.3" fill="{colors["text"]}">{_esc(klabel)}</text>'
         )
-        wlabel = when_labels.get(str(h.get("when", "")), str(h.get("when", "")))
-        parts.append(f'<text x="{xs[2]}" y="{ry + 18.5}" font-size="11" fill="{colors["textMuted"]}">{_esc(wlabel)}</text>')
+        wkey = str(h.get("when", ""))
+        wlabel = when_labels.get(wkey, wkey)
+        pal = _stop_palette(colors)
+        ww = approx_text_w(wlabel, font_size=9.0, bold=True) + 14
+        if wkey == "before":
+            parts.append(
+                f'<rect class="hs-when-hard" x="{xs[2]}" y="{ry + 7}" width="{ww:.1f}" height="16" rx="4" '
+                f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.2"/>'
+                f'<text x="{xs[2] + ww / 2:.1f}" y="{ry + 18.3}" text-anchor="middle" font-size="9" font-weight="800" '
+                f'fill="{pal["ink"]}">{_esc(wlabel)}</text>'
+            )
+        else:
+            parts.append(
+                f'<rect class="hs-when-cond" x="{xs[2]}" y="{ry + 7}" width="{ww:.1f}" height="16" rx="8" '
+                f'fill="{colors["surface"]}" stroke="{pal["if_stroke"]}" stroke-width="1.2" stroke-dasharray="3 2"/>'
+                f'<text x="{xs[2] + ww / 2:.1f}" y="{ry + 18.3}" text-anchor="middle" font-size="9" font-weight="700" '
+                f'fill="{pal["if_ink"]}">{_esc(wlabel)}</text>'
+            )
         yy = ry + 18
         for ln in need_lines:
             parts.append(f'<text x="{xs[3]}" y="{yy}" font-size="11" fill="{colors["text"]}">{_esc(ln)}</text>')
@@ -290,6 +306,154 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
         ry += rh
     parts.append("</g>")
     return parts, total_h
+
+
+STOP_FILL = "#B45309"
+STOP_BORDER = "#7C2D12"
+STOP_INK = "#FFFFFF"
+IF_INK_LIGHT = "#9A3412"
+
+
+def _stop_palette(colors: dict) -> dict:
+    dark = str(colors.get("background", "#ffffff")).lower() in ("#0d1117",) or _is_dark(colors.get("background", "#ffffff"))
+    return {
+        "fill": "#D97706" if dark else STOP_FILL,
+        "border": "#FCD34D" if dark else STOP_BORDER,
+        "ink": "#1C1917" if dark else STOP_INK,
+        "if_ink": "#FBBF24" if dark else IF_INK_LIGHT,
+        "if_stroke": "#F59E0B" if dark else STOP_FILL,
+    }
+
+
+def _is_dark(hex_color: str) -> bool:
+    try:
+        h = hex_color.lstrip("#")
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except (ValueError, IndexError):
+        return False
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 110
+
+
+def _pause_icon(x: float, y: float, color: str) -> str:
+    return (
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="3" height="10" rx="0.8" fill="{color}"/>'
+        f'<rect x="{x + 5:.1f}" y="{y:.1f}" width="3" height="10" rx="0.8" fill="{color}"/>'
+    )
+
+
+def _render_human_markers(layout: dict, theme: dict, embedded: bool) -> list[str]:
+    colors = theme["colors"]
+    pal = _stop_palette(colors)
+    out: list[str] = []
+    gates = layout.get("stop_gates") or []
+    markers = layout.get("if_needed_markers") or []
+    if gates:
+        out.append('<g class="stop-gates" role="group" aria-label="Hard stops">')
+        for g in gates:
+            x, y, w, h = g["x"], g["y"], g["w"], g["h"]
+            ay = g["arrow_y"]
+            tid = _esc(g["target"])
+            out.append(
+                f'<g class="stop-gate human-marker" role="button" tabindex="0" data-card-id="{tid}" '
+                f'data-gate-target="{tid}" data-placement="{_esc(g["placement"])}" aria-label="{_esc(g["title"].splitlines()[0])}">'
+                f'<title>{_esc(g["title"])}</title>'
+            )
+            if g["placement"] == "start":
+                out.append(
+                    f'<line class="stop-gate-stub" x1="{g["stub_x"]:.1f}" y1="{ay:.1f}" x2="{x:.1f}" y2="{ay:.1f}" '
+                    f'stroke="{colors["arrow"]}" stroke-width="1.7"/>'
+                )
+                out.append(f'<circle cx="{g["stub_x"]:.1f}" cy="{ay:.1f}" r="2.4" fill="{colors["arrow"]}"/>')
+            # short arrow from the gate into the card
+            out.append(
+                f'<line class="stop-gate-arrow edge-path" data-from="{tid}" data-to="{tid}" x1="{x + w:.1f}" y1="{ay:.1f}" '
+                f'x2="{x + w + 16 - 1:.1f}" y2="{ay:.1f}" stroke="{colors["arrow"]}" stroke-width="1.7" marker-end="url(#arrow-head)"/>'
+            )
+            out.append(
+                f'<rect class="stop-gate-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="5" '
+                f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.6"/>'
+            )
+            out.append(_pause_icon(x + 7, y + (h - 10) / 2.0, pal["ink"]))
+            tx = x + 7 + STOP_ICON_W + 5
+            out.append(
+                f'<text class="stop-gate-text" x="{tx:.1f}" y="{y + h / 2 + 3.3:.1f}" font-size="{STOP_GATE_FONT}" '
+                f'font-weight="800" letter-spacing="0.4" fill="{pal["ink"]}">{_esc(g["label"])}</text>'
+            )
+            out.append("</g>")
+        out.append("</g>")
+    if markers:
+        out.append('<g class="if-needed-markers" role="group" aria-label="If-needed human steps">')
+        for m in markers:
+            x, y, w, h = m["x"], m["y"], m["w"], m["h"]
+            tid = _esc(m["target"])
+            out.append(
+                f'<g class="if-needed-marker human-marker" role="button" tabindex="0" data-card-id="{tid}" '
+                f'data-gate-target="{tid}" aria-label="{_esc(m["title"].splitlines()[0])}">'
+                f'<title>{_esc(m["title"])}</title>'
+            )
+            out.append(
+                f'<line class="if-needed-tick" x1="{m["tick_x"]:.1f}" y1="{m["tick_y0"]:.1f}" x2="{m["tick_x"]:.1f}" y2="{y:.1f}" '
+                f'stroke="{pal["if_stroke"]}" stroke-width="1.4" stroke-dasharray="2.5 2"/>'
+            )
+            out.append(
+                f'<rect class="if-needed-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h / 2:.1f}" '
+                f'fill="{colors["surface"]}" stroke="{pal["if_stroke"]}" stroke-width="1.4" stroke-dasharray="3.5 2.2"/>'
+            )
+            out.append(
+                f'<text class="if-needed-text" x="{x + w / 2:.1f}" y="{y + h / 2 + 3.1:.1f}" text-anchor="middle" '
+                f'font-size="{IF_MARKER_FONT}" font-weight="700" fill="{pal["if_ink"]}">{_esc(m["label"])}</text>'
+            )
+            out.append("</g>")
+        out.append("</g>")
+    return out
+
+
+def _render_stoppage_summary(x_right: float, y: float, hard: int, cond: int, colors: dict, embedded: bool) -> list[str]:
+    """Header pill summarising human stoppages, with tiny legend icons for hard stops and if-needed steps."""
+    pal = _stop_palette(colors)
+    text = stoppage_summary_text(hard, cond)
+    font = 10.0
+    icon_w = (15.0 if hard else 0.0) + (22.0 if cond else 0.0)
+    w = round(9 + icon_w + approx_text_w(text, font, bold=True) + 9, 1)
+    x = x_right - w
+    label = f"Human stoppages: {text}. Go to the Human Gates &amp; Actions table."
+    inner: list[str] = []
+    inner.append(
+        f'<rect class="stoppage-summary-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{PILL_H}" rx="{PILL_H / 2:.1f}" '
+        f'fill="{colors["surface"]}" stroke="{pal["if_stroke"]}" stroke-width="1.4"/>'
+    )
+    ix = x + 9
+    cy = y + PILL_H / 2.0
+    if hard:
+        # miniature solid stop gate with pause bars
+        inner.append(f'<rect x="{ix:.1f}" y="{cy - 5:.1f}" width="11" height="10" rx="2.2" fill="{pal["fill"]}"/>')
+        inner.append(f'<rect x="{ix + 3:.1f}" y="{cy - 2.8:.1f}" width="1.7" height="5.6" rx="0.5" fill="{pal["ink"]}"/>')
+        inner.append(f'<rect x="{ix + 6.3:.1f}" y="{cy - 2.8:.1f}" width="1.7" height="5.6" rx="0.5" fill="{pal["ink"]}"/>')
+        ix += 15
+    if cond:
+        if hard:
+            # dashed tick linking the hard-stop icon area to the dashed if-needed icon
+            inner.append(
+                f'<line x1="{ix - 4:.1f}" y1="{cy:.1f}" x2="{ix + 3:.1f}" y2="{cy:.1f}" stroke="{pal["if_stroke"]}" '
+                f'stroke-width="1.1" stroke-dasharray="1.8 1.4"/>'
+            )
+            ix += 3
+        inner.append(
+            f'<rect x="{ix:.1f}" y="{cy - 4.5:.1f}" width="16" height="9" rx="4.5" fill="{colors["surface"]}" '
+            f'stroke="{pal["if_stroke"]}" stroke-width="1.2" stroke-dasharray="2.4 1.6"/>'
+        )
+        ix += 19
+    inner.append(
+        f'<text class="stoppage-summary-text" x="{ix + 1:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" '
+        f'font-weight="800" fill="{pal["if_ink"]}">{_esc(text)}</text>'
+    )
+    body = "".join(inner)
+    if embedded:
+        return [
+            f'<a class="stoppage-summary-link" href="#human-gates" aria-label="{label}">'
+            f'<g class="stoppage-summary" role="img"><title>{label}</title>{body}</g></a>'
+        ]
+    return [f'<g class="stoppage-summary" role="img" aria-label="{label}"><title>{label}</title>{body}</g>']
 
 
 def render_svg(
@@ -423,6 +587,9 @@ def render_svg(
         out.append(_pill_svg(rx, ly, "DETERMINISTIC", det_badge, cls="legend-pill pill-deterministic"))
         det_w = _pill_width("DETERMINISTIC")
         out.append(_pill_svg(rx - det_w - 8, ly, "INTERACTIVE", int_badge, cls="legend-pill"))
+        hard_n, cond_n = human_step_counts(doc)
+        if hard_n or cond_n:
+            out.extend(_render_stoppage_summary(rx - det_w - 8 - _pill_width("INTERACTIVE") - 14, ly, hard_n, cond_n, colors, embedded))
 
     out.append('<g class="column-guides">')
     for ph in layout["phase_headers"]:
@@ -503,14 +670,22 @@ def render_svg(
     out.append("</g>")
 
     out.append('<g class="edges">')
+    edge_cuts = layout.get("edge_cuts") or {}
     for ep in layout["edges"]:
         ekind = ep.get("kind", "direct")
-        marker = "" if ekind == "join-in" else ' marker-end="url(#arrow-head)"'
+        cut = edge_cuts.get(ep["index"])
+        # An edge that runs into a hard-stop gate stops at the gate; the gate's own short
+        # arrow continues into the card.
+        marker = "" if (ekind == "join-in" or cut) else ' marker-end="url(#arrow-head)"'
+        d_attr = cut["d"] if cut else ep["d"]
         out.append(
             f'<path class="edge-path" data-edge-kind="{_esc(ekind)}" data-from="{_esc(ep["from"])}" data-to="{_esc(ep["to"])}" '
-            f'd="{ep["d"]}" fill="none" stroke="{colors["arrow"]}" stroke-width="1.7"{marker}/>'
+            f'd="{d_attr}" fill="none" stroke="{colors["arrow"]}" stroke-width="1.7"{marker}/>'
         )
     out.append("</g>")
+
+    if layout.get("stop_gates") or layout.get("if_needed_markers"):
+        out.extend(_render_human_markers(layout, th, embedded))
 
     closure_layout = layout.get("closure")
     if closure_layout:
@@ -620,27 +795,6 @@ def render_svg(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
-            human_rows = card.get("human_rows") or []
-            if human_rows:
-                # Secondary row(s) under the title: compact dashed-outline tags, clearly separate
-                # from the execution pill in the header.
-                ry = cy + ch - CARD_PAD_BOTTOM - len(human_rows) * HUMAN_TAG_H - (len(human_rows) - 1) * 3
-                out.append('<g class="human-steps-tags" aria-hidden="true">')
-                for row in human_rows:
-                    tx = cx + 12
-                    for hkind, hlabel in row:
-                        tw = human_tag_width(hlabel)
-                        out.append(
-                            f'<g class="human-tag human-tag-{_esc(hkind)}">'
-                            f'<rect x="{tx:.1f}" y="{ry:.1f}" width="{tw:.1f}" height="{HUMAN_TAG_H}" rx="3.5" '
-                            f'fill="{colors["surfaceSubtle"]}" stroke="{colors["textMuted"]}" stroke-width="0.9" stroke-dasharray="2.5 1.8"/>'
-                            f'<text x="{tx + tw / 2:.1f}" y="{ry + HUMAN_TAG_H / 2 + 3.0:.1f}" text-anchor="middle" '
-                            f'font-size="{HUMAN_TAG_FONT}" font-weight="700" letter-spacing="0.4" '
-                            f'fill="{colors["textMuted"]}">{_esc(hlabel)}</text></g>'
-                        )
-                        tx += tw + HUMAN_TAG_GAP
-                    ry += HUMAN_TAG_H + 3
-                out.append("</g>")
             out.append("</g>")
         else:
             ep = card["epic"]
