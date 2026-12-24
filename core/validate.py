@@ -22,8 +22,90 @@ _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
     "id", "demo", "name", "lane_id", "phase", "value_statement", "demo_line",
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
-    "stories", "actions",
+    "stories", "actions", "human_steps",
 }
+_HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner"}
+_HUMAN_STEP_KINDS = ("approval", "decision", "manual-action")
+_HUMAN_STEP_WHENS = ("before", "if-needed")
+
+# High-precision cues that an actions[] entry is a pre-work approval gate, coordination step, or
+# human decision instead of proof that the work is done. Advisory only: they never change the
+# classification and never make a map invalid. Phrases are deliberately narrow so genuine
+# verification wording ("approve the rendered layout", "confirm the badge looks right") is not flagged.
+_GATE_IN_ACTION = re.compile(
+    r"\b(?:get|gets|getting|obtain|obtains|seek|seeks|request|requests|await|awaits|wait\s+for|secure|secures)"
+    r"\s+(?:the\s+|an?\s+)?(?:(?!(?:assert|asserts|check|checks|verify|verifies|response|result|results|status|and|then)\b)[\w'-]+(?:'s)?\s+){0,3}?(?:explicit\s+|written\s+|formal\s+|final\s+)?approvals?\b"
+    r"|\bexplicit(?:ly)?\s+approv(?:al|ed|e)\b"
+    r"|\bapproval\s+(?:to|before|from)\b"
+    r"|\b(?:agree|agrees|coordinate|coordinates|schedule|schedules|negotiate|negotiates)\b[^.;]{0,80}?\bbefore\b"
+    r"|\bask\s+(?:the\s+)?[\w'-]+(?:\s+[\w'-]+){0,3}?\s+to\s+(?:decide|choose|pick|approve|confirm\s+whether)\b"
+    r"|\b(?:ask|check\s+with)\s+(?:the\s+)?(?:stakeholder|approver|owner|admin|product\s+team)\s+(?:for|to\s+give)\s+(?:the\s+)?(?:go-ahead|approval|permission)\b",
+    re.IGNORECASE,
+)
+
+
+def gate_action_warnings(demo: object) -> list[str]:
+    """Advisory warnings when an action reads like a human gate or decision, not a demo check."""
+    if not isinstance(demo, dict) or not isinstance(demo.get("actions"), list):
+        return []
+    out: list[str] = []
+    for action in demo["actions"]:
+        if not isinstance(action, dict) or not isinstance(action.get("summary"), str):
+            continue
+        m = _GATE_IN_ACTION.search(action["summary"])
+        if m:
+            out.append(
+                f"demo {demo.get('demo')} action {action.get('id')}: {m.group(0).strip()!r} reads like a human "
+                "approval, coordination step, or decision rather than proof of completed work. A demo shows work "
+                "that is already done; record approvals, decisions and manual steps in the demo's human_steps[] instead"
+            )
+    return out
+
+
+def _check_human_steps(did: str, demo: dict, errors: list[str]) -> None:
+    steps = demo.get("human_steps")
+    if steps is None:
+        return
+    if not isinstance(steps, list):
+        errors.append(f"demo {did} human_steps must be a list")
+        return
+    seen: set[str] = set()
+    for index, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            errors.append(f"demo {did} human_steps entry {index} must be an object")
+            continue
+        extra = set(step) - _HUMAN_STEP_KEYS
+        if extra:
+            errors.append(f"demo {did} human step {index} has unknown fields: {', '.join(sorted(extra))}")
+        for req in ("id", "kind", "when", "summary"):
+            if req not in step:
+                errors.append(f"demo {did} human step {index} is missing {req!r}")
+        sid = step.get("id")
+        label = sid if isinstance(sid, str) else f"entry {index}"
+        if "id" in step:
+            if not isinstance(sid, str) or not _SLUG.fullmatch(sid):
+                errors.append(f"demo {did} has a human step with invalid slug id {sid!r}")
+            elif sid in seen:
+                errors.append(f"human step {sid} is used twice on demo {did}")
+            else:
+                seen.add(sid)
+        if "kind" in step and step.get("kind") not in _HUMAN_STEP_KINDS:
+            errors.append(f"demo {did} human step {label} kind must be 'approval', 'decision', or 'manual-action'")
+        if "when" in step and step.get("when") not in _HUMAN_STEP_WHENS:
+            errors.append(f"demo {did} human step {label} when must be 'before' or 'if-needed'")
+        if "summary" in step:
+            summ = step.get("summary")
+            if not isinstance(summ, str) or not 10 <= len(summ) <= 300:
+                errors.append(f"demo {did} human step {label} summary must be a string of 10 to 300 characters")
+        if "reason" in step:
+            reason = step.get("reason")
+            if not isinstance(reason, str) or not 5 <= len(reason) <= 300:
+                errors.append(f"demo {did} human step {label} reason must be a string of 5 to 300 characters")
+        if "owner" in step:
+            owner = step.get("owner")
+            if not isinstance(owner, str) or not 1 <= len(owner) <= 80:
+                errors.append(f"demo {did} human step {label} owner must be a string of 1 to 80 characters")
+
 _ACTION_KEYS = {"id", "summary", "driver", "execution", "surfaces", "intervention", "ambiguous", "human_eyes"}
 _APPROVAL_KEYS = {"required", "state", "approver"}
 _LANE_KEYS = {"id", "kind", "name", "span", "span_label"}
@@ -245,6 +327,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 errors.append(f"demo {did} acceptance_criteria must be a list of strings")
         if "status_tone" in demo and demo["status_tone"] not in ("success", "warning", "danger", "accent", "neutral"):
             errors.append(f"demo {did} status_tone must be success, warning, danger, accent, or neutral")
+        _check_human_steps(did, demo, errors)
 
         actions = demo.get("actions")
         if not isinstance(actions, list) or not actions:
@@ -438,6 +521,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             warnings.append(f"story {ref} appears in {count} demos: consider splitting it")
     for demo in demos:
         warnings.extend(demo_warnings(demo))
+        warnings.extend(gate_action_warnings(demo))
 
     if "shared_contract" in data:
         sc = data["shared_contract"]

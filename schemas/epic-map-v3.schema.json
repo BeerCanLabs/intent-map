@@ -342,6 +342,57 @@
                 }
               }
             }
+          },
+          "human_steps": {
+            "type": "array",
+            "description": "Optional human gates and actions around this demo that are not proof that the work is done: approvals to start work, human decisions or coordination, and manual actions an agent cannot perform. These never change the demo's DETERMINISTIC/INTERACTIVE classification, which is derived from actions[] only.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "when",
+                "summary"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/slug"
+                },
+                "kind": {
+                  "enum": [
+                    "approval",
+                    "decision",
+                    "manual-action"
+                  ],
+                  "description": "approval: a person gives the go-ahead before risky or irreversible work runs. decision: a person chooses or coordinates something (for example a maintenance window or which identity to use). manual-action: a person must do work an agent cannot do (for example a UI-only or elevated confirmation, a missing permission scope, or a step in an external system)."
+                },
+                "when": {
+                  "enum": [
+                    "before",
+                    "if-needed"
+                  ],
+                  "description": "before: a precondition or gate for this demo's work. if-needed: a conditional fallback or escalation."
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 300
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Why a person is needed (for example why an agent cannot do it) or what triggers an if-needed step."
+                },
+                "owner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "Role label, such as 'Repository admin', 'Release approver' or 'Stakeholder'."
+                }
+              }
+            }
           }
         }
       }

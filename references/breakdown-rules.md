@@ -18,6 +18,26 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 | "Write allowlist parser" | "Define the ship boundary" |
 | "Update unit tests" | "Neutralize test fixtures & pass full suite" |
 
+## 2b. A Demo Shows Work Done; It Is Not Where Work Is Done
+A demo is **not** the place where work is done; it is where completed work is **demonstrated as done**. Its `actions[]` are the checks that prove the finished outcome. Four human touchpoints look similar but mean different things:
+
+1. **Verifying completed work** — a person checks the finished result with their own eyes or in a UI. This is a demo action: put it in `actions[]`, and it makes the demo `INTERACTIVE`.
+2. **Final sign-off on the completed epic** — a stakeholder confirms the whole epic after reading the verification summary. This belongs in `closure.confirm`. Do not repeat it as a trailing "show the stakeholder the results" action in the last demo.
+3. **Approval to start work, or a human decision / coordination** — a person gives the go-ahead before risky or irreversible work runs, or chooses or coordinates something (a maintenance window, which identity to use). Record it in the demo's `human_steps[]` with `kind: "approval"` or `kind: "decision"`.
+4. **Human action required where agents cannot act** — an elevated or UI-only confirmation, a missing permission scope, or a step in an external system. Record it in `human_steps[]` with `kind: "manual-action"`.
+
+A human sign-off on completed work (1 or 2) is not the same as human approval to do work (3) or human intervention required where agents cannot act (4). `human_steps[]` never changes the `DETERMINISTIC` / `INTERACTIVE` classification, which comes from `actions[]` only.
+
+Example, from a fictional payment-service cutover:
+
+| Instead of putting this in `actions[]` | Record it as |
+|---|---|
+| "Get explicit approval to transfer ledger ownership" | `human_steps[]`: `kind: "approval"`, `when: "before"` |
+| "Agree the maintenance window with the support team" | `human_steps[]`: `kind: "decision"`, `when: "before"` |
+| "Confirm the transfer in the admin console if an elevated confirmation is required" | `human_steps[]`: `kind: "manual-action"`, `when: "if-needed"` |
+| "Show the stakeholder the verification results and runbook" (last demo) | Nothing new: covered by `closure.confirm` |
+| "Open the merchant portal in a browser and confirm recent receipts render correctly" | Stays in `actions[]` (human verification of completed work, `INTERACTIVE`) |
+
 ## 3. Required Demo Fields
 - `title`: 3–6 words, scannable on a card
 - `value_statement`: Why this demo matters to the user/adopter
@@ -25,6 +45,7 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 - `observable`: Step-by-step description of **what you should expect from this demo**. For `INTERACTIVE` demos, explicitly name the **human action** (click, type, open) and the **screen/UI surface**.
 - `actions[]`: Concrete list of 6-field action objects: `{ id, summary, driver, execution, surfaces, intervention }` (`driver`: `harness-driven` | `human-driven`; `execution`: `DETERMINISTIC` | `INTERACTIVE`; `surfaces`: subset of `api`, `config`, `ui`, `console`, `badge`, `message`, `display`; `intervention`: `none` | `person`; optional `ambiguous`, `human_eyes`).
 - Optional but strongly recommended: `sample_output` (verbatim CLI output, API JSON, or UI state walkthrough) and `acceptance_criteria[]`.
+- Optional: `human_steps[]`, a list of `{ id, kind, when, summary, reason?, owner? }` entries for approvals, decisions and manual actions around the demo (see section 2b). `id`s must be unique within the demo.
 
 ## 4. Behavioral Edges & Shared Contracts
 - Every edge has `label` (short noun phrase) and `intent` (why the downstream demo depends on the upstream demo's behavior).

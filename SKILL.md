@@ -82,6 +82,8 @@ Before drawing anything, extract:
 
 Every card on an Epic Map is a **Demonstration** — something a stakeholder can actually watch run or click through, NOT an internal task or code layer.
 
+**A demo is NOT where work is done; it is where completed work is demonstrated as done.** `actions[]` lists only the checks that prove the finished outcome. Human touchpoints that are not proof of completed work belong elsewhere (see "Human touchpoints" below).
+
 For every Demo, write:
 - `title`: Short, scannable title (ideally 3–6 words)
 - `value_statement`: Plain-language reason this demo matters to the user/client
@@ -106,6 +108,33 @@ For every Demo, write:
   - `execution`: `"DETERMINISTIC"` | `"INTERACTIVE"` (must match `core/classify.py`)
   - `surfaces`: non-empty list from `["api", "config", "ui", "display", "badge", "console", "message"]`
   - `intervention`: `"none"` | `"person"` (optional booleans: `ambiguous`, `human_eyes`)
+- `human_steps[]` *(optional)*: Human gates and actions around this demo that are **not** proof of completed work. Each entry is `{ id, kind, when, summary }` plus optional `reason` and `owner`:
+  ```json
+  {
+    "id": "d3-h1",
+    "kind": "approval",
+    "when": "before",
+    "summary": "Give explicit approval to transfer ledger ownership to the payments platform team",
+    "reason": "The transfer is hard to reverse.",
+    "owner": "Release approver"
+  }
+  ```
+  - `kind`: `"approval"` (a person gives the go-ahead before risky or irreversible work runs) | `"decision"` (a person chooses or coordinates something, such as a maintenance window or which identity to use) | `"manual-action"` (a person must do work an agent cannot do, such as a UI-only or elevated confirmation, a missing permission scope, or a step in an external system)
+  - `when`: `"before"` (a precondition or gate) | `"if-needed"` (a conditional fallback or escalation)
+  - `reason` *(optional)*: why a person is needed, or what triggers an `if-needed` step. `owner` *(optional)*: a role label such as `"Release approver"`.
+  - `human_steps[]` **never** changes the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+
+### Human touchpoints: four different things
+Keep these four apart instead of turning every human involvement into an `INTERACTIVE` action:
+
+| Touchpoint | Where it goes | Effect on classification |
+|---|---|---|
+| A person verifies **completed** work with their own eyes or in a UI (for example "Open the merchant portal in a browser and confirm recent receipts render correctly") | `actions[]` | Makes the demo `INTERACTIVE` |
+| Final sign-off on the **completed epic** | `closure.confirm` | None on demos |
+| Approval to **start** work, or a human decision / coordination step | `human_steps[]` with `kind: "approval"` or `"decision"` | None |
+| Human **action** required where agents cannot act (elevated or UI-only step, missing permission scope, external system) | `human_steps[]` with `kind: "manual-action"` | None |
+
+Do not add a trailing "show the stakeholder the results" action to the last demo: the final sign-off already lives in `closure.confirm`. `validate` warns (without failing) when an `actions[]` entry reads like a pre-work approval, coordination step, or decision, such as "get ... approval", "explicit approval", "agree ... before", or "ask ... to decide".
 
 See `references/breakdown-rules.md` for good vs. bad demo examples.
 
@@ -192,6 +221,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
    - Are the **dependencies / edges** right (missing, wrong direction, wrong intent)?
    - Should any **value statement**, walkthrough, sample output or acceptance criteria be reworded?
    - Are the **shared contract** entries correct and complete?
+   - Are **human gates & actions** (approvals, decisions, manual steps) recorded in `human_steps[]` rather than inside demo `actions[]`?
 2. **Patch only what changed.** Apply the feedback to the existing JSON, editing ONLY the affected slices, demos, edges, contracts or text. Preserve every untouched slice, demo and ID exactly as it was (do not renumber or rename stable `id`s).
 3. **Re-derive when dependencies change.** If edges, lanes or demo placement changed, run
    ```bash

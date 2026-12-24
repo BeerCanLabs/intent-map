@@ -308,11 +308,14 @@ def _compute_grid_layout(
             title_lines = wrap_text(it[title_key], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=6)
             card_h = CARD_PAD_TOP + CARD_HEADER_H + 6 + len(title_lines) * TITLE_LINE_H + CARD_PAD_BOTTOM
             card_h = max(card_h, min_card_h)
+            human_rows = human_tag_rows(human_step_tags(it), inner_w) if kind == "epic-map" else []
+            card_h += human_rows_height(len(human_rows))
             card_layout[it["id"]] = {
                 item_key: it,
                 "w": card_w,
                 "h": card_h,
                 "title_lines": title_lines,
+                "human_rows": human_rows,
                 "color": lane_colors[lid],
             }
 
@@ -572,3 +575,63 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
         show_pills=show_pills,
         show_title=show_title,
     )
+
+
+# Human gates & actions markers (demos[].human_steps). These are secondary tags placed on their
+# own row under the card title, visually separate from the DETERMINISTIC / INTERACTIVE pill.
+HUMAN_KIND_ORDER = ("approval", "decision", "manual-action")
+HUMAN_KIND_TAG = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL"}
+HUMAN_TAG_FONT = 8.5
+HUMAN_TAG_H = 15
+HUMAN_TAG_GAP = 4
+HUMAN_ROW_GAP = 7
+
+
+def human_steps_of(demo: object) -> list[dict]:
+    """Valid-looking human step objects of a demo (empty when absent)."""
+    if not isinstance(demo, dict) or not isinstance(demo.get("human_steps"), list):
+        return []
+    return [h for h in demo["human_steps"] if isinstance(h, dict)]
+
+
+def human_step_tags(demo: object) -> list[tuple[str, str]]:
+    """Return [(kind, label)] compact tags, one per kind present, in a fixed order.
+
+    A single step of a kind reads "APPROVAL"; several read "2 APPROVALS".
+    """
+    steps = human_steps_of(demo)
+    out: list[tuple[str, str]] = []
+    for kind in HUMAN_KIND_ORDER:
+        n = sum(1 for h in steps if h.get("kind") == kind)
+        if n:
+            tag = HUMAN_KIND_TAG[kind]
+            out.append((kind, tag if n == 1 else f"{n} {tag}S"))
+    unknown = [h for h in steps if h.get("kind") not in HUMAN_KIND_ORDER]
+    if unknown and not out:
+        out.append(("manual-action", "HUMAN"))
+    return out
+
+
+def human_tag_width(label: str) -> float:
+    return approx_text_w(label, font_size=HUMAN_TAG_FONT, bold=True) + 12
+
+
+def human_tag_rows(tags: list[tuple[str, str]], inner_w: float) -> list[list[tuple[str, str]]]:
+    """Pack tags into rows that fit the card's inner width."""
+    rows: list[list[tuple[str, str]]] = []
+    cur: list[tuple[str, str]] = []
+    used = 0.0
+    for kind, label in tags:
+        w = human_tag_width(label)
+        if cur and used + HUMAN_TAG_GAP + w > inner_w:
+            rows.append(cur)
+            cur, used = [], 0.0
+        used += (HUMAN_TAG_GAP if cur else 0) + w
+        cur.append((kind, label))
+    if cur:
+        rows.append(cur)
+    return rows
+
+
+def human_rows_height(n_rows: int) -> int:
+    return (HUMAN_ROW_GAP + n_rows * HUMAN_TAG_H + (n_rows - 1) * 3) if n_rows else 0
