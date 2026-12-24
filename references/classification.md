@@ -54,6 +54,7 @@ A demo is **not** where work is done; it is where completed work is **demonstrat
 - A person verifying completed work with their own eyes or in a UI is an `actions[]` entry and makes the demo `INTERACTIVE`.
 - The final sign-off on the completed epic is `closure.confirm`, not a trailing action on the last demo.
 - An approval to start work, or a human decision or coordination step, goes in `human_steps[]` (`kind: "approval"` or `"decision"`).
+- A plan-level decision that must be answered before the map itself is approved, such as agreeing a freeze window, a fallback identity policy, or a scope boundary, goes in the root-level `upfront_decisions[]`, not in a demo's `human_steps[]`.
 - A human action an agent cannot perform (elevated or UI-only confirmation, missing permission scope, external system step) goes in `human_steps[]` (`kind: "manual-action"`).
 
 `demo_execution` reads `actions[]` only, so `human_steps[]` never turns a `DETERMINISTIC` demo into an `INTERACTIVE` one. `validate` emits a non-blocking warning when an `actions[]` summary reads like a pre-work approval, coordination step, or decision (for example "get ... approval", "explicit approval", "agree ... before", "ask ... to decide"); genuine verification wording such as "approve the rendered layout" or "confirm the badge looks right" is not flagged.

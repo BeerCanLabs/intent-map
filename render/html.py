@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from html import escape
 from core.classify import demo_execution
+from render.layout import is_skipped_acceptance as _skipped
 from render.svg import render_svg
 from render.theme import resolve_theme
 
@@ -139,7 +140,7 @@ _INTERACTIVE_JS = r"""
     var humanSteps = Array.isArray(demo.human_steps) ? demo.human_steps.filter(function (h) { return h && typeof h === "object"; }) : [];
     var humanHtml = "";
     if (humanSteps.length) {
-      var kindLabel = { "approval": "Approval", "decision": "Decision", "manual-action": "Manual action" };
+      var kindLabel = { "approval": "Approval", "decision": "Decision", "manual-action": "Manual action", "acceptance": "Acceptance" };
       var whenLabel = { "before": "Hard stop \u00b7 Before", "if-needed": "If needed" };
       var verifyItems = (demo.actions || []).map(function (a) {
         return '<li><span class="hs-badge hs-exec">' + esc(a.execution || "") + '</span> ' + esc(a.summary) + '</li>';
@@ -147,12 +148,14 @@ _INTERACTIVE_JS = r"""
       var stepItems = humanSteps.map(function (h) {
         var k = String(h.kind || "");
         var w = String(h.when || "");
+        var skipped = k === "acceptance" && h.skippable === true;
         var extra = "";
         if (h.reason) extra += '<span class="hs-meta"><strong>Why:</strong> ' + esc(h.reason) + '</span>';
+        if (skipped && h.risk_acknowledged) extra += '<span class="hs-meta hs-risk"><strong>Risk acknowledged:</strong> ' + esc(h.risk_acknowledged) + '</span>';
         if (h.owner) extra += '<span class="hs-meta"><strong>Owner:</strong> ' + esc(h.owner) + '</span>';
         return '<li class="hs-item"><span class="hs-badges">' +
           '<span class="hs-badge hs-kind hs-kind-' + esc(k) + '">' + esc(kindLabel[k] || k) + '</span>' +
-          '<span class="hs-badge hs-when ' + (w === "before" ? "hs-hard" : "hs-cond") + '">' + esc(whenLabel[w] || w) + '</span></span>' +
+          '<span class="hs-badge hs-when ' + (skipped ? "hs-skipped" : (w === "before" ? "hs-hard" : "hs-cond")) + '">' + esc(skipped ? "Skipped \u00b7 risk acknowledged" : (whenLabel[w] || w)) + '</span></span>' +
           '<span class="hs-summary">' + esc(h.summary) + '</span>' + extra + '</li>';
       }).join("");
       humanHtml =
@@ -328,6 +331,34 @@ _INTERACTIVE_JS = r"""
     });
   });
 
+  function highlightUpfront(code) {
+    var row = code ? document.getElementById("upfront-" + code) : null;
+    Array.prototype.slice.call(document.querySelectorAll(".upfront-row.is-highlighted")).forEach(function (r) { r.classList.remove("is-highlighted"); });
+    if (row) row.classList.add("is-highlighted");
+  }
+  Array.prototype.slice.call(document.querySelectorAll("a.decision-tag-link")).forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      var tag = a.querySelector(".decision-tag");
+      var code = tag ? tag.getAttribute("data-upfront-code") : "";
+      var target = (code && document.getElementById("upfront-" + code)) || document.getElementById("upfront-decisions");
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "center" });
+      highlightUpfront(code);
+    });
+  });
+  Array.prototype.slice.call(document.querySelectorAll(".upfront-demo-link")).forEach(function (g) {
+    function go(ev) {
+      ev.stopPropagation();
+      var target = cardById(g.getAttribute("data-demo-id"));
+      if (!target) return;
+      if (selectedId !== target.getAttribute("data-card-id")) selectCard(target);
+      if (target.scrollIntoView) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    g.addEventListener("click", go);
+    g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(ev); } });
+  });
+
   function openFromMarker(markerEl) {
     var target = cardById(markerEl.getAttribute("data-card-id"));
     if (!target) return;
@@ -363,6 +394,8 @@ _INTERACTIVE_JS = r"""
     if (ev.target.closest && ev.target.closest(".map-card")) return;
     if (ev.target.closest && ev.target.closest(".hs-demo-link")) return;
     if (ev.target.closest && ev.target.closest(".human-marker")) return;
+    if (ev.target.closest && ev.target.closest(".upfront-demo-link")) return;
+    if (ev.target.closest && ev.target.closest(".decision-tag-link")) return;
     clearSelection(false);
   });
 })();
@@ -482,7 +515,7 @@ def render_html(
 
     human_html = ""
     if kind == "epic-map":
-        kind_labels = {"approval": "Approval", "decision": "Decision", "manual-action": "Manual action"}
+        kind_labels = {"approval": "Approval", "decision": "Decision", "manual-action": "Manual action", "acceptance": "Acceptance"}
         when_labels = {"before": "Hard stop \u00b7 Before", "if-needed": "If needed"}
         hrows = []
         for d in sorted((d for d in enriched.get("demos") or [] if isinstance(d, dict)), key=lambda d: d.get("demo") or 0):
@@ -501,9 +534,12 @@ def render_html(
                     f'aria-label="Open details for Demo {escape(str(d.get("demo", "")))}">Demo {escape(str(d.get("demo", "")))}</button>'
                     f'<span class="hs-demo-name">{escape(str(d.get("name", "")))}</span></td>'
                     f'<td><span class="hs-badge hs-kind hs-kind-{escape(k)}">{escape(kind_labels.get(k, k))}</span></td>'
-                    f'<td><span class="hs-badge hs-when {"hs-hard" if w == "before" else "hs-cond"}">{escape(when_labels.get(w, w))}</span></td>'
+                    f'<td><span class="hs-badge hs-when {"hs-skipped" if _skipped(h) else ("hs-hard" if w == "before" else "hs-cond")}">'
+                    f'{escape("Skipped \u00b7 risk acknowledged" if _skipped(h) else when_labels.get(w, w))}</span></td>'
                     f'<td class="hs-needed">{escape(str(h.get("summary") or ""))}'
                     + (f'<span class="hs-reason">{escape(str(h["reason"]))}</span>' if h.get("reason") else "")
+                    + (f'<span class="hs-reason hs-risk"><strong>Risk acknowledged:</strong> {escape(str(h["risk_acknowledged"]))}</span>'
+                       if _skipped(h) and h.get("risk_acknowledged") else "")
                     + "</td>"
                     f'<td>{escape(str(owner)) if owner else "<span class=\"hs-none\">&mdash;</span>"}</td>'
                     "</tr>"
@@ -958,6 +994,11 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   color: #FFFFFF;
   font-weight: 800;
 }}
+.hs-when.hs-skipped {{ border-style: solid; border-color: var(--text-muted); background: var(--surface); color: var(--text); font-weight: 700; }}
+.decision-tag-link, .upfront-demo-link {{ cursor: pointer; }}
+.upfront-row.is-highlighted .upfront-code {{ stroke-width: 3; }}
+.upfront-row.is-highlighted {{ filter: drop-shadow(0 0 4px rgba(180, 83, 9, 0.9)); }}
+.upfront-row.is-highlighted text {{ text-decoration: underline; }}
 .hs-when.hs-cond {{
   background: var(--surface);
   border: 1.4px dashed #B45309;

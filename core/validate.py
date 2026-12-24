@@ -16,7 +16,7 @@ _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|
 
 _V3_KEYS = {
     "kind", "template", "version", "epic", "approval", "stories",
-    "lanes", "phases", "demos", "edges", "shared_contract", "closure",
+    "lanes", "phases", "demos", "edges", "shared_contract", "closure", "upfront_decisions",
 }
 _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
@@ -24,9 +24,104 @@ _DEMO_KEYS = {
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
     "stories", "actions", "human_steps",
 }
-_HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner"}
-_HUMAN_STEP_KINDS = ("approval", "decision", "manual-action")
+_HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged"}
+_HUMAN_STEP_KINDS = ("approval", "decision", "manual-action", "acceptance")
 _HUMAN_STEP_WHENS = ("before", "if-needed")
+_UPFRONT_KEYS = {"id", "question", "why_needed", "options", "owner", "status", "answer", "code", "applies_to"}
+_UPFRONT_STATUSES = ("open", "answered")
+
+
+def upfront_decision_status(item: dict) -> str:
+    """Status of an upfront decision; omitted status means 'open'."""
+    return "answered" if item.get("status") == "answered" else "open"
+
+
+def _check_upfront_decisions(data: dict, errors: list[str], warnings: list[str], demo_ids: set[str] | None = None) -> None:
+    """Validate root-level upfront_decisions[] and emit advisory approval warnings."""
+    items = data.get("upfront_decisions")
+    if items is None:
+        return
+    if not isinstance(items, list):
+        errors.append("upfront_decisions must be a list")
+        return
+    seen: set[str] = set()
+    open_count = 0
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            errors.append(f"upfront_decisions entry {index} must be an object")
+            continue
+        extra = set(item) - _UPFRONT_KEYS
+        if extra:
+            errors.append(f"upfront decision {index} has unknown fields: {', '.join(sorted(extra))}")
+        for req in ("id", "question"):
+            if req not in item:
+                errors.append(f"upfront decision {index} is missing {req!r}")
+        did = item.get("id")
+        label = did if isinstance(did, str) else f"entry {index}"
+        if "id" in item:
+            if not isinstance(did, str) or not _SLUG.fullmatch(did):
+                errors.append(f"upfront_decisions has an entry with invalid slug id {did!r}")
+            elif did in seen:
+                errors.append(f"upfront decision {did} is listed twice")
+            else:
+                seen.add(did)
+        if "question" in item:
+            q = item.get("question")
+            if not isinstance(q, str) or not 10 <= len(q) <= 300:
+                errors.append(f"upfront decision {label} question must be a string of 10 to 300 characters")
+        if "why_needed" in item:
+            why = item.get("why_needed")
+            if not isinstance(why, str) or not 5 <= len(why) <= 300:
+                errors.append(f"upfront decision {label} why_needed must be a string of 5 to 300 characters")
+        if "options" in item:
+            opts = item.get("options")
+            if not isinstance(opts, list) or not 2 <= len(opts) <= 6:
+                errors.append(f"upfront decision {label} options must be a list of 2 to 6 choices")
+            else:
+                for opt in opts:
+                    if not isinstance(opt, str) or not 1 <= len(opt) <= 120:
+                        errors.append(f"upfront decision {label} options must be strings of 1 to 120 characters")
+                        break
+        if "owner" in item:
+            owner = item.get("owner")
+            if not isinstance(owner, str) or not 1 <= len(owner) <= 80:
+                errors.append(f"upfront decision {label} owner must be a string of 1 to 80 characters")
+        if "status" in item and item.get("status") not in _UPFRONT_STATUSES:
+            errors.append(f"upfront decision {label} status must be 'open' or 'answered'")
+        if "answer" in item:
+            ans = item.get("answer")
+            if not isinstance(ans, str) or not 1 <= len(ans) <= 300:
+                errors.append(f"upfront decision {label} answer must be a string of 1 to 300 characters")
+        if "code" in item:
+            code = item.get("code")
+            if not isinstance(code, str) or not re.fullmatch(r"D[1-9][0-9]{0,2}", code):
+                errors.append(f"upfront decision {label} code must look like 'D1', 'D2', ...")
+        if "applies_to" in item:
+            applies = item.get("applies_to")
+            if not isinstance(applies, list) or not applies:
+                errors.append(f"upfront decision {label} applies_to must be a non-empty list of demo ids")
+            else:
+                for ref in applies:
+                    if not isinstance(ref, str) or not _SLUG.fullmatch(ref):
+                        errors.append(f"upfront decision {label} applies_to entries must be demo id slugs")
+                    elif demo_ids is not None and ref not in demo_ids:
+                        errors.append(f"upfront decision {label} applies_to {ref!r} is not a known demo id")
+        if upfront_decision_status(item) == "answered":
+            ans = item.get("answer")
+            if not isinstance(ans, str) or not ans.strip():
+                warnings.append(f"upfront decision {label} is marked answered but has no answer recorded")
+        else:
+            open_count += 1
+    approval = data.get("approval") if isinstance(data.get("approval"), dict) else {}
+    if open_count and approval.get("state") == "approved":
+        errors.append(
+            f"Epic is marked approved while {open_count} upfront decision(s) remain open: "
+            "every upfront decision must be answered before the map can be approved"
+        )
+    elif open_count:
+        warnings.append(
+            f"{open_count} upfront decision(s) remain open: every upfront decision must be answered before the map can be approved"
+        )
 
 # High-precision cues that an actions[] entry is a pre-work approval gate, coordination step, or
 # human decision instead of proof that the work is done. Advisory only: they never change the
@@ -62,7 +157,7 @@ def gate_action_warnings(demo: object) -> list[str]:
     return out
 
 
-def _check_human_steps(did: str, demo: dict, errors: list[str]) -> None:
+def _check_human_steps(did: str, demo: dict, errors: list[str], warnings: list[str] | None = None) -> None:
     steps = demo.get("human_steps")
     if steps is None:
         return
@@ -90,7 +185,7 @@ def _check_human_steps(did: str, demo: dict, errors: list[str]) -> None:
             else:
                 seen.add(sid)
         if "kind" in step and step.get("kind") not in _HUMAN_STEP_KINDS:
-            errors.append(f"demo {did} human step {label} kind must be 'approval', 'decision', or 'manual-action'")
+            errors.append(f"demo {did} human step {label} kind must be 'approval', 'decision', 'manual-action', or 'acceptance'")
         if "when" in step and step.get("when") not in _HUMAN_STEP_WHENS:
             errors.append(f"demo {did} human step {label} when must be 'before' or 'if-needed'")
         if "summary" in step:
@@ -105,6 +200,30 @@ def _check_human_steps(did: str, demo: dict, errors: list[str]) -> None:
             owner = step.get("owner")
             if not isinstance(owner, str) or not 1 <= len(owner) <= 80:
                 errors.append(f"demo {did} human step {label} owner must be a string of 1 to 80 characters")
+        if "skippable" in step and not isinstance(step.get("skippable"), bool):
+            errors.append(f"demo {did} human step {label} skippable must be true or false")
+        if "risk_acknowledged" in step:
+            risk = step.get("risk_acknowledged")
+            if not isinstance(risk, str) or not 5 <= len(risk) <= 300:
+                errors.append(f"demo {did} human step {label} risk_acknowledged must be a string of 5 to 300 characters")
+        if step.get("skippable") is True:
+            if step.get("kind") != "acceptance":
+                if warnings is not None:
+                    warnings.append(
+                        f"demo {did} human step {label} sets skippable on a {step.get('kind')} step; "
+                        "skippable only applies to acceptance steps"
+                    )
+            else:
+                risk = step.get("risk_acknowledged")
+                if not isinstance(risk, str) or not risk.strip():
+                    errors.append(
+                        f"demo {did} human step {label} is a skippable acceptance and must record risk_acknowledged"
+                    )
+
+
+def is_skipped_acceptance(step: object) -> bool:
+    """A skippable acceptance step does not stop the flow."""
+    return isinstance(step, dict) and step.get("kind") == "acceptance" and step.get("skippable") is True
 
 _ACTION_KEYS = {"id", "summary", "driver", "execution", "surfaces", "intervention", "ambiguous", "human_eyes"}
 _APPROVAL_KEYS = {"required", "state", "approver"}
@@ -211,6 +330,12 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append(f"approval has unknown fields: {', '.join(sorted(set(approval) - _APPROVAL_KEYS))}")
         if approval.get("state") not in ("proposed", "approved"):
             errors.append("approval.state must be 'proposed' or 'approved'")
+
+    _known_demo_ids = {
+        d.get("id") for d in (data.get("demos") if isinstance(data.get("demos"), list) else [])
+        if isinstance(d, dict) and isinstance(d.get("id"), str)
+    }
+    _check_upfront_decisions(data, errors, warnings, _known_demo_ids)
 
     lanes = data.get("lanes") if isinstance(data.get("lanes"), list) else []
     phases = data.get("phases") if isinstance(data.get("phases"), list) else []
@@ -327,7 +452,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 errors.append(f"demo {did} acceptance_criteria must be a list of strings")
         if "status_tone" in demo and demo["status_tone"] not in ("success", "warning", "danger", "accent", "neutral"):
             errors.append(f"demo {did} status_tone must be success, warning, danger, accent, or neutral")
-        _check_human_steps(did, demo, errors)
+        _check_human_steps(did, demo, errors, warnings)
 
         actions = demo.get("actions")
         if not isinstance(actions, list) or not actions:

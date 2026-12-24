@@ -119,15 +119,57 @@ For every Demo, write:
     "owner": "Release approver"
   }
   ```
-  - `kind`: `"approval"` (a person gives the go-ahead before risky or irreversible work runs) | `"decision"` (a person chooses or coordinates something, such as a maintenance window or which identity to use) | `"manual-action"` (a person must do work an agent cannot do, such as a UI-only or elevated confirmation, a missing permission scope, or a step in an external system)
+  - `kind`: `"approval"` (a person gives the go-ahead before risky or irreversible work runs) | `"decision"` (a person makes a call that comes up while the work runs; a plan-level decision that must be settled before the map is approved goes in `upfront_decisions[]` instead) | `"manual-action"` (a person must do work an agent cannot do, such as a UI-only or elevated confirmation, a missing permission scope, or a step in an external system) | `"acceptance"` (a person signs off that a result is acceptable before work moves on)
   - `when`: `"before"` (a precondition or gate) | `"if-needed"` (a conditional fallback or escalation)
   - `reason` *(optional)*: why a person is needed, or what triggers an `if-needed` step. `owner` *(optional)*: a role label such as `"Release approver"`.
+  - `skippable` *(optional boolean, default `false`)*: meaningful on `kind: "acceptance"`. A skippable acceptance does not stop the flow. `validate` warns when `skippable: true` is set on another kind.
+  - `risk_acknowledged` *(optional, 5-300 characters)*: the risk accepted when an acceptance is skipped. Required when `skippable: true`.
   - `human_steps[]` **never** changes the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+
+- `upfront_decisions[]` *(optional, root level)*: Decisions that must be answered before the map is approved. Each entry is `{ id, question }` plus optional `why_needed`, `options`, `owner`, `status`, `answer`, `code`, and `applies_to`:
+  ```json
+  {
+    "id": "agree-freeze-window",
+    "question": "Which maintenance window should freeze ledger writes during the cutover?",
+    "why_needed": "The window affects merchant support staffing and must be agreed before the plan is approved.",
+    "options": ["Saturday 01:00-03:00 UTC", "Sunday 02:00-04:00 UTC"],
+    "owner": "Operations lead",
+    "status": "answered",
+    "answer": "Sunday 02:00-04:00 UTC",
+    "applies_to": ["d2"]
+  }
+  ```
+  - `id`: unique slug within `upfront_decisions[]`. `question`: 10-300 characters.
+  - `why_needed` *(optional)*: why it must be settled before approval. `options` *(optional)*: 2-6 choices. `owner` *(optional)*: a role label.
+  - `status` *(optional)*: `"open"` (the default) or `"answered"`. `answer` *(optional)*: the recorded answer.
+  - `code` *(optional)*: display code such as `"D1"`. When omitted, decisions are numbered `D1`, `D2`, ... in array order.
+  - `applies_to` *(optional)*: a non-empty list of demo ids (each must exist in `demos[].id`) naming the demos where the decision is carried out.
+  - `validate` warns, without failing, when a decision is `"answered"` but has no answer, and when any upfront decision is still open while the map is not yet approved. When `approval.state` is `"approved"` and any upfront decision is still open, `validate` fails with an error, because every upfront decision must be answered before the map can be approved.
+  - The renderer draws an **Upfront Decisions** decision table inside the map, below the INTENT block and above the Phase 1 headers, with columns `#` (`D1`, `D2`, ...), `Status` (`OPEN` / `ANSWERED`), `Decision`, `Applies to` (demo links), `Answer`, and `Owner`, plus a header pill such as `2 open upfront` or `2/2 upfront answered`.
+  - On each demo named in `applies_to`, an **answered** decision shows a crisp `D1` tag on the card, with no stop-gate. An **open** decision shows a muted dashed `D1?` tag there. In HTML, clicking a tag scrolls to that decision's row and highlights it. Maps without `upfront_decisions[]` render exactly as before.
 
 **How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the `DETERMINISTIC` / `INTERACTIVE` pill.
 - `when: "before"` steps are **hard stops**. Each demo with one or more of them gets one bold amber stop-gate (pause icon plus `APPROVAL`, `DECISION`, `MANUAL`, or `N STOPS`) on the flow line just before the card: on the incoming arrow for a single dependency, between the join dot and the card for a merge target, or on a short entry stub at the left edge when the demo has no incoming edge (typically Phase 1).
+- A default (`skippable` false or omitted) `acceptance` with `when: "before"` is a hard stop too, drawn as an `ACCEPTANCE` stop-gate.
+- An `acceptance` with `skippable: true` draws **no** stop-gate and no marker, so work flows straight through. It still appears in the demo tray and the **Human Gates & Actions** table with a `Skipped · risk acknowledged` badge and its `risk_acknowledged` note, and the header counts it separately (for example `1 skipped risk`), not as a hard stop.
 - `when: "if-needed"` steps are **conditional**. They do not block the arrow; they appear as a dashed amber marker hanging below the card (`if needed · manual`, or `if needed · N` for several), meaning work pauses only if triggered.
 - When a map has any `human_steps[]`, the header shows a stoppage count next to the legend, such as `3 hard stops · 4 if needed` (either half is omitted when zero). In HTML it links to the **Human Gates & Actions** table.
+
+### The four layers of an intent map
+An intent map separates four kinds of content. Keep each one in its own place:
+
+1. **Upfront decisions (`upfront_decisions[]`)** are answered *before* the map itself is approved: plan-level coordination, freeze or maintenance windows, fallback or identity policies, and scope boundaries.
+2. **Stop-the-line gates and fallbacks (`human_steps[]`)** happen *during* execution: hard stops (`when: "before"`, such as explicit approval right before an irreversible transfer) and conditional escalations (`when: "if-needed"`, such as an elevated UI-only or sudo fallback).
+3. **Demos (`actions[]`)** are strictly where *completed* work is demonstrated as done, classified `DETERMINISTIC` or `INTERACTIVE`.
+4. **Epic closure (`closure.check` + `closure.confirm`)** is the final check and the human sign-off for the whole epic.
+
+**Rule:** never place a plan-level or pre-transfer coordination decision, such as agreeing a freeze window, as a Phase 1 stop-gate on a read-only demo. It must be answered before anyone approves the map, so it belongs in `upfront_decisions[]`.
+
+**Rule:** a decision whose required input comes from a **prior demo's output** is not an upfront `D`-number decision. It is an in-line stop-the-line moment: record it in that demo's `human_steps[]` with `kind: "decision"` and `when: "before"` (or `"if-needed"` when it only arises conditionally). It renders on the flow line as a stop-gate, or as a dashed if-needed marker.
+
+**Rule:** human actions that agents cannot perform because they lack access or permission, such as installing an app or completing an elevated console prompt, stay in-line stop-the-line moments (`human_steps[]`, `kind: "manual-action"`). A required human action with `when: "before"` always sits on the flow line as a stop-gate; an `if-needed` fallback sits below the card as a dashed conditional marker.
+
+**Rule:** acceptance is the third kind of in-line human moment. A required acceptance pauses the flow at an `ACCEPTANCE` stop-gate until a person signs off. A skippable acceptance lets work continue, but its acknowledged risk stays visible in the tray and table.
 
 ### Human touchpoints: four different things
 Keep these four apart instead of turning every human involvement into an `INTERACTIVE` action:
@@ -136,7 +178,8 @@ Keep these four apart instead of turning every human involvement into an `INTERA
 |---|---|---|
 | A person verifies **completed** work with their own eyes or in a UI (for example "Open the merchant portal in a browser and confirm recent receipts render correctly") | `actions[]` | Makes the demo `INTERACTIVE` |
 | Final sign-off on the **completed epic** | `closure.confirm` | None on demos |
-| Approval to **start** work, or a human decision / coordination step | `human_steps[]` with `kind: "approval"` or `"decision"` | None |
+| Approval to **start** work, or a human decision during execution | `human_steps[]` with `kind: "approval"` or `"decision"` | None |
+| A plan-level decision that must be settled **before the map is approved** (freeze window, fallback identity policy, scope boundary) | `upfront_decisions[]` | None |
 | Human **action** required where agents cannot act (elevated or UI-only step, missing permission scope, external system) | `human_steps[]` with `kind: "manual-action"` | None |
 
 Do not add a trailing "show the stakeholder the results" action to the last demo: the final sign-off already lives in `closure.confirm`. `validate` warns (without failing) when an `actions[]` entry reads like a pre-work approval, coordination step, or decision, such as "get ... approval", "explicit approval", "agree ... before", or "ask ... to decide".
@@ -227,6 +270,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
    - Should any **value statement**, walkthrough, sample output or acceptance criteria be reworded?
    - Are the **shared contract** entries correct and complete?
    - Are **human gates & actions** (approvals, decisions, manual steps) recorded in `human_steps[]` rather than inside demo `actions[]`?
+   - Are **upfront decisions** that must be answered before the map is approved (freeze windows, fallback identity policies, scope boundaries) recorded in `upfront_decisions[]` rather than as a Phase 1 stop-gate?
 2. **Patch only what changed.** Apply the feedback to the existing JSON, editing ONLY the affected slices, demos, edges, contracts or text. Preserve every untouched slice, demo and ID exactly as it was (do not renumber or rename stable `id`s).
 3. **Re-derive when dependencies change.** If edges, lanes or demo placement changed, run
    ```bash

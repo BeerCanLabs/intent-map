@@ -291,7 +291,7 @@ def _compute_grid_layout(
     if kind == "epic-map":
         for it in items:
             steps = human_steps_of(it)
-            before = [h for h in steps if h.get("when") == "before"]
+            before = [h for h in steps if h.get("when") == "before" and not is_skipped_acceptance(h)]
             if before:
                 label = stop_gate_label(before)
                 gate_info[it["id"]] = {"before": before, "label": label, "w": stop_gate_width(label)}
@@ -371,17 +371,29 @@ def _compute_grid_layout(
             title_lines = wrap_text(it[title_key], inner_w, font_size=TITLE_FONT_SIZE, bold=True, max_lines=6)
             card_h = CARD_PAD_TOP + CARD_HEADER_H + 6 + len(title_lines) * TITLE_LINE_H + CARD_PAD_BOTTOM
             card_h = max(card_h, min_card_h)
+            dtags = upfront_tags_by_demo(doc).get(it["id"], []) if kind == "epic-map" else []
+            if dtags:
+                tag_need = sum(dtag_width(t["label"]) + 4 for t in dtags) - 4
+                if 12 + approx_text_w(f"Demo {it.get('demo')}", 12.5, bold=True) + 8 + tag_need + 8 + 107 + 10 > card_w:
+                    card_h += DTAG_H + 6
             card_layout[it["id"]] = {
                 item_key: it,
                 "w": card_w,
                 "h": card_h,
                 "title_lines": title_lines,
                 "color": lane_colors[lid],
+                **({"dtags": dtags} if dtags else {}),
             }
 
     y = MARGIN_TOP
     title_block_h = title_block_height(doc, total_w, show_pills, show_title)
     y += title_block_h
+
+    upfront_layout = None
+    if kind == "epic-map" and upfront_decisions_of(doc):
+        panel_y = (y - INTENT_GAP_BELOW + UPFRONT_GAP_ABOVE) if show_title else (y + UPFRONT_GAP_ABOVE)
+        upfront_layout = _upfront_block(doc, MARGIN_X, total_w - 2 * MARGIN_X, panel_y)
+        y = upfront_layout["y"] + upfront_layout["h"] + UPFRONT_GAP_BELOW
 
     header_y = y
     y_grid_start = header_y + HEADER_H + HEADER_GAP
@@ -581,6 +593,7 @@ def _compute_grid_layout(
         "if_needed_markers": if_needed_markers,
         "edge_cuts": edge_cuts,
         "phase1_extra": phase1_extra,
+        "upfront": upfront_layout,
     }
 
 
@@ -664,8 +677,8 @@ def compute_initiative_layout(doc: dict, theme: dict, *, show_pills: bool = True
 # card. Steps with when == "before" become bold hard-stop gates on the flow line just before
 # the demo card; steps with when == "if-needed" become dashed markers branching off the
 # card's bottom edge, outside the card.
-HUMAN_KIND_ORDER = ("approval", "decision", "manual-action")
-HUMAN_KIND_TAG = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL"}
+HUMAN_KIND_ORDER = ("approval", "decision", "manual-action", "acceptance")
+HUMAN_KIND_TAG = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL", "acceptance": "ACCEPTANCE"}
 
 STOP_GATE_H = 22.0
 STOP_GATE_FONT = 9.0
@@ -721,6 +734,8 @@ def human_step_counts(doc: dict) -> tuple[int, int]:
         return 0, 0
     for d in doc.get("demos") or []:
         for h in human_steps_of(d):
+            if is_skipped_acceptance(h):
+                continue
             if h.get("when") == "before":
                 hard += 1
             elif h.get("when") == "if-needed":
@@ -728,12 +743,14 @@ def human_step_counts(doc: dict) -> tuple[int, int]:
     return hard, cond
 
 
-def stoppage_summary_text(hard: int, cond: int) -> str:
+def stoppage_summary_text(hard: int, cond: int, skipped: int = 0) -> str:
     parts = []
     if hard:
         parts.append(f"{hard} hard stop{'s' if hard != 1 else ''}")
     if cond:
         parts.append(f"{cond} if needed")
+    if skipped:
+        parts.append(f"{skipped} skipped risk{'s' if skipped != 1 else ''}")
     return " · ".join(parts)
 
 
@@ -826,7 +843,7 @@ def place_human_markers(items, card_layout, edge_paths, join_nodes, incoming_ids
                     cuts[ep["index"]] = {"d": d, "y_end": kept[-1][1]}
             gate["arrow_y"] = round(y_mid, 1)
 
-        cond = [h for h in steps if h.get("when") == "if-needed"]
+        cond = [h for h in steps if h.get("when") == "if-needed" and not is_skipped_acceptance(h)]
         if cond:
             label = if_needed_label(cond)
             mw = if_needed_width(label)
@@ -848,3 +865,212 @@ def place_human_markers(items, card_layout, edge_paths, join_nodes, incoming_ids
                 "title": _step_title_lines(cond, f"If needed at Demo {it.get('demo')}: work pauses only if this is triggered."),
             })
     return stop_gates, if_markers, cuts
+
+
+# Upfront decisions (root-level upfront_decisions[]).
+# Decisions that must be answered before the map itself is approved. They are drawn as a
+# decision table inside the map, below the INTENT block and above the phase headers, and the
+# rest of the map shifts down by the table height only when the list is non-empty.
+UPFRONT_GAP_ABOVE = 12.0
+UPFRONT_GAP_BELOW = 16.0
+UPFRONT_PAD_X = 16.0
+UPFRONT_PAD_TOP = 12.0
+UPFRONT_PAD_BOTTOM = 10.0
+UPFRONT_HEAD_H = 24.0
+UPFRONT_COLHEAD_H = 20.0
+UPFRONT_ROW_PAD_Y = 9.0
+UPFRONT_PILL_W = 78.0
+UPFRONT_PILL_H = 18.0
+UPFRONT_Q_FONT = 13.0
+UPFRONT_Q_LINE_H = 17.0
+UPFRONT_SMALL_FONT = 11.5
+UPFRONT_SMALL_LINE_H = 15.0
+UPFRONT_CHIP_H = 18.0
+UPFRONT_CHIP_GAP = 6.0
+UPFRONT_COL_GAP = 14.0
+UPFRONT_CODE_W = 40.0
+UPFRONT_STATUS_W = 84.0
+UPFRONT_APPLIES_W = 150.0
+UPFRONT_ANSWER_W = 230.0
+UPFRONT_OWNER_W = 140.0
+DTAG_H = 16.0
+DTAG_FONT = 9.5
+
+
+def upfront_decisions_of(doc: object) -> list[dict]:
+    if not isinstance(doc, dict) or doc.get("kind", "epic-map") != "epic-map":
+        return []
+    items = doc.get("upfront_decisions")
+    if not isinstance(items, list):
+        return []
+    return [u for u in items if isinstance(u, dict)]
+
+
+def upfront_code(item: dict, index: int) -> str:
+    """Display code of an upfront decision: explicit code, else D1, D2, ... in array order."""
+    code = item.get("code")
+    return code if isinstance(code, str) and code else f"D{index}"
+
+
+def upfront_counts(doc: object) -> tuple[int, int]:
+    """(open, answered) upfront decisions."""
+    items = upfront_decisions_of(doc)
+    answered = sum(1 for u in items if u.get("status") == "answered")
+    return len(items) - answered, answered
+
+
+def upfront_summary_text(open_n: int, answered_n: int) -> str:
+    if open_n:
+        return f"{open_n} open upfront"
+    total = answered_n
+    return f"{answered_n}/{total} upfront answered"
+
+
+def upfront_tags_by_demo(doc: object) -> dict[str, list[dict]]:
+    """demo id -> D-number tags for upfront decisions whose applies_to names that demo."""
+    out: dict[str, list[dict]] = {}
+    for idx, u in enumerate(upfront_decisions_of(doc), start=1):
+        applies = u.get("applies_to")
+        if not isinstance(applies, list):
+            continue
+        answered = u.get("status") == "answered"
+        code = upfront_code(u, idx)
+        for ref in applies:
+            if isinstance(ref, str):
+                out.setdefault(ref, []).append({
+                    "code": code,
+                    "label": code if answered else f"{code}?",
+                    "status": "answered" if answered else "open",
+                    "id": u.get("id"),
+                    "question": str(u.get("question", "")),
+                    "answer": u.get("answer") if answered else None,
+                })
+    return out
+
+
+def dtag_width(label: str) -> float:
+    return round(approx_text_w(label, DTAG_FONT, bold=True) + 12, 1)
+
+
+def is_skipped_acceptance(step: object) -> bool:
+    return isinstance(step, dict) and step.get("kind") == "acceptance" and step.get("skippable") is True
+
+
+def skipped_acceptance_count(doc: object) -> int:
+    if not isinstance(doc, dict) or doc.get("kind", "epic-map") != "epic-map":
+        return 0
+    return sum(1 for d in doc.get("demos") or [] for h in human_steps_of(d) if is_skipped_acceptance(h))
+
+
+def _upfront_block(doc: dict, x: float, w: float, y: float) -> dict | None:
+    items = upfront_decisions_of(doc)
+    if not items:
+        return None
+    open_n, answered_n = upfront_counts(doc)
+    demos = {d.get("id"): d for d in (doc.get("demos") or []) if isinstance(d, dict)}
+    left = x + UPFRONT_PAD_X
+    right = x + w - UPFRONT_PAD_X
+    wide = w >= 900
+    cols: dict[str, dict] = {}
+    cx = left
+    cols["code"] = {"x": cx, "w": UPFRONT_CODE_W}
+    cx += UPFRONT_CODE_W + UPFRONT_COL_GAP
+    cols["status"] = {"x": cx, "w": UPFRONT_STATUS_W}
+    cx += UPFRONT_STATUS_W + UPFRONT_COL_GAP
+    if wide:
+        fixed = UPFRONT_APPLIES_W + UPFRONT_ANSWER_W + UPFRONT_OWNER_W + 3 * UPFRONT_COL_GAP
+        dec_w = (right - cx) - fixed
+        cols["decision"] = {"x": cx, "w": dec_w}
+        cx += dec_w + UPFRONT_COL_GAP
+        cols["applies"] = {"x": cx, "w": UPFRONT_APPLIES_W}
+        cx += UPFRONT_APPLIES_W + UPFRONT_COL_GAP
+        cols["answer"] = {"x": cx, "w": UPFRONT_ANSWER_W}
+        cx += UPFRONT_ANSWER_W + UPFRONT_COL_GAP
+        cols["owner"] = {"x": cx, "w": UPFRONT_OWNER_W}
+    else:
+        cols["decision"] = {"x": cx, "w": right - cx}
+    dec = cols["decision"]
+    rows = []
+    cy = y + UPFRONT_PAD_TOP + UPFRONT_HEAD_H + UPFRONT_COLHEAD_H
+    for idx, u in enumerate(items, start=1):
+        answered = u.get("status") == "answered"
+        code = upfront_code(u, idx)
+        dw = dec["w"]
+        q_lines = wrap_text(str(u.get("question", "")), dw, font_size=UPFRONT_Q_FONT, bold=True, max_lines=12, split_long=True)
+        why_lines = wrap_text(str(u["why_needed"]), dw, font_size=UPFRONT_SMALL_FONT, max_lines=12, split_long=True) if u.get("why_needed") else []
+        chips = []
+        chip_rows = 0
+        opts = u.get("options") if isinstance(u.get("options"), list) else []
+        if opts:
+            chx = dec["x"]
+            chip_rows = 1
+            for opt in opts:
+                label = str(opt)
+                cw = min(round(approx_text_w(label, 10.5) + 16, 1), dw)
+                if chx > dec["x"] and chx + cw > dec["x"] + dw:
+                    chx = dec["x"]
+                    chip_rows += 1
+                chips.append({"label": label, "x": round(chx, 1), "w": cw, "row": chip_rows - 1})
+                chx += cw + UPFRONT_CHIP_GAP
+        answer = u.get("answer") if answered and isinstance(u.get("answer"), str) and u.get("answer").strip() else None
+        applies = []
+        for ref in (u.get("applies_to") if isinstance(u.get("applies_to"), list) else []):
+            d = demos.get(ref)
+            if d is not None:
+                applies.append({"id": ref, "demo": d.get("demo"), "label": f"Demo {d.get('demo')}"})
+        applies_lines: list[str] = []
+        ans_lines: list[str] = []
+        owner_lines: list[str] = []
+        body_h = len(q_lines) * UPFRONT_Q_LINE_H
+        if why_lines:
+            body_h += 2 + len(why_lines) * UPFRONT_SMALL_LINE_H
+        if chips:
+            body_h += 5 + chip_rows * UPFRONT_CHIP_H + (chip_rows - 1) * 4
+        if wide:
+            if answer:
+                ans_lines = wrap_text(str(answer), cols["answer"]["w"], font_size=UPFRONT_SMALL_FONT, bold=True, max_lines=12, split_long=True)
+            if u.get("owner"):
+                owner_lines = wrap_text(str(u["owner"]), cols["owner"]["w"], font_size=UPFRONT_SMALL_FONT, max_lines=4, split_long=True)
+            side_h = max(len(ans_lines) * UPFRONT_SMALL_LINE_H, len(owner_lines) * UPFRONT_SMALL_LINE_H, len(applies) * UPFRONT_SMALL_LINE_H)
+            body_h = max(body_h, side_h)
+        else:
+            if applies:
+                applies_lines = ["Applies to: " + ", ".join(a["label"] for a in applies)]
+                body_h += 3 + UPFRONT_SMALL_LINE_H
+            if answer:
+                ans_lines = wrap_text(f"Answer: {answer}", dw, font_size=UPFRONT_SMALL_FONT, bold=True, max_lines=12, split_long=True)
+                body_h += 3 + len(ans_lines) * UPFRONT_SMALL_LINE_H
+            if u.get("owner"):
+                owner_lines = wrap_text(f"Owner: {u['owner']}", dw, font_size=UPFRONT_SMALL_FONT, max_lines=4, split_long=True)
+                body_h += 2 + len(owner_lines) * UPFRONT_SMALL_LINE_H
+        row_h = UPFRONT_ROW_PAD_Y * 2 + max(body_h, UPFRONT_PILL_H)
+        rows.append({
+            "index": idx,
+            "id": u.get("id"),
+            "code": code,
+            "status": "answered" if answered else "open",
+            "y": round(cy, 1),
+            "h": round(row_h, 1),
+            "question_lines": q_lines,
+            "why_lines": why_lines,
+            "chips": chips,
+            "chip_rows": chip_rows,
+            "answer": answer,
+            "answer_lines": ans_lines,
+            "owner_lines": owner_lines,
+            "applies": applies,
+            "applies_lines": applies_lines,
+        })
+        cy += row_h
+    h = (cy - y) + UPFRONT_PAD_BOTTOM
+    subtitle = "All upfront decisions answered." if not open_n else "Answer these before approving this map."
+    return {
+        "x": x, "y": round(y, 1), "w": w, "h": round(h, 1),
+        "wide": wide,
+        "cols": {k: {"x": round(v["x"], 1), "w": round(v["w"], 1)} for k, v in cols.items()},
+        "head_y": round(y + UPFRONT_PAD_TOP + UPFRONT_HEAD_H, 1),
+        "open": open_n,
+        "answered": answered_n,
+        "subtitle": subtitle,
+        "rows": rows,
+    }
