@@ -303,6 +303,7 @@ def route_edges(
     lanes: list[dict],
     grid_top: float,
     grid_bottom: float,
+    join_offsets: dict[str, float] | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Route dependency curves and per-target join nodes.
 
@@ -323,12 +324,13 @@ def route_edges(
         lst = sources_by_target.setdefault(e["to"], [])
         if e["from"] not in lst:
             lst.append(e["from"])
+    join_offsets = join_offsets or {}
     joined_targets = {t for t, srcs in sources_by_target.items() if len(srcs) >= 2}
 
     joins: dict[str, dict] = {}
     for t in joined_targets:
         dst = card_layout[t]
-        joins[t] = {"target": t, "x": dst["x"] - JOIN_OFFSET, "y": cy(t), "r": JOIN_R,
+        joins[t] = {"target": t, "x": dst["x"] - join_offsets.get(t, JOIN_OFFSET), "y": cy(t), "r": JOIN_R,
                     "sources": list(sources_by_target[t])}
 
     boxes = {cid: (c["x"], c["y"], c["w"], c["h"]) for cid, c in card_layout.items()}

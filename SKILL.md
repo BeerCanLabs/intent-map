@@ -124,6 +124,11 @@ For every Demo, write:
   - `reason` *(optional)*: why a person is needed, or what triggers an `if-needed` step. `owner` *(optional)*: a role label such as `"Release approver"`.
   - `human_steps[]` **never** changes the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
 
+**How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the `DETERMINISTIC` / `INTERACTIVE` pill.
+- `when: "before"` steps are **hard stops**. Each demo with one or more of them gets one bold amber stop-gate (pause icon plus `APPROVAL`, `DECISION`, `MANUAL`, or `N STOPS`) on the flow line just before the card: on the incoming arrow for a single dependency, between the join dot and the card for a merge target, or on a short entry stub at the left edge when the demo has no incoming edge (typically Phase 1).
+- `when: "if-needed"` steps are **conditional**. They do not block the arrow; they appear as a dashed amber marker hanging below the card (`if needed · manual`, or `if needed · N` for several), meaning work pauses only if triggered.
+- When a map has any `human_steps[]`, the header shows a stoppage count next to the legend, such as `3 hard stops · 4 if needed` (either half is omitted when zero). In HTML it links to the **Human Gates & Actions** table.
+
 ### Human touchpoints: four different things
 Keep these four apart instead of turning every human involvement into an `INTERACTIVE` action:
 

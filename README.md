@@ -24,7 +24,7 @@ Intent Map flips the workflow: **make the intent visible first, align on observa
 - **Parallel slices for real throughput.** Work splits into independent slices with explicit behavioral boundaries and a **Shared Contract** table, so multiple agents can build simultaneously without stepping on each other. Slices never depend on each other directly; shared inputs are recorded in the Shared Contract with an owner and its consumers.
 - **Per-target merge points.** When a demo needs two or more earlier demos, their lines run straight out of their own slice and converge into one small merge point just left of that demo, followed by a single arrow into it. Lines from the same demo stay separate so each one can be traced. Work that genuinely needs several slices finished goes after the merge points, in the next slice, which stays vertically centered on the slices that feed it.
 - **Automated vs. human checks separated up front.** Every demo is strictly classified as `DETERMINISTIC` (machine-verifiable CLI, API, or test suite) or `INTERACTIVE` (requires human eyes, UI clicks, or judgment).
-- **Demos show finished work; human gates stay separate.** A demo is where completed work is demonstrated as done, not where work gets approved or done by hand. Optional `human_steps[]` record approvals to start work, human decisions, and manual steps agents cannot do, shown as subtle card tags and a **Human Gates & Actions** table below the map, without changing the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+- **Demos show finished work; human gates stay separate.** A demo is where completed work is demonstrated as done, not where work gets approved or done by hand. Optional `human_steps[]` record approvals to start work, human decisions, and manual steps agents cannot do, shown as bold hard-stop gates on the flow line before a demo (`before`), dashed if-needed markers below the card, a stoppage count in the header, and a **Human Gates & Actions** table below the map, without changing the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
 - **Front-loaded phases, no idle gaps.** Demos schedule automatically as early as their dependencies allow.
 - **Built for alignment, not one-shot generation.** A mandatory **Revision Loop** treats the first render as a draft for discussion — split slices, reclassify demos, adjust edges, and re-render deterministically until the map matches your intent.
 
@@ -96,7 +96,7 @@ python3 -m unittest discover -s tests -v
 - **Merge points show real dependencies.** Only the lines that feed the same demo meet at a merge point, so you can see exactly which demos a later demo needs.
 - **Click any demo** to open its details in a tray on the right: the walkthrough, value statement, sample output, and what you should expect from the demo.
 - **Closure criteria**, when a map defines them, appear as a dashed footer below the map.
-- **Human gates & actions**, when a demo lists them, appear as small dashed tags on the card and in the **Human Gates & Actions** table below the Shared Contract.
+- **Human gates & actions**, when a demo lists them, appear as bold stop-gates on the flow line before the demo (`before`) or dashed markers below the card (`if needed`), with a stoppage count in the header and the **Human Gates & Actions** table below the Shared Contract. Every human requirement is a work stoppage, never a badge inside a demo card.
 
 ---
 
