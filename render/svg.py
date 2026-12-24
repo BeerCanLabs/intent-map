@@ -6,7 +6,8 @@ from core.classify import demo_execution
 from render.layout import (
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
-    INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
+    human_steps_of, human_tag_width, HUMAN_TAG_FONT, HUMAN_TAG_H, HUMAN_TAG_GAP, HUMAN_ROW_GAP,
+    INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W, CARD_PAD_BOTTOM,
 )
 from render.theme import resolve_theme
 
@@ -194,6 +195,103 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
     return parts, total_h
 
 
+def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Render a compact Human Gates & Actions table for standalone SVG output."""
+    rows: list[tuple[dict, dict]] = []
+    demos = [d for d in doc.get("demos") or [] if isinstance(d, dict)]
+    for d in sorted(demos, key=lambda d: d.get("demo") or 0):
+        for h in human_steps_of(d):
+            rows.append((d, h))
+    if not rows:
+        return [], 0
+    colors = theme["colors"]
+    kind_labels = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL ACTION"}
+    when_labels = {"before": "Before", "if-needed": "If needed"}
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 16
+    inner_w = bw - 2 * pad
+    c_demo = max(150, int(inner_w * 0.18))
+    c_kind = max(120, int(inner_w * 0.13))
+    c_when = max(90, int(inner_w * 0.10))
+    c_owner = max(120, int(inner_w * 0.14))
+    c_need = max(220, inner_w - c_demo - c_kind - c_when - c_owner)
+    xs = [bx + pad]
+    for c in (c_demo, c_kind, c_when, c_need):
+        xs.append(xs[-1] + c)
+
+    laid = []
+    for d, h in rows:
+        demo_lines = wrap_text(f"Demo {d.get('demo')}", c_demo - 12, font_size=11.0, bold=True, max_lines=1)
+        name_lines = wrap_text(str(d.get("name", "")), c_demo - 12, font_size=10.5, bold=False, max_lines=3)
+        need_lines = wrap_text(str(h.get("summary", "")), c_need - 16, font_size=11.0, bold=False, max_lines=6)
+        reason_lines = wrap_text(str(h["reason"]), c_need - 16, font_size=10.5, bold=False, max_lines=6) if h.get("reason") else []
+        owner_lines = wrap_text(str(h.get("owner") or "\u2014"), c_owner - 12, font_size=11.0, bold=False, max_lines=3)
+        left_h = (len(demo_lines) + len(name_lines)) * 15
+        need_h = len(need_lines) * 15 + len(reason_lines) * 14
+        rh = max(34, max(left_h, need_h, len(owner_lines) * 15) + 16)
+        laid.append((d, h, demo_lines, name_lines, need_lines, reason_lines, owner_lines, rh))
+
+    header_h = 34 + 18 + 24
+    total_h = header_h + sum(r[7] for r in laid) + 14
+    parts: list[str] = ['<g class="human-steps-svg" aria-label="Human Gates and Actions">']
+    parts.append(
+        f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
+        f'fill="{colors["surface"]}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 26}" font-size="14" font-weight="800" fill="{colors["text"]}">Human Gates &amp; Actions</text>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 44}" font-size="11" fill="{colors["textMuted"]}">'
+        'Approvals, decisions and manual steps that people handle around a demo. They do not change its classification.</text>'
+    )
+    hy = start_y + 66
+    for hx, hlabel in zip(xs, ("DEMO", "KIND", "WHEN", "NEEDED", "OWNER")):
+        parts.append(
+            f'<text x="{hx}" y="{hy}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">{hlabel}</text>'
+        )
+    parts.append(
+        f'<line x1="{bx + pad}" y1="{hy + 8}" x2="{bx + bw - pad}" y2="{hy + 8}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    ry = hy + 10
+    for idx, (d, h, demo_lines, name_lines, need_lines, reason_lines, owner_lines, rh) in enumerate(laid):
+        if idx > 0:
+            parts.append(
+                f'<line x1="{bx + pad}" y1="{ry}" x2="{bx + bw - pad}" y2="{ry}" stroke="{colors["panelBorder"]}" stroke-opacity="0.55" stroke-width="1"/>'
+            )
+        yy = ry + 18
+        for ln in demo_lines:
+            parts.append(f'<text x="{xs[0]}" y="{yy}" font-size="11" font-weight="700" fill="{colors["text"]}">{_esc(ln)}</text>')
+            yy += 15
+        for ln in name_lines:
+            parts.append(f'<text x="{xs[0]}" y="{yy}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+            yy += 15
+        k = str(h.get("kind", ""))
+        klabel = kind_labels.get(k, k.upper())
+        kw = approx_text_w(klabel, font_size=9.0, bold=True) + 14
+        parts.append(
+            f'<rect x="{xs[1]}" y="{ry + 7}" width="{kw:.1f}" height="16" rx="3.5" fill="{colors["surfaceSubtle"]}" '
+            f'stroke="{colors["textMuted"]}" stroke-width="0.9" stroke-dasharray="2.5 1.8"/>'
+            f'<text x="{xs[1] + kw / 2:.1f}" y="{ry + 18.3}" text-anchor="middle" font-size="9" font-weight="700" '
+            f'letter-spacing="0.3" fill="{colors["text"]}">{_esc(klabel)}</text>'
+        )
+        wlabel = when_labels.get(str(h.get("when", "")), str(h.get("when", "")))
+        parts.append(f'<text x="{xs[2]}" y="{ry + 18.5}" font-size="11" fill="{colors["textMuted"]}">{_esc(wlabel)}</text>')
+        yy = ry + 18
+        for ln in need_lines:
+            parts.append(f'<text x="{xs[3]}" y="{yy}" font-size="11" fill="{colors["text"]}">{_esc(ln)}</text>')
+            yy += 15
+        for ln in reason_lines:
+            parts.append(f'<text x="{xs[3]}" y="{yy - 1}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+            yy += 14
+        for i, ln in enumerate(owner_lines):
+            parts.append(f'<text x="{xs[4]}" y="{ry + 18 + i * 15}" font-size="11" fill="{colors["text"]}">{_esc(ln)}</text>')
+        ry += rh
+    parts.append("</g>")
+    return parts, total_h
+
+
 def render_svg(
     doc: dict,
     *,
@@ -226,7 +324,12 @@ def render_svg(
     contract_h = 0
     if not embedded and kind == "epic-map" and doc.get("shared_contract"):
         contract_parts, contract_h = _render_svg_shared_contract(doc, th, w, layout["height"] - 8)
-    h = layout["height"] + (contract_h + 16 if contract_h else 0)
+    human_parts: list[str] = []
+    human_h = 0
+    if not embedded and kind == "epic-map":
+        human_start = layout["height"] - 8 + (contract_h + 16 if contract_h else 0)
+        human_parts, human_h = _render_svg_human_steps(doc, th, w, human_start)
+    h = layout["height"] + (contract_h + 16 if contract_h else 0) + (human_h + 16 if human_h else 0)
     out: list[str] = []
 
     title_txt, sub_txt = map_heading(doc)
@@ -478,9 +581,18 @@ def render_svg(
             lane_name = lane_names.get(d["lane_id"], d["lane_id"])
             lane_kind = next((ln.get("kind", "slice") for ln in doc.get("lanes") or [] if ln["id"] == d["lane_id"]), "slice")
             lane_desc = lane_name if lane_kind == "merge" or lane_name.lower().startswith("slice") else f"Slice {lane_name}"
+            hs = human_steps_of(d)
+            human_aria = ""
+            if hs:
+                counts = []
+                for hk, word in (("approval", "approval"), ("decision", "decision"), ("manual-action", "manual action")):
+                    n = sum(1 for h in hs if h.get("kind") == hk)
+                    if n:
+                        counts.append(f"{n} {word}{'s' if n != 1 else ''}")
+                human_aria = f" Human gates and actions: {', '.join(counts) or len(hs)}."
             label = (
                 f'{coord}, Phase {d["phase"]}, {lane_desc}: {d["name"]}. '
-                f'{exec_kind.capitalize()} demo. Press Enter to view details.'
+                f'{exec_kind.capitalize()} demo.{human_aria} Press Enter to view details.'
             )
             out.append(
                 f'<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" '
@@ -508,6 +620,27 @@ def render_svg(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
+            human_rows = card.get("human_rows") or []
+            if human_rows:
+                # Secondary row(s) under the title: compact dashed-outline tags, clearly separate
+                # from the execution pill in the header.
+                ry = cy + ch - CARD_PAD_BOTTOM - len(human_rows) * HUMAN_TAG_H - (len(human_rows) - 1) * 3
+                out.append('<g class="human-steps-tags" aria-hidden="true">')
+                for row in human_rows:
+                    tx = cx + 12
+                    for hkind, hlabel in row:
+                        tw = human_tag_width(hlabel)
+                        out.append(
+                            f'<g class="human-tag human-tag-{_esc(hkind)}">'
+                            f'<rect x="{tx:.1f}" y="{ry:.1f}" width="{tw:.1f}" height="{HUMAN_TAG_H}" rx="3.5" '
+                            f'fill="{colors["surfaceSubtle"]}" stroke="{colors["textMuted"]}" stroke-width="0.9" stroke-dasharray="2.5 1.8"/>'
+                            f'<text x="{tx + tw / 2:.1f}" y="{ry + HUMAN_TAG_H / 2 + 3.0:.1f}" text-anchor="middle" '
+                            f'font-size="{HUMAN_TAG_FONT}" font-weight="700" letter-spacing="0.4" '
+                            f'fill="{colors["textMuted"]}">{_esc(hlabel)}</text></g>'
+                        )
+                        tx += tw + HUMAN_TAG_GAP
+                    ry += HUMAN_TAG_H + 3
+                out.append("</g>")
             out.append("</g>")
         else:
             ep = card["epic"]
@@ -562,5 +695,7 @@ def render_svg(
 
     if contract_parts:
         out.extend(contract_parts)
+    if human_parts:
+        out.extend(human_parts)
     out.append("</svg>")
     return "\n".join(out)
