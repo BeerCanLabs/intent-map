@@ -106,6 +106,77 @@
         }
       }
     },
+    "upfront_decisions": {
+      "type": "array",
+      "description": "Optional decisions that must be answered before the map itself is approved, such as a freeze window, a fallback identity policy, or a scope boundary. These are plan-level decisions, not demo work and not execution gates (demos[].human_steps[]).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "question"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 300
+          },
+          "why_needed": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300,
+            "description": "Why this decision must be settled before the map is approved."
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Optional choices the decision maker can pick from."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Role label of the person who answers the decision."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "answered"
+            ],
+            "description": "Defaults to 'open' when omitted."
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The recorded answer once the decision is answered."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^D[1-9][0-9]{0,2}$",
+            "description": "Optional display code. Defaults to D1, D2, ... in array order."
+          },
+          "applies_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/slug"
+            },
+            "description": "Demo ids where this decision is carried out. Each must match a demos[].id."
+          }
+        }
+      }
+    },
     "stories": {
       "type": "array",
       "items": {
@@ -363,9 +434,10 @@
                   "enum": [
                     "approval",
                     "decision",
-                    "manual-action"
+                    "manual-action",
+                    "acceptance"
                   ],
-                  "description": "approval: a person gives the go-ahead before risky or irreversible work runs. decision: a person chooses or coordinates something (for example a maintenance window or which identity to use). manual-action: a person must do work an agent cannot do (for example a UI-only or elevated confirmation, a missing permission scope, or a step in an external system)."
+                  "description": "approval: a person gives the go-ahead before risky or irreversible work runs. decision: a person chooses or coordinates something (for example a maintenance window or which identity to use). manual-action: a person must do work an agent cannot do (for example a UI-only or elevated confirmation, a missing permission scope, or a step in an external system). acceptance: a person signs off that a result is acceptable before work moves on."
                 },
                 "when": {
                   "enum": [
@@ -390,6 +462,16 @@
                   "minLength": 1,
                   "maxLength": 80,
                   "description": "Role label, such as 'Repository admin', 'Release approver' or 'Stakeholder'."
+                },
+                "skippable": {
+                  "type": "boolean",
+                  "description": "Meaningful on kind 'acceptance'. When true, the acceptance is skipped with a documented risk and does not stop the flow. Defaults to false."
+                },
+                "risk_acknowledged": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "The risk accepted when an acceptance is skipped. Required when skippable is true."
                 }
               }
             }

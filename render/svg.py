@@ -6,7 +6,10 @@ from core.classify import demo_execution
 from render.layout import (
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
-    human_steps_of, human_step_counts, stoppage_summary_text, STOP_GATE_FONT, IF_MARKER_FONT, STOP_ICON_W,
+    human_steps_of, human_step_counts, stoppage_summary_text, skipped_acceptance_count, is_skipped_acceptance, STOP_GATE_FONT, IF_MARKER_FONT, STOP_ICON_W,
+    upfront_counts, upfront_summary_text, UPFRONT_PAD_X, UPFRONT_PAD_TOP, UPFRONT_HEAD_H, UPFRONT_PILL_W,
+    UPFRONT_PILL_H, UPFRONT_Q_FONT, UPFRONT_Q_LINE_H, UPFRONT_SMALL_FONT, UPFRONT_SMALL_LINE_H, UPFRONT_CHIP_H,
+    UPFRONT_ROW_PAD_Y, UPFRONT_STATUS_W, UPFRONT_COLHEAD_H, DTAG_H, DTAG_FONT, dtag_width,
     INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
 )
 from render.theme import resolve_theme
@@ -205,7 +208,7 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
     if not rows:
         return [], 0
     colors = theme["colors"]
-    kind_labels = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL ACTION"}
+    kind_labels = {"approval": "APPROVAL", "decision": "DECISION", "manual-action": "MANUAL ACTION", "acceptance": "ACCEPTANCE"}
     when_labels = {"before": "Hard stop \u00b7 Before", "if-needed": "If needed"}
     bx = MARGIN_X_SVG
     bw = width - 2 * MARGIN_X_SVG
@@ -214,6 +217,8 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
     c_demo = max(150, int(inner_w * 0.18))
     c_kind = max(120, int(inner_w * 0.13))
     c_when = max(130, int(inner_w * 0.13))
+    if any(is_skipped_acceptance(h) for d in demos for h in human_steps_of(d)):
+        c_when = max(c_when, int(approx_text_w("Skipped · risk acknowledged", 9.0, bold=True) + 14 + 16))
     c_owner = max(120, int(inner_w * 0.14))
     c_need = max(220, inner_w - c_demo - c_kind - c_when - c_owner)
     xs = [bx + pad]
@@ -226,6 +231,8 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
         name_lines = wrap_text(str(d.get("name", "")), c_demo - 12, font_size=10.5, bold=False, max_lines=3)
         need_lines = wrap_text(str(h.get("summary", "")), c_need - 16, font_size=11.0, bold=False, max_lines=6)
         reason_lines = wrap_text(str(h["reason"]), c_need - 16, font_size=10.5, bold=False, max_lines=6) if h.get("reason") else []
+        if is_skipped_acceptance(h) and h.get("risk_acknowledged"):
+            reason_lines = reason_lines + wrap_text("Risk acknowledged: " + str(h["risk_acknowledged"]), c_need - 16, font_size=10.5, bold=False, max_lines=6)
         owner_lines = wrap_text(str(h.get("owner") or "\u2014"), c_owner - 12, font_size=11.0, bold=False, max_lines=3)
         left_h = (len(demo_lines) + len(name_lines)) * 15
         need_h = len(need_lines) * 15 + len(reason_lines) * 14
@@ -277,10 +284,18 @@ def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) ->
             f'letter-spacing="0.3" fill="{colors["text"]}">{_esc(klabel)}</text>'
         )
         wkey = str(h.get("when", ""))
-        wlabel = when_labels.get(wkey, wkey)
+        skipped = is_skipped_acceptance(h)
+        wlabel = "Skipped · risk acknowledged" if skipped else when_labels.get(wkey, wkey)
         pal = _stop_palette(colors)
         ww = approx_text_w(wlabel, font_size=9.0, bold=True) + 14
-        if wkey == "before":
+        if skipped:
+            parts.append(
+                f'<rect class="hs-when-skipped" x="{xs[2]}" y="{ry + 7}" width="{ww:.1f}" height="16" rx="8" '
+                f'fill="{colors["surfaceSubtle"]}" stroke="{colors["textMuted"]}" stroke-width="1.1"/>'
+                f'<text x="{xs[2] + ww / 2:.1f}" y="{ry + 18.3}" text-anchor="middle" font-size="9" font-weight="700" '
+                f'fill="{colors["text"]}">{_esc(wlabel)}</text>'
+            )
+        elif wkey == "before":
             parts.append(
                 f'<rect class="hs-when-hard" x="{xs[2]}" y="{ry + 7}" width="{ww:.1f}" height="16" rx="4" '
                 f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.2"/>'
@@ -408,10 +423,10 @@ def _render_human_markers(layout: dict, theme: dict, embedded: bool) -> list[str
     return out
 
 
-def _render_stoppage_summary(x_right: float, y: float, hard: int, cond: int, colors: dict, embedded: bool) -> list[str]:
+def _render_stoppage_summary(x_right: float, y: float, hard: int, cond: int, colors: dict, embedded: bool, skipped: int = 0) -> list[str]:
     """Header pill summarising human stoppages, with tiny legend icons for hard stops and if-needed steps."""
     pal = _stop_palette(colors)
-    text = stoppage_summary_text(hard, cond)
+    text = stoppage_summary_text(hard, cond, skipped)
     font = 10.0
     icon_w = (15.0 if hard else 0.0) + (22.0 if cond else 0.0)
     w = round(9 + icon_w + approx_text_w(text, font, bold=True) + 9, 1)
@@ -454,6 +469,293 @@ def _render_stoppage_summary(x_right: float, y: float, hard: int, cond: int, col
             f'<g class="stoppage-summary" role="img"><title>{label}</title>{body}</g></a>'
         ]
     return [f'<g class="stoppage-summary" role="img" aria-label="{label}"><title>{label}</title>{body}</g>']
+
+
+def _decision_tag_layout(card: dict) -> list[dict]:
+    """Positions of D-number tags on a demo card (header row, or a row under the title if crowded)."""
+    tags = card.get("dtags") or []
+    if not tags:
+        return []
+    cx, cy, cw, ch = card["x"], card["y"], card["w"], card["h"]
+    widths = [dtag_width(t["label"]) for t in tags]
+    total = sum(widths) + 4 * (len(tags) - 1)
+    start = cx + 12 + approx_text_w(f"Demo {card['demo'].get('demo')}", 12.5, bold=True) + 8
+    pill_left = cx + cw - 10 - 107
+    placed = []
+    if start + total + 8 <= pill_left:
+        tx = start
+        ty = cy + 10 + (18 - DTAG_H) / 2.0
+        for t, tw in zip(tags, widths):
+            placed.append({**t, "x": tx, "y": ty, "w": tw})
+            tx += tw + 4
+    else:
+        tx = cx + 12
+        ty = cy + ch - 8 - DTAG_H
+        for t, tw in zip(tags, widths):
+            placed.append({**t, "x": tx, "y": ty, "w": tw})
+            tx += tw + 4
+    return placed
+
+
+def _render_decision_tags(card: dict, cx: float, cy: float, cw: float, ch: float, colors: dict, embedded: bool) -> list[str]:
+    pal = _upfront_palette(colors)
+    stop = _stop_palette(colors)
+    out: list[str] = []
+    for t in _decision_tag_layout(card):
+        answered = t["status"] == "answered"
+        code = _esc(t["code"])
+        if answered:
+            title = f"{t['code']} (answered upfront decision): {t['question']}"
+            if t.get("answer"):
+                title += f"\nAnswer: {t['answer']}"
+        else:
+            title = f"{t['code']} (open upfront decision, must be answered before this map is approved): {t['question']}"
+        title += "\nGo to the Upfront Decisions table."
+        body = (
+            f'<rect class="decision-tag-bg" x="{t["x"]:.1f}" y="{t["y"]:.1f}" width="{t["w"]:.1f}" height="{DTAG_H}" rx="4" '
+            + (f'fill="{pal["done_fill"]}" stroke="{pal["done_border"]}" stroke-width="1.2"/>' if answered
+               else f'fill="{colors["surface"]}" stroke="{stop["if_stroke"]}" stroke-width="1.2" stroke-dasharray="3 2"/>')
+            + f'<text class="decision-tag-text" x="{t["x"] + t["w"] / 2:.1f}" y="{t["y"] + DTAG_H / 2 + 3.4:.1f}" text-anchor="middle" '
+            f'font-size="{DTAG_FONT}" font-weight="800" fill="{pal["done_ink"] if answered else stop["if_ink"]}">{_esc(t["label"])}</text>'
+        )
+        g = (f'<g class="decision-tag decision-tag-{t["status"]}" data-upfront-code="{code}" role="link" tabindex="0" '
+             f'aria-label="{_esc(title.splitlines()[0])}"><title>{_esc(title)}</title>{body}</g>')
+        if embedded:
+            g = f'<a class="decision-tag-link" href="#upfront-{code}">{g}</a>'
+        out.append(g)
+    return out
+
+
+def _upfront_palette(colors: dict) -> dict:
+    dark = _is_dark(colors.get("background", "#ffffff"))
+    stop = _stop_palette(colors)
+    return {
+        "open_fill": stop["fill"],
+        "open_ink": stop["ink"],
+        "open_border": stop["border"],
+        "done_fill": "#14532D" if dark else "#DCFCE7",
+        "done_ink": "#DCFCE7" if dark else "#166534",
+        "done_border": "#22C55E" if dark else "#16A34A",
+        "panel_border": stop["if_stroke"],
+        "answer_ink": "#86EFAC" if dark else "#166534",
+    }
+
+
+def _upfront_link(inner: str, href: str, embedded: bool, cls: str = "") -> str:
+    if embedded:
+        return f'<a class="{cls}" href="{href}">{inner}</a>'
+    return inner
+
+
+def _render_upfront_panel(layout: dict, colors: dict, embedded: bool = False) -> list[str]:
+    """Decision table: # (D1, D2, ...), Status, Decision, Applies to, Answer, Owner."""
+    up = layout.get("upfront")
+    if not up:
+        return []
+    pal = _upfront_palette(colors)
+    x, y, w, h = up["x"], up["y"], up["w"], up["h"]
+    all_done = up["open"] == 0
+    accent = pal["done_border"] if all_done else pal["panel_border"]
+    cols = up["cols"]
+    wide = up["wide"]
+    out = ['<g class="upfront-decisions" id="upfront-decisions" role="region" aria-label="Upfront Decisions">']
+    out.append(
+        f'<rect class="upfront-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="10" '
+        f'fill="{colors["surface"]}" stroke="{accent}" stroke-width="1.4"/>'
+    )
+    out.append(
+        f'<rect class="upfront-accent" x="{x:.1f}" y="{y:.1f}" width="5" height="{h:.1f}" rx="2.5" fill="{accent}"/>'
+    )
+    hx = x + UPFRONT_PAD_X
+    hy = y + UPFRONT_PAD_TOP
+    out.append(
+        f'<text class="upfront-heading" x="{hx:.1f}" y="{hy + 14:.1f}" font-size="14" font-weight="800" '
+        f'fill="{colors["text"]}">Upfront Decisions</text>'
+    )
+    sub_x = hx + approx_text_w("Upfront Decisions", 14, bold=True) + 12
+    sub_fill = pal["answer_ink"] if all_done else colors["textMuted"]
+    out.append(
+        f'<text class="upfront-subtitle" x="{sub_x:.1f}" y="{hy + 13.5:.1f}" font-size="11.5" '
+        f'font-weight="{700 if all_done else 500}" fill="{sub_fill}">{_esc(up["subtitle"])}</text>'
+    )
+    # column headers
+    chy = up["head_y"]
+    heads = [("code", "#"), ("status", "STATUS"), ("decision", "DECISION")]
+    if wide:
+        heads += [("applies", "APPLIES TO"), ("answer", "ANSWER"), ("owner", "OWNER")]
+    for key, label in heads:
+        out.append(
+            f'<text class="upfront-colhead" x="{cols[key]["x"]:.1f}" y="{chy + 13:.1f}" font-size="9.5" font-weight="800" '
+            f'letter-spacing="0.8" fill="{colors["textMuted"]}">{label}</text>'
+        )
+    out.append(
+        f'<line class="upfront-divider" x1="{hx:.1f}" y1="{chy + UPFRONT_COLHEAD_H - 1:.1f}" x2="{x + w - UPFRONT_PAD_X:.1f}" '
+        f'y2="{chy + UPFRONT_COLHEAD_H - 1:.1f}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    for i, row in enumerate(up["rows"]):
+        ry = row["y"]
+        if i:
+            out.append(
+                f'<line class="upfront-divider" x1="{hx:.1f}" y1="{ry:.1f}" x2="{x + w - UPFRONT_PAD_X:.1f}" y2="{ry:.1f}" '
+                f'stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+            )
+        answered = row["status"] == "answered"
+        top = ry + UPFRONT_ROW_PAD_Y
+        code = _esc(row["code"])
+        out.append(
+            f'<g class="upfront-row" id="upfront-{code}" data-upfront-id="{_esc(row["id"])}" data-upfront-code="{code}">'
+        )
+        # D-number tag
+        cw = round(approx_text_w(row["code"], 10.5, bold=True) + 14, 1)
+        cf = pal["done_fill"] if answered else colors["surface"]
+        ci = pal["done_ink"] if answered else pal["open_ink"] if "open_ink" in pal else colors["text"]
+        out.append(
+            f'<rect class="upfront-code upfront-code-{row["status"]}" x="{cols["code"]["x"]:.1f}" y="{top - 1:.1f}" width="{cw:.1f}" '
+            f'height="18" rx="4" fill="{pal["done_fill"] if answered else colors["surfaceSubtle"]}" '
+            f'stroke="{pal["done_border"] if answered else pal["panel_border"]}" stroke-width="1.2"'
+            + ('' if answered else ' stroke-dasharray="3 2"') + '/>'
+        )
+        out.append(
+            f'<text class="upfront-code-text" x="{cols["code"]["x"] + cw / 2:.1f}" y="{top + 12:.1f}" text-anchor="middle" '
+            f'font-size="10.5" font-weight="800" fill="{pal["done_ink"] if answered else _stop_palette(colors)["if_ink"]}">{code}</text>'
+        )
+        # status pill
+        pill_label = "ANSWERED" if answered else "OPEN"
+        pf = pal["done_fill"] if answered else pal["open_fill"]
+        pi = pal["done_ink"] if answered else pal["open_ink"]
+        pb = pal["done_border"] if answered else pal["open_border"]
+        px = cols["status"]["x"]
+        pw = UPFRONT_STATUS_W - 8
+        out.append(
+            f'<g class="upfront-status upfront-{row["status"]}">'
+            f'<rect x="{px:.1f}" y="{top - 1:.1f}" width="{pw:.1f}" height="{UPFRONT_PILL_H}" rx="{UPFRONT_PILL_H / 2:.1f}" '
+            f'fill="{pf}" stroke="{pb}" stroke-width="1.2"/>'
+            f'<text x="{px + pw / 2:.1f}" y="{top + 11.5:.1f}" text-anchor="middle" font-size="9.5" '
+            f'font-weight="800" letter-spacing="0.6" fill="{pi}">{pill_label}</text></g>'
+        )
+        dx = cols["decision"]["x"]
+        ty = top + UPFRONT_Q_FONT
+        for line in row["question_lines"]:
+            out.append(
+                f'<text class="upfront-question" x="{dx:.1f}" y="{ty:.1f}" font-size="{UPFRONT_Q_FONT}" font-weight="700" '
+                f'fill="{colors["text"]}">{_esc(line)}</text>'
+            )
+            ty += UPFRONT_Q_LINE_H
+        cursor = top + len(row["question_lines"]) * UPFRONT_Q_LINE_H
+        if row["why_lines"]:
+            cursor += 2
+            for line in row["why_lines"]:
+                out.append(
+                    f'<text class="upfront-why" x="{dx:.1f}" y="{cursor + UPFRONT_SMALL_FONT - 1:.1f}" font-size="{UPFRONT_SMALL_FONT}" '
+                    f'fill="{colors["textMuted"]}">{_esc(line)}</text>'
+                )
+                cursor += UPFRONT_SMALL_LINE_H
+        if row["chips"]:
+            cursor += 5
+            for chip in row["chips"]:
+                cyy = cursor + chip["row"] * (UPFRONT_CHIP_H + 4)
+                out.append(
+                    f'<rect class="upfront-option" x="{chip["x"]:.1f}" y="{cyy:.1f}" width="{chip["w"]:.1f}" height="{UPFRONT_CHIP_H}" '
+                    f'rx="{UPFRONT_CHIP_H / 2:.1f}" fill="{colors["surfaceSubtle"]}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+                )
+                out.append(
+                    f'<text class="upfront-option-text" x="{chip["x"] + chip["w"] / 2:.1f}" y="{cyy + 12.5:.1f}" text-anchor="middle" '
+                    f'font-size="10.5" font-weight="600" fill="{colors["text"]}">{_esc(chip["label"])}</text>'
+                )
+            cursor += row["chip_rows"] * UPFRONT_CHIP_H + (row["chip_rows"] - 1) * 4
+        link_fill = colors["text"]
+        if wide:
+            ax = cols["applies"]["x"]
+            if row["applies"]:
+                for k, a in enumerate(row["applies"]):
+                    ay = top + UPFRONT_SMALL_FONT + k * UPFRONT_SMALL_LINE_H
+                    t = (
+                        f'<text class="upfront-applies" x="{ax:.1f}" y="{ay:.1f}" font-size="{UPFRONT_SMALL_FONT}" font-weight="700" '
+                        f'fill="{link_fill}" text-decoration="underline">{_esc(a["label"])}</text>'
+                    )
+                    if embedded:
+                        t = (f'<g class="upfront-demo-link" role="button" tabindex="0" data-demo-id="{_esc(a["id"])}" '
+                             f'data-card-id="{_esc(a["id"])}">{t}</g>')
+                    out.append(t)
+            else:
+                out.append(
+                    f'<text x="{ax:.1f}" y="{top + UPFRONT_SMALL_FONT:.1f}" font-size="{UPFRONT_SMALL_FONT}" fill="{colors["textMuted"]}">\u2014</text>'
+                )
+            nx = cols["answer"]["x"]
+            if row["answer_lines"]:
+                for k, line in enumerate(row["answer_lines"]):
+                    out.append(
+                        f'<text class="upfront-answer" x="{nx:.1f}" y="{top + UPFRONT_SMALL_FONT + k * UPFRONT_SMALL_LINE_H:.1f}" '
+                        f'font-size="{UPFRONT_SMALL_FONT}" font-weight="700" fill="{pal["answer_ink"]}">{_esc(line)}</text>'
+                    )
+            else:
+                out.append(
+                    f'<text class="upfront-answer-open" x="{nx:.1f}" y="{top + UPFRONT_SMALL_FONT:.1f}" font-size="{UPFRONT_SMALL_FONT}" '
+                    f'font-style="italic" fill="{colors["textMuted"]}">Awaiting answer</text>'
+                )
+            ox = cols["owner"]["x"]
+            if row["owner_lines"]:
+                for k, line in enumerate(row["owner_lines"]):
+                    out.append(
+                        f'<text class="upfront-owner" x="{ox:.1f}" y="{top + UPFRONT_SMALL_FONT + k * UPFRONT_SMALL_LINE_H:.1f}" '
+                        f'font-size="{UPFRONT_SMALL_FONT}" font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
+                    )
+            else:
+                out.append(
+                    f'<text x="{ox:.1f}" y="{top + UPFRONT_SMALL_FONT:.1f}" font-size="{UPFRONT_SMALL_FONT}" fill="{colors["textMuted"]}">\u2014</text>'
+                )
+        else:
+            for line in row["applies_lines"]:
+                cursor += 3
+                out.append(
+                    f'<text class="upfront-applies" x="{dx:.1f}" y="{cursor + UPFRONT_SMALL_FONT - 1:.1f}" font-size="{UPFRONT_SMALL_FONT}" '
+                    f'font-weight="700" fill="{colors["text"]}">{_esc(line)}</text>'
+                )
+                cursor += UPFRONT_SMALL_LINE_H
+            if row["answer_lines"]:
+                cursor += 3
+                for line in row["answer_lines"]:
+                    out.append(
+                        f'<text class="upfront-answer" x="{dx:.1f}" y="{cursor + UPFRONT_SMALL_FONT - 1:.1f}" font-size="{UPFRONT_SMALL_FONT}" '
+                        f'font-weight="700" fill="{pal["answer_ink"]}">{_esc(line)}</text>'
+                    )
+                    cursor += UPFRONT_SMALL_LINE_H
+            for line in row["owner_lines"]:
+                cursor += 2
+                out.append(
+                    f'<text class="upfront-owner" x="{dx:.1f}" y="{cursor + UPFRONT_SMALL_FONT - 1:.1f}" font-size="{UPFRONT_SMALL_FONT}" '
+                    f'fill="{colors["textMuted"]}">{_esc(line)}</text>'
+                )
+                cursor += UPFRONT_SMALL_LINE_H
+        out.append("</g>")
+    out.append("</g>")
+    return out
+
+
+def _render_upfront_summary(x_right: float, y: float, open_n: int, answered_n: int, colors: dict, embedded: bool) -> tuple[list[str], float]:
+    pal = _upfront_palette(colors)
+    text = upfront_summary_text(open_n, answered_n)
+    font = 10.0
+    w = round(9 + 10 + 5 + approx_text_w(text, font, bold=True) + 9, 1)
+    x = x_right - w
+    done = open_n == 0
+    stroke = pal["done_border"] if done else pal["panel_border"]
+    ink = pal["answer_ink"] if done else _stop_palette(colors)["if_ink"]
+    dot = pal["done_border"] if done else pal["open_fill"]
+    label = f"Upfront decisions: {text}. Go to the Upfront Decisions panel."
+    cy = y + PILL_H / 2.0
+    body = (
+        f'<rect class="upfront-summary-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{PILL_H}" rx="{PILL_H / 2:.1f}" '
+        f'fill="{colors["surface"]}" stroke="{stroke}" stroke-width="1.4"/>'
+        f'<circle cx="{x + 14:.1f}" cy="{cy:.1f}" r="4" fill="{dot}"/>'
+        f'<text class="upfront-summary-text" x="{x + 24:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" font-weight="800" fill="{ink}">{_esc(text)}</text>'
+    )
+    if embedded:
+        frag = (f'<a class="upfront-summary-link" href="#upfront-decisions" aria-label="{label}">'
+                f'<g class="upfront-summary" role="img"><title>{label}</title>{body}</g></a>')
+    else:
+        frag = f'<g class="upfront-summary" role="img" aria-label="{label}"><title>{label}</title>{body}</g>'
+    return [frag], w
 
 
 def render_svg(
@@ -588,8 +890,20 @@ def render_svg(
         det_w = _pill_width("DETERMINISTIC")
         out.append(_pill_svg(rx - det_w - 8, ly, "INTERACTIVE", int_badge, cls="legend-pill"))
         hard_n, cond_n = human_step_counts(doc)
-        if hard_n or cond_n:
-            out.extend(_render_stoppage_summary(rx - det_w - 8 - _pill_width("INTERACTIVE") - 14, ly, hard_n, cond_n, colors, embedded))
+        skip_n = skipped_acceptance_count(doc)
+        pill_right = rx - det_w - 8 - _pill_width("INTERACTIVE") - 14
+        if hard_n or cond_n or skip_n:
+            out.extend(_render_stoppage_summary(pill_right, ly, hard_n, cond_n, colors, embedded, skip_n))
+            text = stoppage_summary_text(hard_n, cond_n, skip_n)
+            icon_w = (15.0 if hard_n else 0.0) + (22.0 if cond_n else 0.0)
+            pill_right -= round(9 + icon_w + approx_text_w(text, 10.0, bold=True) + 9, 1) + 8
+        up_open, up_done = upfront_counts(doc)
+        if up_open or up_done:
+            frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded)
+            out.extend(frags)
+
+    if kind == "epic-map":
+        out.extend(_render_upfront_panel(layout, colors, embedded))
 
     out.append('<g class="column-guides">')
     for ph in layout["phase_headers"]:
@@ -796,6 +1110,8 @@ def render_svg(
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
             out.append("</g>")
+            if card.get("dtags"):
+                out.extend(_render_decision_tags(card, cx, cy, cw, ch, colors, embedded))
         else:
             ep = card["epic"]
             cid = ep["id"]

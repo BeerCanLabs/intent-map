@@ -19,11 +19,13 @@ Each node on an Epic Map is a **Demonstration** — an observable proof that a s
 | "Update unit tests" | "Neutralize test fixtures & pass full suite" |
 
 ## 2b. A Demo Shows Work Done; It Is Not Where Work Is Done
-A demo is **not** the place where work is done; it is where completed work is **demonstrated as done**. Its `actions[]` are the checks that prove the finished outcome. Four human touchpoints look similar but mean different things:
+A demo is **not** the place where work is done; it is where completed work is **demonstrated as done**. Its `actions[]` are the checks that prove the finished outcome. Human touchpoints look similar but mean different things. The map has four layers: `upfront_decisions[]` (answered before the map is approved), `human_steps[]` (stop-the-line gates and fallbacks during execution), `actions[]` (proof of completed work), and `closure` (final check and sign-off). The touchpoints below map onto those layers:
 
 1. **Verifying completed work** — a person checks the finished result with their own eyes or in a UI. This is a demo action: put it in `actions[]`, and it makes the demo `INTERACTIVE`.
 2. **Final sign-off on the completed epic** — a stakeholder confirms the whole epic after reading the verification summary. This belongs in `closure.confirm`. Do not repeat it as a trailing "show the stakeholder the results" action in the last demo.
-3. **Approval to start work, or a human decision / coordination** — a person gives the go-ahead before risky or irreversible work runs, or chooses or coordinates something (a maintenance window, which identity to use). Record it in the demo's `human_steps[]` with `kind: "approval"` or `kind: "decision"`.
+3. **Approval to start work, or a human decision during execution** — a person gives the go-ahead before risky or irreversible work runs, or makes a call that comes up while the work runs. Record it in the demo's `human_steps[]` with `kind: "approval"` or `kind: "decision"`.
+   - **Upfront decisions** are different: a plan-level coordination or policy decision that must be answered *before the map is approved*, such as agreeing a freeze or maintenance window, choosing a fallback identity policy, or fixing a scope boundary. Record it in the root-level `upfront_decisions[]`. Never place such a decision as a Phase 1 stop-gate on a read-only demo. A decision whose required input comes from a prior demo's output is not an upfront decision either: record it as an in-line `human_steps[]` decision (`when: "before"`, or `"if-needed"` if conditional) on the demo that needs it.
+5. **Acceptance** — a person signs off that a result is acceptable before work moves on. Record it in `human_steps[]` with `kind: "acceptance"`. It is a stop-gate by default; set `skippable: true` with `risk_acknowledged` only when the stakeholder accepts continuing without that sign-off.
 4. **Human action required where agents cannot act** — an elevated or UI-only confirmation, a missing permission scope, or a step in an external system. Record it in `human_steps[]` with `kind: "manual-action"`.
 
 A human sign-off on completed work (1 or 2) is not the same as human approval to do work (3) or human intervention required where agents cannot act (4). Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card: `before` steps render as bold hard-stop gates on the flow line just before the demo, and `if-needed` steps render as dashed markers below the card. `human_steps[]` never changes the `DETERMINISTIC` / `INTERACTIVE` classification, which comes from `actions[]` only.
@@ -33,7 +35,7 @@ Example, from a fictional payment-service cutover:
 | Instead of putting this in `actions[]` | Record it as |
 |---|---|
 | "Get explicit approval to transfer ledger ownership" | `human_steps[]`: `kind: "approval"`, `when: "before"` |
-| "Agree the maintenance window with the support team" | `human_steps[]`: `kind: "decision"`, `when: "before"` |
+| "Agree the maintenance window with the support team" (must be settled before the plan is approved) | `upfront_decisions[]`: a question with optional `options` and `owner` |
 | "Confirm the transfer in the admin console if an elevated confirmation is required" | `human_steps[]`: `kind: "manual-action"`, `when: "if-needed"` |
 | "Show the stakeholder the verification results and runbook" (last demo) | Nothing new: covered by `closure.confirm` |
 | "Open the merchant portal in a browser and confirm recent receipts render correctly" | Stays in `actions[]` (human verification of completed work, `INTERACTIVE`) |
