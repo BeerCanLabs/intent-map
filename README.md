@@ -1,4 +1,10 @@
-# Intent Map
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/intent-map-lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo/intent-map-lockup-light.png">
+    <img alt="Intent Map" src="docs/logo/intent-map-lockup-light.png" width="320">
+  </picture>
+</h1>
 
 **Intent made visible.**
 
@@ -135,6 +141,7 @@ intent-map/
 ├── references/     # Breakdown rules, classification rubric, lanes/phases, visual spec
 ├── adapters/       # Thin setup guides for Claude, Cursor/Grok, Gemini, and GitHub Issues
 ├── examples/       # Fictional Epic Map and Initiative Map examples
+├── docs/           # Example screenshot and brand/logo assets (docs/logo/ SVGs & PNGs)
 └── tests/          # Unit test suite
 ```
 
