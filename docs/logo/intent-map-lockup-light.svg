@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="240" viewBox="0 0 450 120" fill="none">
+  <g transform="translate(16, 18) scale(1.32)">
+  <g transform="translate(-0.5, 0)">
+    <path d="M24 13 C34 13, 32 32, 39 32 M24 32 L39 32 M24 51 C34 51, 32 32, 39 32" stroke="#475569" stroke-width="3.2" stroke-linecap="round"/>
+    <rect x="4" y="6" width="20" height="14" rx="5" stroke="#1084FE" stroke-width="3.4" fill="#1084FE" fill-opacity="0.14"/>
+    <rect x="4" y="25" width="20" height="14" rx="5" stroke="#FF9800" stroke-width="3.4" fill="#FF9800" fill-opacity="0.14"/>
+    <rect x="4" y="44" width="20" height="14" rx="5" stroke="#8B5CF6" stroke-width="3.4" fill="#8B5CF6" fill-opacity="0.14"/>
+    <circle cx="39" cy="32" r="4.8" fill="#00BCA6"/>
+    <rect x="46" y="22" width="15" height="20" rx="5" stroke="#00BCA6" stroke-width="3.4" fill="#00BCA6" fill-opacity="0.18"/>
+  </g>
+  </g>
+  <text x="120" y="79" fill="#0F172A" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-2">Intent Map</text>
+</svg>
