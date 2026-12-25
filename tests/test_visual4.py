@@ -51,19 +51,21 @@ class TestIntentHeader(unittest.TestCase):
         self.assertGreaterEqual(float(m.group(1)), 14)
         self.assertEqual(m.group(3).lower(), load_theme("default")["colors"]["text"].lower())
 
-    def test_block_sits_above_phase_headers_and_grows_with_lines(self):
+    def test_block_sits_below_visual_map_and_grows_with_lines(self):
         for name in MAPS:
             layout = _layout(name)
             svg = render_svg(_doc(name), theme="default")
             m = re.search(r'<rect class="intent-bg" x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"', svg)
-            bottom = float(m.group(1)) + float(m.group(2))
-            self.assertLess(bottom, layout["header_y"], name)
+            self.assertIsNotNone(m, name)
+            top = float(m.group(1))
+            self.assertGreaterEqual(top, layout["grid_bottom"], name)
         doc = _doc("webhook-delivery")
-        base = _layout("webhook-delivery")["header_y"]
+        base_svg = render_svg(doc, theme="default")
+        m_base = re.search(r'<rect class="intent-bg" x="[\d.]+" y="[\d.]+" width="[\d.]+" height="([\d.]+)"', base_svg)
         doc["epic"]["outcome"] = " ".join([doc["epic"]["outcome"]] * 4)
-        tall = compute_epic_layout(doc, load_theme("default"))
-        self.assertGreater(tall["header_y"], base)
         svg = render_svg(doc, theme="default")
+        m_tall = re.search(r'<rect class="intent-bg" x="[\d.]+" y="[\d.]+" width="[\d.]+" height="([\d.]+)"', svg)
+        self.assertGreater(float(m_tall.group(1)), float(m_base.group(1)))
         subs = re.findall(r'<text class="map-subtitle"[^>]*>([^<]*)</text>', svg)
         self.assertGreaterEqual(len(subs), 5)
         self.assertNotIn("…", "".join(subs))

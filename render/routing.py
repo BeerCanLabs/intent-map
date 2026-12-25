@@ -346,16 +346,35 @@ def route_edges(
                 return r
         return _rect_lane_for_y(y_c, feed_rects)
 
+    # Incoming ports for direct single-dependency arrows
+    direct_in: dict[str, list[str]] = {}
+    for e in valid:
+        if e["to"] not in joined_targets:
+            direct_in.setdefault(e["to"], [])
+            if e["from"] not in direct_in[e["to"]]:
+                direct_in[e["to"]].append(e["from"])
+    in_port: dict[tuple[str, str], float] = {}
+    for dst, srcs in direct_in.items():
+        order = sorted(srcs, key=lambda s: (cy(s), card_layout[s]["x"], s))
+        ports = _port_positions(card_layout[dst], len(order))
+        for k, s in enumerate(order):
+            in_port[(dst, s)] = ports[k]
+
     # Local gutter left boundary for each joined target: right edge of the column
     # immediately preceding the target's join dot. Guarantees every source card in
     # an earlier phase has x1 <= gutter_left < slot_x < x2 (never routing backward).
+    def _gutter_left_before(gx: float) -> float | None:
+        prev_cards = [c["x"] + c["w"] for c in card_layout.values() if c["x"] + c["w"] < gx]
+        prev_bands = [r["x"] + r["w"] for r in feed_rects if r["x"] + r["w"] < gx]
+        cands_x = prev_cards + prev_bands
+        return max(cands_x) if cands_x else None
+
     gutter_left_for: dict[str, float | None] = {}
+    gutter_right_for: dict[str, float] = {}
     for t, j in joins.items():
         jx = j["x"]
-        prev_cards = [c["x"] + c["w"] for c in card_layout.values() if c["x"] + c["w"] < jx]
-        prev_bands = [r["x"] + r["w"] for r in feed_rects if r["x"] + r["w"] < jx]
-        cands_x = prev_cards + prev_bands
-        gutter_left_for[t] = max(cands_x) if cands_x else None
+        gutter_left_for[t] = _gutter_left_before(jx)
+        gutter_right_for[t] = jx
 
     join_edges: list[tuple[str, str]] = []
     for e in valid:
@@ -378,6 +397,41 @@ def route_edges(
         ports = _port_positions(card_layout[src], len(order))
         for k, (key, _y) in enumerate(order):
             out_port[(src, key)] = ports[k]
+
+    # Non-horizontal direct edges leaving a source card that has multiple outgoing edges
+    # (e.g., mixed direct + join-in or multiple direct edges into the same gutter) share
+    # the gutter's elbow-drop routing so smooth S-curves never cross straight-run elbows.
+    elbow_direct_edges: list[tuple[str, str]] = []
+    for e in valid:
+        src_id, dst_id = e["from"], e["to"]
+        if dst_id in joined_targets or (src_id, dst_id) in elbow_direct_edges:
+            continue
+        if len(out_links.get(src_id, [])) < 2:
+            continue
+        y1 = out_port.get((src_id, "card:" + dst_id))
+        y2 = in_port.get((dst_id, src_id))
+        if y1 is None or y2 is None or abs(y2 - y1) < 1.0:
+            continue
+        dst_x = card_layout[dst_id]["x"]
+        same_col_joins = [j["x"] for t, j in joins.items() if abs(card_layout[t]["x"] - dst_x) < 1.0]
+        g_right = min(same_col_joins) if same_col_joins else dst_x
+        g_left = _gutter_left_before(g_right)
+        if g_left is None:
+            continue
+        gutter_left_for[dst_id] = g_left
+        gutter_right_for[dst_id] = g_right
+        elbow_direct_edges.append((src_id, dst_id))
+
+    elbow_edges: list[tuple[str, str]] = list(join_edges) + list(elbow_direct_edges)
+
+    def _edge_out_port(src_id: str, dst_id: str) -> float | None:
+        key = ("join:" + dst_id) if dst_id in joined_targets else ("card:" + dst_id)
+        return out_port.get((src_id, key))
+
+    def _edge_target_xy(src_id: str, dst_id: str) -> tuple[float, float]:
+        if dst_id in joined_targets:
+            return joins[dst_id]["x"], joins[dst_id]["y"]
+        return card_layout[dst_id]["x"], in_port[(dst_id, src_id)]
 
     def _edge_obstacles(src_id: str, dst_id: str, g_left: float) -> tuple[
         list[tuple[float, float, float, float]],
@@ -500,19 +554,20 @@ def route_edges(
     straight_direct_join: set[tuple[str, str]] = set()
     pending: list[tuple[str, str]] = []
 
-    for src, dst in join_edges:
-        port_y = out_port.get((src, "join:" + dst))
+    for src, dst in elbow_edges:
+        port_y = _edge_out_port(src, dst)
         g_left = gutter_left_for.get(dst)
-        if port_y is None or g_left is None:
+        g_right = gutter_right_for.get(dst)
+        if port_y is None or g_left is None or g_right is None:
             continue
         sc = card_layout[src]
         x1 = sc["x"] + sc["w"]
-        x2, y2 = joins[dst]["x"], joins[dst]["y"]
-        if x1 > g_left + 0.5 or x2 - g_left < 20.0:
+        x2, y2 = _edge_target_xy(src, dst)
+        if x1 > g_left + 0.5 or g_right - g_left < 20.0:
             continue
         card_obs, band_obs, merge_obs = _edge_obstacles(src, dst, g_left)
         # Pure straight horizontal edge directly into join dot (e.g., Phase 2 merge card -> Phase 3 merge card)
-        if abs(y2 - port_y) < 1.0 and _horiz_clear(x1, x2, port_y, card_obs, band_obs, merge_obs):
+        if dst in joined_targets and abs(y2 - port_y) < 1.0 and _horiz_clear(x1, x2, port_y, card_obs, band_obs, merge_obs):
             channel[(src, dst)] = port_y
             step_x_map[(src, dst)] = x1
             straight_direct_join.add((src, dst))
@@ -531,9 +586,9 @@ def route_edges(
         return a0 < b1 and b0 < a1
 
     for src, dst in pending:
-        port_y = out_port[(src, "join:" + dst)]
+        port_y = _edge_out_port(src, dst)
         g_left = gutter_left_for[dst]
-        assert g_left is not None
+        assert port_y is not None and g_left is not None
         card_obs, band_obs, merge_obs = _edge_obstacles(src, dst, g_left)
         taken = [h for osd, h in channel.items() if _x_ranges_overlap(osd, (src, dst))]
         cands = _candidate_heights(src, dst, port_y, g_left, card_obs, band_obs, merge_obs)
@@ -555,50 +610,38 @@ def route_edges(
         clash = [t for osd, t in placed if _x_ranges_overlap(osd, sd) and abs(t - h) < RUN_GAP - 0.01]
         if clash and sd not in pending:
             g_left = gutter_left_for[sd[1]]
-            assert g_left is not None
+            port_y = _edge_out_port(sd[0], sd[1])
+            assert g_left is not None and port_y is not None
             card_obs, band_obs, merge_obs = _edge_obstacles(sd[0], sd[1], g_left)
             taken = [t for osd, t in placed if _x_ranges_overlap(osd, sd)]
-            cands = _candidate_heights(sd[0], sd[1], out_port[(sd[0], "join:" + sd[1])], g_left, card_obs, band_obs, merge_obs)
+            cands = _candidate_heights(sd[0], sd[1], port_y, g_left, card_obs, band_obs, merge_obs)
             options = [c for c in cands if all(abs(c - t) >= RUN_GAP - 0.01 for t in taken)]
             if options:
                 h = min(options, key=lambda c: (abs(c - channel[sd]), c))
-                step_x_map[sd] = _step_x_for(sd[0], out_port[(sd[0], "join:" + sd[1])], h, g_left, card_obs, merge_obs)
+                step_x_map[sd] = _step_x_for(sd[0], port_y, h, g_left, card_obs, merge_obs)
         channel[sd] = h
         placed.append((sd, h))
 
-    # Incoming ports for direct single-dependency arrows
-    direct_in: dict[str, list[str]] = {}
-    for e in valid:
-        if e["to"] not in joined_targets:
-            direct_in.setdefault(e["to"], [])
-            if e["from"] not in direct_in[e["to"]]:
-                direct_in[e["to"]].append(e["from"])
-    in_port: dict[tuple[str, str], float] = {}
-    for dst, srcs in direct_in.items():
-        order = sorted(srcs, key=lambda s: (cy(s), card_layout[s]["x"], s))
-        ports = _port_positions(card_layout[dst], len(order))
-        for k, s in enumerate(order):
-            in_port[(dst, s)] = ports[k]
-
     # Per-gutter vertical channel assignment:
-    # Group non-horizontal join-in edges by their gutter (gutter_left, x2).
-    # Order by |yc - y2| ascending (closest to join dot turns first / leftmost,
-    # farthest runs farthest east / rightmost) so nested elbows never cross.
+    # Group non-horizontal elbow edges (join-in and multi-exit direct) by their gutter
+    # (gutter_left, gutter_right). Order by |yc - y2| ascending (closest to target turns
+    # first / leftmost, farthest runs farthest east / rightmost) so nested elbows never cross.
     gutter_groups: dict[tuple[float, float], list[tuple[str, str]]] = {}
-    for sd in join_edges:
+    for sd in elbow_edges:
         if sd not in channel or sd in straight_direct_join:
             continue
         g_left = gutter_left_for.get(sd[1])
-        if g_left is None:
+        g_right = gutter_right_for.get(sd[1])
+        if g_left is None or g_right is None:
             continue
-        key = (round(g_left, 1), round(joins[sd[1]]["x"], 1))
+        key = (round(g_left, 1), round(g_right, 1))
         gutter_groups.setdefault(key, []).append(sd)
 
     slot_x_map: dict[tuple[str, str], float] = {}
     for (g_left, gx2), group in gutter_groups.items():
         ordered = sorted(
             group,
-            key=lambda sd: (abs(channel[sd] - joins[sd[1]]["y"]), channel[sd], sd[0], sd[1]),
+            key=lambda sd: (abs(channel[sd] - _edge_target_xy(sd[0], sd[1])[1]), channel[sd], sd[0], sd[1]),
         )
         rank: dict[tuple[str, str], int] = {sd: i for i, sd in enumerate(ordered)}
         # Same-source re-deal: lines leaving the same card into the same gutter turn
@@ -610,11 +653,11 @@ def route_edges(
             if len(sds) < 2:
                 continue
             ranks = sorted(rank[sd] for sd in sds)
-            going_down = sum(1 for sd in sds if joins[sd[1]]["y"] >= channel[sd])
+            going_down = sum(1 for sd in sds if _edge_target_xy(sd[0], sd[1])[1] >= channel[sd])
             if going_down * 2 >= len(sds):
-                want = sorted(sds, key=lambda sd: (-joins[sd[1]]["y"], -channel[sd], sd[1]))
+                want = sorted(sds, key=lambda sd: (-_edge_target_xy(sd[0], sd[1])[1], -channel[sd], sd[1]))
             else:
-                want = sorted(sds, key=lambda sd: (joins[sd[1]]["y"], channel[sd], sd[1]))
+                want = sorted(sds, key=lambda sd: (_edge_target_xy(sd[0], sd[1])[1], channel[sd], sd[1]))
             for sd, r_ in zip(want, ranks):
                 rank[sd] = r_
 
@@ -665,9 +708,16 @@ def route_edges(
             dst = card_layout[dst_id]
             x2 = dst["x"]
             y2 = in_port[(dst_id, src_id)]
-            c_shift = ((idx % 3) - 1) * 0.04
-            d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
-                                              c1_frac=0.48 + c_shift, c2_frac=0.48 - c_shift, spread_idx=idx)
+            sd = (src_id, dst_id)
+            if sd in channel and sd in slot_x_map:
+                yc = channel[sd]
+                sx = step_x_map.get(sd, x1)
+                slot_x = slot_x_map[sd]
+                d_str, samples = _elbow_drop_path(x1, y1, sx, yc, slot_x, x2, y2)
+            else:
+                c_shift = ((idx % 3) - 1) * 0.04
+                d_str, samples = _route_one_curve(x1, y1, x2, y2, obstacles, gutters,
+                                                  c1_frac=0.48 + c_shift, c2_frac=0.48 - c_shift, spread_idx=idx)
             result.append({
                 "index": idx, "from": src_id, "to": dst_id, "kind": "direct",
                 "label": e.get("label", ""), "intent": e.get("intent", ""),

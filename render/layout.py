@@ -136,9 +136,9 @@ def intent_block_height(n_lines: int) -> int:
 
 def title_block_height(doc: dict, total_w: float, show_pills: bool, show_title: bool) -> int:
     if show_title:
-        n = len(subtitle_lines(doc, total_w))
-        # Distance from MARGIN_TOP to the phase header row.
-        return (INTENT_BLOCK_TOP - MARGIN_TOP) + intent_block_height(n) + INTENT_GAP_BELOW
+        # Compact title + legend bar only; the visual map starts immediately below,
+        # and Intent + Decisions render below the visual map.
+        return 42
     return 28 if (show_pills and doc.get("kind", "epic-map") == "epic-map") else 0
 
 
@@ -389,11 +389,11 @@ def _compute_grid_layout(
     title_block_h = title_block_height(doc, total_w, show_pills, show_title)
     y += title_block_h
 
+    # Visual map always comes first (immediately below title/legend bar).
+    # Intent and Decisions render below the visual map.
     upfront_layout = None
     if kind == "epic-map" and upfront_decisions_of(doc):
-        panel_y = (y - INTENT_GAP_BELOW + UPFRONT_GAP_ABOVE) if show_title else (y + UPFRONT_GAP_ABOVE)
-        upfront_layout = _upfront_block(doc, MARGIN_X, total_w - 2 * MARGIN_X, panel_y)
-        y = upfront_layout["y"] + upfront_layout["h"] + UPFRONT_GAP_BELOW
+        upfront_layout = _upfront_block(doc, MARGIN_X, total_w - 2 * MARGIN_X, 0.0)
 
     header_y = y
     y_grid_start = header_y + HEADER_H + HEADER_GAP
@@ -594,6 +594,7 @@ def _compute_grid_layout(
         "edge_cuts": edge_cuts,
         "phase1_extra": phase1_extra,
         "upfront": upfront_layout,
+        "decisions": all_decisions_of(doc) if kind == "epic-map" else [],
     }
 
 
@@ -919,11 +920,140 @@ def upfront_counts(doc: object) -> tuple[int, int]:
     return len(items) - answered, answered
 
 
-def upfront_summary_text(open_n: int, answered_n: int) -> str:
+def decisions_summary_text(open_n: int, answered_n: int, inline_n: int = 0) -> str:
+    parts: list[str] = []
     if open_n:
-        return f"{open_n} open upfront"
-    total = answered_n
-    return f"{answered_n}/{total} upfront answered"
+        parts.append(f"{open_n} open decision" + ("s" if open_n != 1 else ""))
+    elif answered_n:
+        parts.append(
+            f"{answered_n} answered" if inline_n
+            else f"{answered_n}/{answered_n} decision" + ("s" if answered_n != 1 else "") + " answered"
+        )
+    if inline_n:
+        if parts:
+            parts.append(f"{inline_n} inline")
+        else:
+            parts.append(f"{inline_n} inline decision" + ("s" if inline_n != 1 else ""))
+    return " · ".join(parts)
+
+
+def upfront_summary_text(open_n: int, answered_n: int, inline_n: int = 0) -> str:
+    return decisions_summary_text(open_n, answered_n, inline_n)
+
+
+def decision_counts(doc: object) -> tuple[int, int, int]:
+    """(open_upfront, answered_upfront, inline_decisions)."""
+    open_n, answered_n = upfront_counts(doc)
+    inline_n = 0
+    if isinstance(doc, dict):
+        for d in doc.get("demos") or []:
+            for h in human_steps_of(d):
+                if h.get("kind") == "decision":
+                    inline_n += 1
+    return open_n, answered_n, inline_n
+
+
+def all_decisions_of(doc: object) -> list[dict]:
+    """Unified list of all decisions (upfront first, then inline kind=='decision' human steps).
+
+    Each item includes dependencies and expected_input so humans can see upfront decisions
+    (no inline dependencies) alongside in-line decisions and what input each requires.
+    """
+    if not isinstance(doc, dict):
+        return []
+    demos = [d for d in doc.get("demos") or [] if isinstance(d, dict) and d.get("id")]
+    demo_by_id = {d["id"]: d for d in demos}
+    incoming: dict[str, list[str]] = {}
+    for e in doc.get("edges") or []:
+        if isinstance(e, dict) and e.get("from") in demo_by_id and e.get("to") in demo_by_id:
+            lst = incoming.setdefault(e["to"], [])
+            if e["from"] not in lst:
+                lst.append(e["from"])
+
+    rows: list[dict] = []
+    for idx, u in enumerate(upfront_decisions_of(doc), start=1):
+        code = upfront_code(u, idx)
+        answered = u.get("status") == "answered"
+        applies = [
+            (ref, f"Demo {demo_by_id[ref].get('demo')}")
+            for ref in (u.get("applies_to") or [])
+            if isinstance(ref, str) and ref in demo_by_id
+        ]
+        rows.append({
+            "scope": "upfront",
+            "id": str(u.get("id") or f"upfront-{idx}"),
+            "row_id": f"decision-{code}",
+            "code": code,
+            "status": "answered" if answered else "open",
+            "when": "upfront",
+            "title": str(u.get("question") or ""),
+            "detail": str(u.get("why_needed") or "").strip(),
+            "options": [str(o) for o in (u.get("options") or []) if isinstance(o, str) and o.strip()],
+            "answer": str(u.get("answer") or "").strip(),
+            "dependencies_text": "None (upfront)",
+            "dependency_demos": [],
+            "expected_input": str(u.get("expected_input") or "").strip(),
+            "applies": applies,
+            "owner": str(u.get("owner") or "").strip(),
+        })
+
+    for d in sorted(demos, key=lambda d: d.get("demo") or 0):
+        did = d["id"]
+        dnum = d.get("demo")
+        for s_idx, h in enumerate(human_steps_of(d), start=1):
+            if h.get("kind") != "decision":
+                continue
+            sid = str(h.get("id") or f"step-{s_idx}")
+            when = "before" if h.get("when") == "before" else "if-needed"
+            raw_deps = h.get("depends_on")
+            dep_demos: list[tuple[str, str]] = []
+            if isinstance(raw_deps, list) and raw_deps:
+                labels: list[str] = []
+                for dep in raw_deps:
+                    if not isinstance(dep, str) or not dep.strip():
+                        continue
+                    if dep in demo_by_id:
+                        lbl = f"Demo {demo_by_id[dep].get('demo')}"
+                        dep_demos.append((dep, lbl))
+                        labels.append(lbl)
+                    else:
+                        labels.append(dep.strip())
+                dep_text = ", ".join(labels) if labels else f"Demo {dnum}"
+            else:
+                srcs = sorted(incoming.get(did, []), key=lambda s: demo_by_id[s].get("demo") or 0)
+                dep_demos = [(s, f"Demo {demo_by_id[s].get('demo')}") for s in srcs]
+                if when == "before":
+                    dep_text = ("After " + ", ".join(lbl for _, lbl in dep_demos)) if dep_demos else f"Before Demo {dnum}"
+                else:
+                    if dep_demos:
+                        dep_text = f"Demo {dnum} (if needed, after " + ", ".join(lbl for _, lbl in dep_demos) + ")"
+                    else:
+                        dep_text = f"Demo {dnum} (if needed)"
+            reason = str(h.get("reason") or "").strip()
+            exp_in = str(h.get("expected_input") or "").strip()
+            if exp_in:
+                detail = reason
+            else:
+                exp_in = reason
+                detail = ""
+            rows.append({
+                "scope": "inline",
+                "id": sid,
+                "row_id": f"decision-inline-{did}-{sid}",
+                "code": "",
+                "status": "inline",
+                "when": when,
+                "title": str(h.get("summary") or ""),
+                "detail": detail,
+                "options": [],
+                "answer": "",
+                "dependencies_text": dep_text,
+                "dependency_demos": dep_demos,
+                "expected_input": exp_in,
+                "applies": [(did, f"Demo {dnum}")],
+                "owner": str(h.get("owner") or "").strip(),
+            })
+    return rows
 
 
 def upfront_tags_by_demo(doc: object) -> dict[str, list[dict]]:
@@ -1063,7 +1193,7 @@ def _upfront_block(doc: dict, x: float, w: float, y: float) -> dict | None:
         })
         cy += row_h
     h = (cy - y) + UPFRONT_PAD_BOTTOM
-    subtitle = "All upfront decisions answered." if not open_n else "Answer these before approving this map."
+    subtitle = "All plan-level decisions answered." if not open_n else "Answer open plan-level decisions before approving this map."
     return {
         "x": x, "y": round(y, 1), "w": w, "h": round(h, 1),
         "wide": wide,

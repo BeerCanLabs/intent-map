@@ -30,7 +30,7 @@ An optional top-level `closure` object on `epic-map-v3` records the epic's exit 
 - Each action has `driver`, `execution`, `surfaces`, and `summary` (10–300 chars).
 The validator enforces these limits, rejects unknown fields, and rejects a demo whose id is `closure`. The renderer draws it as a dashed footer below the slice grid.
 
-## Optional Upfront Decisions (`upfront_decisions`)
+## Optional Decisions (`upfront_decisions` and inline `human_steps`)
 An optional root-level `upfront_decisions[]` array on `epic-map-v3` records decisions that must be answered before the map itself is approved, such as a freeze window, a fallback identity policy, or a scope boundary. Maps without it stay valid and render exactly as before.
 - `id` (required slug, unique within `upfront_decisions[]`)
 - `question` (required, 10-300 chars)
@@ -42,7 +42,7 @@ An optional root-level `upfront_decisions[]` array on `epic-map-v3` records deci
 - `code` (optional, pattern `D1`, `D2`, ...): display code; defaults to `D1`, `D2`, ... in array order
 - `applies_to` (optional, non-empty list of demo id slugs): demos where the decision is carried out; each must match a `demos[].id`
 
-Unknown fields are rejected. `upfront_decisions[]` is preserved by `convert` for v3 maps and by the HTML round-trip. `validate` emits non-blocking warnings when a decision is `"answered"` without an answer, and when upfront decisions remain open while the map is not approved. When `approval.state` is `"approved"` and any upfront decision remains open, `validate` fails with the error `"Epic is marked approved while N upfront decision(s) remain open"`. The renderer draws an Upfront Decisions decision table (`#`, `Status`, `Decision`, `Applies to`, `Answer`, `Owner`) below the INTENT block and above the phase headers, `D`-number tags on the cards named in `applies_to`, and a header pill that links to the table in HTML.
+Unknown fields are rejected. `upfront_decisions[]` is preserved by `convert` for v3 maps and by the HTML round-trip. `validate` emits non-blocking warnings when a decision is `"answered"` without an answer, and when upfront decisions remain open while the map is not approved. When `approval.state` is `"approved"` and any upfront decision remains open, `validate` fails with the error `"Epic is marked approved while N upfront decision(s) remain open"`. The visual map renders first, followed below by the **Intent** block and a unified **Decisions** table (`#`, `Status`, `Decision`, `Dependencies`, `Expected input`, `Applies to`, `Owner`) combining `upfront_decisions[]` (`None (upfront)`) and inline `human_steps[]` items with `kind: "decision"` (which also accept optional `expected_input` and `depends_on`), plus `D`-number tags on the cards named in `applies_to` and a header pill that links to `#decisions` in HTML.
 
 ## Optional Human Gates & Actions (`demos[].human_steps`)
 An optional `human_steps[]` array on an `epic-map-v3` demo records human touchpoints around the demo that are not proof of completed work. Maps without it stay valid and render exactly as before.

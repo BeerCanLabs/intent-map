@@ -7,7 +7,7 @@ from render.layout import (
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
     human_steps_of, human_step_counts, stoppage_summary_text, skipped_acceptance_count, is_skipped_acceptance, STOP_GATE_FONT, IF_MARKER_FONT, STOP_ICON_W,
-    upfront_counts, upfront_summary_text, UPFRONT_PAD_X, UPFRONT_PAD_TOP, UPFRONT_HEAD_H, UPFRONT_PILL_W,
+    all_decisions_of, decision_counts, decisions_summary_text, upfront_counts, upfront_summary_text, UPFRONT_PAD_X, UPFRONT_PAD_TOP, UPFRONT_HEAD_H, UPFRONT_PILL_W,
     UPFRONT_PILL_H, UPFRONT_Q_FONT, UPFRONT_Q_LINE_H, UPFRONT_SMALL_FONT, UPFRONT_SMALL_LINE_H, UPFRONT_CHIP_H,
     UPFRONT_ROW_PAD_Y, UPFRONT_STATUS_W, UPFRONT_COLHEAD_H, DTAG_H, DTAG_FONT, dtag_width,
     INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
@@ -197,6 +197,168 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
     parts.append("</g>")
     return parts, total_h
 
+
+
+def _render_svg_intent(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Render the INTENT block below the visual map for standalone SVG output."""
+    _title, sub_txt = map_heading(doc)
+    if not sub_txt:
+        return [], 0
+    colors = theme["colors"]
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    max_w = max(240.0, width - intent_text_x() - MARGIN_X_SVG - 16)
+    lines = wrap_text(sub_txt, max_w, font_size=SUB_FONT_SIZE, bold=False, max_lines=50)
+    lines = [l for l in lines if l] or [sub_txt]
+    bh = intent_block_height(len(lines))
+    by = start_y
+    tx = intent_text_x()
+    parts: list[str] = [
+        '<g class="intent-block" role="note" aria-label="Intent">',
+        f'<rect class="intent-bg" x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="10" fill="{colors["surfaceSubtle"]}"/>',
+        f'<rect class="intent-accent" x="{bx}" y="{by}" width="{INTENT_ACCENT_W + 6}" height="{bh}" rx="3" fill="{colors["text"]}"/>',
+        f'<rect class="intent-bg-cover" x="{bx + INTENT_ACCENT_W}" y="{by}" width="8" height="{bh}" fill="{colors["surfaceSubtle"]}"/>',
+        f'<text class="intent-eyebrow" x="{tx:.1f}" y="{by + INTENT_PAD_TOP + 10:.1f}" font-size="10" font-weight="800" letter-spacing="1.6" fill="{colors["text"]}">INTENT</text>',
+    ]
+    base = by + INTENT_PAD_TOP + INTENT_EYEBROW_H + SUB_FONT_SIZE
+    for i, line in enumerate(lines):
+        parts.append(
+            f'<text class="map-subtitle" x="{tx:.1f}" y="{base + i * SUB_LINE_H:.1f}" '
+            f'font-size="{SUB_FONT_SIZE}" font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
+        )
+    parts.append("</g>")
+    return parts, bh
+
+
+def _render_svg_decisions(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Render the unified Decisions table below Intent for standalone SVG output."""
+    items = all_decisions_of(doc)
+    if not items:
+        return [], 0
+    colors = theme["colors"]
+    pal = _upfront_palette(colors)
+    stop = _stop_palette(colors)
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 16
+    inner_w = bw - 2 * pad
+    c_id = 72
+    c_status = 86
+    c_deps = max(145, int(inner_w * 0.16))
+    c_input = max(175, int(inner_w * 0.20))
+    c_applies = max(92, int(inner_w * 0.09))
+    c_owner = max(96, int(inner_w * 0.10))
+    c_dec = max(220, inner_w - c_id - c_status - c_deps - c_input - c_applies - c_owner)
+    xs = [bx + pad]
+    for c in (c_id, c_status, c_dec, c_deps, c_input, c_applies):
+        xs.append(xs[-1] + c)
+
+    open_upfront = sum(1 for r in items if r["scope"] == "upfront" and r["status"] == "open")
+    if open_upfront:
+        subtitle = "Upfront decisions have no inline dependencies and must be answered before approving this map."
+    else:
+        subtitle = "All plan-level and in-line decisions, with their dependencies and expected inputs."
+
+    laid = []
+    for r in items:
+        q_lines = wrap_text(r["title"], c_dec - 14, font_size=11.0, bold=True, max_lines=6)
+        det_lines = wrap_text(r["detail"], c_dec - 14, font_size=10.0, bold=False, max_lines=5) if r["detail"] else []
+        ans_lines = wrap_text("Answer: " + r["answer"], c_dec - 14, font_size=10.0, bold=True, max_lines=4) if r["answer"] else []
+        dep_lines = wrap_text(r["dependencies_text"], c_deps - 12, font_size=10.5, bold=False, max_lines=5)
+        inp_txt = r["expected_input"] or "—"
+        inp_lines = wrap_text(inp_txt, c_input - 12, font_size=10.5, bold=False, max_lines=6)
+        app_txt = ", ".join(lbl for _, lbl in r["applies"]) if r["applies"] else "Whole map"
+        app_lines = wrap_text(app_txt, c_applies - 10, font_size=10.5, bold=True, max_lines=4)
+        own_lines = wrap_text(r["owner"] or "—", c_owner - 10, font_size=10.5, bold=False, max_lines=3)
+        dec_h = len(q_lines) * 15 + len(det_lines) * 14 + (len(ans_lines) * 14 + 3 if ans_lines else 0)
+        rh = max(36, max(dec_h, len(dep_lines) * 14, len(inp_lines) * 14, len(app_lines) * 14, len(own_lines) * 14) + 18)
+        laid.append((r, q_lines, det_lines, ans_lines, dep_lines, inp_lines, app_lines, own_lines, rh))
+
+    header_h = 34 + 18 + 24
+    total_h = header_h + sum(x[8] for x in laid) + 14
+    border = pal["panel_border"] if open_upfront else colors["panelBorder"]
+    parts: list[str] = ['<g class="decisions-svg" id="decisions" role="region" aria-label="Decisions">']
+    parts.append(
+        f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
+        f'fill="{colors["surface"]}" stroke="{border}" stroke-width="{1.4 if open_upfront else 1}"/>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 26}" font-size="14" font-weight="800" fill="{colors["text"]}">Decisions</text>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 44}" font-size="11" fill="{colors["textMuted"]}">{_esc(subtitle)}</text>'
+    )
+    hy = start_y + 66
+    for hx, hlabel in zip(xs, ("#", "STATUS", "DECISION", "DEPENDENCIES", "EXPECTED INPUT", "APPLIES TO", "OWNER")):
+        parts.append(
+            f'<text x="{hx}" y="{hy}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">{hlabel}</text>'
+        )
+    parts.append(
+        f'<line x1="{bx + pad}" y1="{hy + 7}" x2="{bx + bw - pad}" y2="{hy + 7}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    ry = hy + 12
+    for idx_r, (r, q_lines, det_lines, ans_lines, dep_lines, inp_lines, app_lines, own_lines, rh) in enumerate(laid):
+        if idx_r > 0:
+            parts.append(
+                f'<line x1="{bx + pad}" y1="{ry - 4}" x2="{bx + bw - pad}" y2="{ry - 4}" stroke="{colors["panelBorder"]}" stroke-width="0.8"/>'
+            )
+        py = ry + 2
+        if r["scope"] == "upfront":
+            answered = r["status"] == "answered"
+            cw = max(28.0, approx_text_w(r["code"], 10.0, bold=True) + 14)
+            parts.append(
+                f'<rect x="{xs[0]}" y="{py}" width="{cw:.1f}" height="20" rx="5" '
+                + (f'fill="{pal["done_fill"]}" stroke="{pal["done_border"]}" stroke-width="1.2"/>' if answered
+                   else f'fill="{colors["surface"]}" stroke="{stop["if_stroke"]}" stroke-width="1.2" stroke-dasharray="3 2"/>')
+                + f'<text x="{xs[0] + cw / 2:.1f}" y="{py + 13.5}" text-anchor="middle" font-size="10" font-weight="800" '
+                f'fill="{pal["done_ink"] if answered else stop["if_ink"]}">{_esc(r["code"])}</text>'
+            )
+            st_lbl = "ANSWERED" if answered else "OPEN"
+            st_w = 68.0
+            parts.append(
+                f'<rect x="{xs[1]}" y="{py}" width="{st_w}" height="20" rx="10" '
+                f'fill="{pal["done_fill"] if answered else pal["open_fill"]}" '
+                f'stroke="{pal["done_border"] if answered else pal["open_border"]}" stroke-width="1.1"/>'
+                f'<text x="{xs[1] + st_w / 2:.1f}" y="{py + 13.5}" text-anchor="middle" font-size="9" font-weight="800" '
+                f'fill="{pal["done_ink"] if answered else pal["open_ink"]}">{st_lbl}</text>'
+            )
+        else:
+            is_hard = r["when"] == "before"
+            tag_lbl = "HARD STOP" if is_hard else "IF NEEDED"
+            tw = max(58.0, approx_text_w(tag_lbl, 8.5, bold=True) + 10)
+            parts.append(
+                f'<rect x="{xs[0]}" y="{py}" width="{tw:.1f}" height="20" rx="5" '
+                + (f'fill="{stop["fill"]}" stroke="{stop["border"]}" stroke-width="1.2"/>' if is_hard
+                   else f'fill="{colors["surface"]}" stroke="{stop["if_stroke"]}" stroke-width="1.2" stroke-dasharray="3 2"/>')
+                + f'<text x="{xs[0] + tw / 2:.1f}" y="{py + 13.5}" text-anchor="middle" font-size="8.5" font-weight="800" '
+                f'fill="{stop["ink"] if is_hard else stop["if_ink"]}">{tag_lbl}</text>'
+            )
+            parts.append(
+                f'<text x="{xs[1]}" y="{py + 14}" font-size="10.5" font-weight="700" fill="{colors["textMuted"]}">In-line</text>'
+            )
+        dy = ry + 14
+        for ql in q_lines:
+            parts.append(f'<text x="{xs[2]}" y="{dy}" font-size="11" font-weight="700" fill="{colors["text"]}">{_esc(ql)}</text>')
+            dy += 15
+        for dl in det_lines:
+            parts.append(f'<text x="{xs[2]}" y="{dy}" font-size="10" fill="{colors["textMuted"]}">{_esc(dl)}</text>')
+            dy += 14
+        if ans_lines:
+            dy += 2
+            for al in ans_lines:
+                parts.append(f'<text x="{xs[2]}" y="{dy}" font-size="10" font-weight="700" fill="{pal["answer_ink"]}">{_esc(al)}</text>')
+                dy += 14
+        for i, dl in enumerate(dep_lines):
+            parts.append(f'<text x="{xs[3]}" y="{ry + 14 + i * 14}" font-size="10.5" fill="{colors["text"]}">{_esc(dl)}</text>')
+        for i, il in enumerate(inp_lines):
+            parts.append(f'<text x="{xs[4]}" y="{ry + 14 + i * 14}" font-size="10.5" fill="{colors["text"]}">{_esc(il)}</text>')
+        for i, al in enumerate(app_lines):
+            parts.append(f'<text x="{xs[5]}" y="{ry + 14 + i * 14}" font-size="10.5" font-weight="700" fill="{colors["text"]}">{_esc(al)}</text>')
+        for i, ol in enumerate(own_lines):
+            parts.append(f'<text x="{xs[6]}" y="{ry + 14 + i * 14}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ol)}</text>')
+        ry += rh
+    parts.append("</g>")
+    return parts, total_h
 
 def _render_svg_human_steps(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
     """Render a compact Human Gates & Actions table for standalone SVG output."""
@@ -510,7 +672,7 @@ def _render_decision_tags(card: dict, cx: float, cy: float, cw: float, ch: float
                 title += f"\nAnswer: {t['answer']}"
         else:
             title = f"{t['code']} (open upfront decision, must be answered before this map is approved): {t['question']}"
-        title += "\nGo to the Upfront Decisions table."
+        title += "\nGo to the Decisions table."
         body = (
             f'<rect class="decision-tag-bg" x="{t["x"]:.1f}" y="{t["y"]:.1f}" width="{t["w"]:.1f}" height="{DTAG_H}" rx="4" '
             + (f'fill="{pal["done_fill"]}" stroke="{pal["done_border"]}" stroke-width="1.2"/>' if answered
@@ -521,7 +683,7 @@ def _render_decision_tags(card: dict, cx: float, cy: float, cw: float, ch: float
         g = (f'<g class="decision-tag decision-tag-{t["status"]}" data-upfront-code="{code}" role="link" tabindex="0" '
              f'aria-label="{_esc(title.splitlines()[0])}"><title>{_esc(title)}</title>{body}</g>')
         if embedded:
-            g = f'<a class="decision-tag-link" href="#upfront-{code}">{g}</a>'
+            g = f'<a class="decision-tag-link" href="#decision-{code}">{g}</a>'
         out.append(g)
     return out
 
@@ -732,17 +894,17 @@ def _render_upfront_panel(layout: dict, colors: dict, embedded: bool = False) ->
     return out
 
 
-def _render_upfront_summary(x_right: float, y: float, open_n: int, answered_n: int, colors: dict, embedded: bool) -> tuple[list[str], float]:
+def _render_upfront_summary(x_right: float, y: float, open_n: int, answered_n: int, colors: dict, embedded: bool, inline_n: int = 0) -> tuple[list[str], float]:
     pal = _upfront_palette(colors)
-    text = upfront_summary_text(open_n, answered_n)
+    text = decisions_summary_text(open_n, answered_n, inline_n)
     font = 10.0
     w = round(9 + 10 + 5 + approx_text_w(text, font, bold=True) + 9, 1)
     x = x_right - w
-    done = open_n == 0
+    done = open_n == 0 and answered_n > 0
     stroke = pal["done_border"] if done else pal["panel_border"]
     ink = pal["answer_ink"] if done else _stop_palette(colors)["if_ink"]
     dot = pal["done_border"] if done else pal["open_fill"]
-    label = f"Upfront decisions: {text}. Go to the Upfront Decisions panel."
+    label = f"Decisions: {text}. Go to the Decisions table."
     cy = y + PILL_H / 2.0
     body = (
         f'<rect class="upfront-summary-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{PILL_H}" rx="{PILL_H / 2:.1f}" '
@@ -751,7 +913,7 @@ def _render_upfront_summary(x_right: float, y: float, open_n: int, answered_n: i
         f'<text class="upfront-summary-text" x="{x + 24:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" font-weight="800" fill="{ink}">{_esc(text)}</text>'
     )
     if embedded:
-        frag = (f'<a class="upfront-summary-link" href="#upfront-decisions" aria-label="{label}">'
+        frag = (f'<a class="upfront-summary-link" href="#decisions" aria-label="{label}">'
                 f'<g class="upfront-summary" role="img"><title>{label}</title>{body}</g></a>')
     else:
         frag = f'<g class="upfront-summary" role="img" aria-label="{label}"><title>{label}</title>{body}</g>'
@@ -786,16 +948,34 @@ def render_svg(
         layout = compute_epic_layout(doc, th, show_pills=show_pills, show_title=show_title)
 
     w = layout["width"]
-    contract_parts: list[str] = []
-    contract_h = 0
-    if not embedded and kind == "epic-map" and doc.get("shared_contract"):
-        contract_parts, contract_h = _render_svg_shared_contract(doc, th, w, layout["height"] - 8)
-    human_parts: list[str] = []
-    human_h = 0
-    if not embedded and kind == "epic-map":
-        human_start = layout["height"] - 8 + (contract_h + 16 if contract_h else 0)
-        human_parts, human_h = _render_svg_human_steps(doc, th, w, human_start)
-    h = layout["height"] + (contract_h + 16 if contract_h else 0) + (human_h + 16 if human_h else 0)
+    bottom_parts: list[str] = []
+    cursor_y = layout["height"] - 8
+    extra_h = 0
+    if not embedded:
+        if show_title:
+            intent_parts, intent_h = _render_svg_intent(doc, th, w, cursor_y)
+            if intent_h:
+                bottom_parts.extend(intent_parts)
+                cursor_y += intent_h + 16
+                extra_h += intent_h + 16
+        if kind == "epic-map":
+            dec_parts, dec_h = _render_svg_decisions(doc, th, w, cursor_y)
+            if dec_h:
+                bottom_parts.extend(dec_parts)
+                cursor_y += dec_h + 16
+                extra_h += dec_h + 16
+            if doc.get("shared_contract"):
+                contract_parts, contract_h = _render_svg_shared_contract(doc, th, w, cursor_y)
+                if contract_h:
+                    bottom_parts.extend(contract_parts)
+                    cursor_y += contract_h + 16
+                    extra_h += contract_h + 16
+            human_parts, human_h = _render_svg_human_steps(doc, th, w, cursor_y)
+            if human_h:
+                bottom_parts.extend(human_parts)
+                cursor_y += human_h + 16
+                extra_h += human_h + 16
+    h = layout["height"] + extra_h
     out: list[str] = []
 
     title_txt, sub_txt = map_heading(doc)
@@ -848,38 +1028,6 @@ def render_svg(
             f'<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="{colors["text"]}">'
             f'{_esc(title_txt)}</text>'
         )
-        lines = layout.get("subtitle_lines") or [sub_txt]
-        bx = MARGIN_X_SVG
-        bw = w - 2 * MARGIN_X_SVG
-        bh = intent_block_height(len(lines))
-        by = INTENT_BLOCK_TOP
-        eyebrow = "INTENT" if kind != "initiative-map" else "INTENT"
-        out.append('<g class="intent-block" role="note" aria-label="Intent">')
-        out.append(
-            f'<rect class="intent-bg" x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="10" '
-            f'fill="{colors["surfaceSubtle"]}"/>'
-        )
-        out.append(
-            f'<rect class="intent-accent" x="{bx}" y="{by}" width="{INTENT_ACCENT_W + 6}" height="{bh}" rx="3" '
-            f'fill="{colors["text"]}"/>'
-        )
-        out.append(
-            f'<rect class="intent-bg-cover" x="{bx + INTENT_ACCENT_W}" y="{by}" width="8" height="{bh}" '
-            f'fill="{colors["surfaceSubtle"]}"/>'
-        )
-        tx = intent_text_x()
-        out.append(
-            f'<text class="intent-eyebrow" x="{tx:.1f}" y="{by + INTENT_PAD_TOP + 10:.1f}" font-size="10" '
-            f'font-weight="800" letter-spacing="1.6" fill="{colors["text"]}">{eyebrow}</text>'
-        )
-        base = by + INTENT_PAD_TOP + INTENT_EYEBROW_H + SUB_FONT_SIZE
-        for i, line in enumerate(lines):
-            out.append(
-                f'<text class="map-subtitle" x="{tx:.1f}" y="{base + i * SUB_LINE_H:.1f}" '
-                f'font-size="{SUB_FONT_SIZE}" font-weight="600" '
-                f'fill="{colors["text"]}">{_esc(line)}</text>'
-            )
-        out.append("</g>")
 
     if kind == "epic-map" and show_pills:
         ly = 20 if show_title else 14
@@ -897,13 +1045,10 @@ def render_svg(
             text = stoppage_summary_text(hard_n, cond_n, skip_n)
             icon_w = (15.0 if hard_n else 0.0) + (22.0 if cond_n else 0.0)
             pill_right -= round(9 + icon_w + approx_text_w(text, 10.0, bold=True) + 9, 1) + 8
-        up_open, up_done = upfront_counts(doc)
-        if up_open or up_done:
-            frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded)
+        up_open, up_done, inline_n = decision_counts(doc)
+        if up_open or up_done or inline_n:
+            frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded, inline_n)
             out.extend(frags)
-
-    if kind == "epic-map":
-        out.extend(_render_upfront_panel(layout, colors, embedded))
 
     out.append('<g class="column-guides">')
     for ph in layout["phase_headers"]:
@@ -1163,9 +1308,7 @@ def render_svg(
             out.append("</g>")
     out.append("</g>")
 
-    if contract_parts:
-        out.extend(contract_parts)
-    if human_parts:
-        out.extend(human_parts)
+    if bottom_parts:
+        out.extend(bottom_parts)
     out.append("</svg>")
     return "\n".join(out)

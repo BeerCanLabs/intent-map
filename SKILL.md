@@ -126,7 +126,7 @@ For every Demo, write:
   - `risk_acknowledged` *(optional, 5-300 characters)*: the risk accepted when an acceptance is skipped. Required when `skippable: true`.
   - `human_steps[]` **never** changes the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
 
-- `upfront_decisions[]` *(optional, root level)*: Decisions that must be answered before the map is approved. Each entry is `{ id, question }` plus optional `why_needed`, `options`, `owner`, `status`, `answer`, `code`, and `applies_to`:
+- `upfront_decisions[]` *(optional, root level)*: Plan-level decisions with no inline dependencies that must be answered before the map is approved. Each entry is `{ id, question }` plus optional `why_needed`, `expected_input`, `options`, `owner`, `status`, `answer`, `code`, and `applies_to`:
   ```json
   {
     "id": "agree-freeze-window",
@@ -145,7 +145,7 @@ For every Demo, write:
   - `code` *(optional)*: display code such as `"D1"`. When omitted, decisions are numbered `D1`, `D2`, ... in array order.
   - `applies_to` *(optional)*: a non-empty list of demo ids (each must exist in `demos[].id`) naming the demos where the decision is carried out.
   - `validate` warns, without failing, when a decision is `"answered"` but has no answer, and when any upfront decision is still open while the map is not yet approved. When `approval.state` is `"approved"` and any upfront decision is still open, `validate` fails with an error, because every upfront decision must be answered before the map can be approved.
-  - The renderer draws an **Upfront Decisions** decision table inside the map, below the INTENT block and above the Phase 1 headers, with columns `#` (`D1`, `D2`, ...), `Status` (`OPEN` / `ANSWERED`), `Decision`, `Applies to` (demo links), `Answer`, and `Owner`, plus a header pill such as `2 open upfront` or `2/2 upfront answered`.
+  - The visual map always renders first, followed below by the **Intent** block and a unified **Decisions** table (never titled "Upfront Decisions") listing both upfront decisions (`D1`, `D2`, ... with `None (upfront)` dependencies) and in-line `human_steps[]` decisions (`kind: "decision"`, with their dependencies and `expected_input`), with columns `#`, `Status`, `Decision`, `Dependencies`, `Expected input`, `Applies to`, and `Owner`, plus a clickable header pill such as `1 open decision · 1 inline` or `2/2 decisions answered`.
   - On each demo named in `applies_to`, an **answered** decision shows a crisp `D1` tag on the card, with no stop-gate. An **open** decision shows a muted dashed `D1?` tag there. In HTML, clicking a tag scrolls to that decision's row and highlights it. Maps without `upfront_decisions[]` render exactly as before.
 
 **How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the `DETERMINISTIC` / `INTERACTIVE` pill.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from html import escape
 from core.classify import demo_execution
-from render.layout import is_skipped_acceptance as _skipped
+from render.layout import all_decisions_of, is_skipped_acceptance as _skipped
 from render.svg import render_svg
 from render.theme import resolve_theme
 
@@ -331,9 +331,9 @@ _INTERACTIVE_JS = r"""
     });
   });
 
-  function highlightUpfront(code) {
-    var row = code ? document.getElementById("upfront-" + code) : null;
-    Array.prototype.slice.call(document.querySelectorAll(".upfront-row.is-highlighted")).forEach(function (r) { r.classList.remove("is-highlighted"); });
+  function highlightDecision(code) {
+    var row = code ? document.getElementById("decision-" + code) : null;
+    Array.prototype.slice.call(document.querySelectorAll(".decision-row.is-highlighted")).forEach(function (r) { r.classList.remove("is-highlighted"); });
     if (row) row.classList.add("is-highlighted");
   }
   Array.prototype.slice.call(document.querySelectorAll("a.decision-tag-link")).forEach(function (a) {
@@ -342,12 +342,12 @@ _INTERACTIVE_JS = r"""
       ev.stopPropagation();
       var tag = a.querySelector(".decision-tag");
       var code = tag ? tag.getAttribute("data-upfront-code") : "";
-      var target = (code && document.getElementById("upfront-" + code)) || document.getElementById("upfront-decisions");
+      var target = (code && document.getElementById("decision-" + code)) || document.getElementById("decisions");
       if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "center" });
-      highlightUpfront(code);
+      highlightDecision(code);
     });
   });
-  Array.prototype.slice.call(document.querySelectorAll(".upfront-demo-link")).forEach(function (g) {
+  Array.prototype.slice.call(document.querySelectorAll(".decision-demo-link, .upfront-demo-link")).forEach(function (g) {
     function go(ev) {
       ev.stopPropagation();
       var target = cardById(g.getAttribute("data-demo-id"));
@@ -487,6 +487,109 @@ def render_html(
             f'<span class="slice-chip" data-slice-id="{escape(sid)}" style="--chip-accent: {escape(color)}">'
             f'<span class="slice-chip-dot" aria-hidden="true"></span>{escape(sid)}</span>'
         )
+
+    intent_html = ""
+    if heading_sub:
+        intent_html = (
+            '<section class="intent-block intent-section" id="intent" aria-labelledby="intent-title">'
+            '<h2 id="intent-title" class="intent-eyebrow">Intent</h2>'
+            f'<p class="intent-statement">{escape(heading_sub)}</p>'
+            '</section>'
+        )
+
+    decisions_html = ""
+    if kind == "epic-map":
+        all_dec = all_decisions_of(enriched)
+        if all_dec:
+            open_upfront = sum(1 for r in all_dec if r["scope"] == "upfront" and r["status"] == "open")
+            dec_intro = (
+                "All decisions for this map, with their dependencies and expected inputs. "
+                + ("Open upfront decisions have no inline dependencies and must be answered before approving this map."
+                   if open_upfront else "Upfront decisions have no inline dependencies; in-line decisions depend on prior demo work.")
+            )
+            drows = []
+            for r in all_dec:
+                if r["scope"] == "upfront":
+                    st = r["status"]
+                    code = escape(r["code"])
+                    id_cell = f'<span class="dcode-badge dcode-{st}">{code}</span>'
+                    st_cell = f'<span class="dstatus-pill dstatus-{st}">{"ANSWERED" if st == "answered" else "OPEN"}</span>'
+                    chips_html = ""
+                    if r["options"]:
+                        chips_html = '<div class="decision-options">' + "".join(
+                            f'<span class="decision-opt">{escape(o)}</span>' for o in r["options"]
+                        ) + "</div>"
+                    ans_html = (
+                        f'<span class="decision-answer"><strong>Answer:</strong> {escape(r["answer"])}</span>'
+                        if r["answer"] else ""
+                    )
+                    dec_cell = (
+                        f'<span class="decision-q">{escape(r["title"])}</span>'
+                        + (f'<span class="hs-reason">{escape(r["detail"])}</span>' if r["detail"] else "")
+                        + chips_html
+                        + ans_html
+                    )
+                    dep_cell = '<span class="dep-none">None (upfront)</span>'
+                    row_cls = f'decision-row decision-upfront decision-{st}'
+                    row_extra = f' data-upfront-code="{code}"'
+                else:
+                    is_hard = r["when"] == "before"
+                    id_cell = (
+                        '<span class="hs-when hs-hard">Hard stop</span>'
+                        if is_hard else '<span class="hs-when hs-cond">If needed</span>'
+                    )
+                    st_cell = '<span class="dstatus-inline">In-line</span>'
+                    dec_cell = (
+                        f'<span class="decision-q">{escape(r["title"])}</span>'
+                        + (f'<span class="hs-reason">{escape(r["detail"])}</span>' if r["detail"] else "")
+                    )
+                    dep_html = escape(r["dependencies_text"])
+                    for dep_did, dep_lbl in r["dependency_demos"]:
+                        btn = f'<button type="button" class="decision-demo-link" data-demo-id="{escape(dep_did)}">{escape(dep_lbl)}</button>'
+                        dep_html = dep_html.replace(escape(dep_lbl), btn, 1)
+                    dep_cell = f'<span class="dep-inline">{dep_html}</span>'
+                    row_cls = "decision-row decision-inline"
+                    row_extra = ""
+
+                inp_cell = escape(r["expected_input"]) if r["expected_input"] else '<span class="hs-none">&mdash;</span>'
+                if r["applies"]:
+                    app_cell = ", ".join(
+                        f'<button type="button" class="decision-demo-link" data-demo-id="{escape(did)}">{escape(lbl)}</button>'
+                        for did, lbl in r["applies"]
+                    )
+                else:
+                    app_cell = '<span class="hs-none">Whole map</span>'
+                own_cell = escape(r["owner"]) if r["owner"] else '<span class="hs-none">&mdash;</span>'
+                drows.append(
+                    f'<tr class="{row_cls}" id="{escape(r["row_id"])}"{row_extra}>'
+                    f'<td class="dec-col-id">{id_cell}</td>'
+                    f'<td class="dec-col-status">{st_cell}</td>'
+                    f'<td class="dec-col-q">{dec_cell}</td>'
+                    f'<td class="dec-col-deps">{dep_cell}</td>'
+                    f'<td class="dec-col-input">{inp_cell}</td>'
+                    f'<td class="dec-col-applies">{app_cell}</td>'
+                    f'<td class="dec-col-owner">{own_cell}</td>'
+                    '</tr>'
+                )
+            decisions_html = (
+                f'<section class="contract-section decisions-section{" decisions-has-open" if open_upfront else ""}" '
+                'id="decisions" aria-labelledby="decisions-title">'
+                '<h2 id="decisions-title">Decisions</h2>'
+                f'<p class="human-steps-intro">{escape(dec_intro)}</p>'
+                '<div class="table-wrap"><table class="contract-table decisions-table">'
+                '<caption class="sr-only">All decisions for this map, including upfront decisions with no inline dependencies and in-line decisions with their dependencies and expected inputs.</caption>'
+                '<thead><tr>'
+                '<th scope="col">#</th>'
+                '<th scope="col">Status</th>'
+                '<th scope="col">Decision</th>'
+                '<th scope="col">Dependencies</th>'
+                '<th scope="col">Expected input</th>'
+                '<th scope="col">Applies to</th>'
+                '<th scope="col">Owner</th>'
+                '</tr></thead>'
+                f'<tbody>{"".join(drows)}</tbody>'
+                '</table></div></section>'
+            )
 
     contract_html = ""
     if kind == "epic-map" and enriched.get("shared_contract"):
@@ -1009,7 +1112,135 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
 .human-marker:focus-visible .stop-gate-bg,
 .human-marker:focus-visible .if-needed-bg {{ stroke-width: 3; }}
 .stoppage-summary-link {{ cursor: pointer; }}
-#human-gates {{ scroll-margin-top: 16px; }}
+#human-gates, #decisions, #intent {{ scroll-margin-top: 16px; }}
+.intent-section {{
+  margin-top: 16px;
+  padding: 14px 18px 14px 20px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--text);
+}}
+.intent-section .intent-eyebrow {{
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text);
+}}
+.intent-statement {{
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}}
+.decisions-section.decisions-has-open {{
+  border-color: #B45309;
+}}
+.dec-col-id, .dec-col-status, .dec-col-applies {{ white-space: nowrap; }}
+.decisions-table .hs-when {{ display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; }}
+.dcode-badge {{
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}}
+.dcode-open {{
+  background: var(--surface);
+  border: 1.4px dashed #B45309;
+  color: #9A3412;
+}}
+.dcode-answered {{
+  background: #DCFCE7;
+  border: 1.2px solid #16A34A;
+  color: #166534;
+}}
+.dstatus-pill {{
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}}
+.dstatus-open {{
+  background: #B45309;
+  color: #FFFFFF;
+}}
+.dstatus-answered {{
+  background: #DCFCE7;
+  border: 1px solid #16A34A;
+  color: #166534;
+}}
+.dstatus-inline {{
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}}
+.decision-q {{
+  display: block;
+  font-weight: 700;
+  color: var(--text);
+}}
+.decision-options {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}}
+.decision-opt {{
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+}}
+.decision-answer {{
+  display: block;
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: #166534;
+}}
+.dep-none {{
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}}
+.decision-demo-link {{
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}}
+.decision-demo-link:hover {{
+  color: var(--arrow-active);
+}}
+.decision-row.is-highlighted {{
+  background: rgba(180, 83, 9, 0.10);
+  outline: 2px solid #B45309;
+  outline-offset: -2px;
+}}
 </style>
 </head>
 <body>
@@ -1028,6 +1259,8 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
     <span>Intent Map · Theme: <strong>{escape(th["name"])}</strong></span>
   </div>
   <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
+  {intent_html}
+  {decisions_html}
   {contract_html}
   {human_html}
 </main>

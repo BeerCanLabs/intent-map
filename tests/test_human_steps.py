@@ -429,7 +429,7 @@ class TestHumanStepsRendering(unittest.TestCase):
         svg = render_svg(load_map_file(EXAMPLE), theme="default")
         self.assertEqual(
             hashlib.sha256(svg.encode("utf-8")).hexdigest(),
-            "b995659481e66f022429784ebc326d43bc23b11af4b13c35a762e311ad633fe7",
+            "5d625b2200b1e21abe43af61c2256f16c77af37b27513b7fab7008b218dda749",
         )
 
 

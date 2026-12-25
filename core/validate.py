@@ -24,10 +24,10 @@ _DEMO_KEYS = {
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
     "stories", "actions", "human_steps",
 }
-_HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged"}
+_HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged", "expected_input", "depends_on"}
 _HUMAN_STEP_KINDS = ("approval", "decision", "manual-action", "acceptance")
 _HUMAN_STEP_WHENS = ("before", "if-needed")
-_UPFRONT_KEYS = {"id", "question", "why_needed", "options", "owner", "status", "answer", "code", "applies_to"}
+_UPFRONT_KEYS = {"id", "question", "why_needed", "options", "owner", "status", "answer", "code", "applies_to", "expected_input"}
 _UPFRONT_STATUSES = ("open", "answered")
 
 
@@ -73,6 +73,10 @@ def _check_upfront_decisions(data: dict, errors: list[str], warnings: list[str],
             why = item.get("why_needed")
             if not isinstance(why, str) or not 5 <= len(why) <= 300:
                 errors.append(f"upfront decision {label} why_needed must be a string of 5 to 300 characters")
+        if "expected_input" in item:
+            exp = item.get("expected_input")
+            if not isinstance(exp, str) or not 5 <= len(exp) <= 300:
+                errors.append(f"upfront decision {label} expected_input must be a string of 5 to 300 characters")
         if "options" in item:
             opts = item.get("options")
             if not isinstance(opts, list) or not 2 <= len(opts) <= 6:
@@ -196,6 +200,19 @@ def _check_human_steps(did: str, demo: dict, errors: list[str], warnings: list[s
             reason = step.get("reason")
             if not isinstance(reason, str) or not 5 <= len(reason) <= 300:
                 errors.append(f"demo {did} human step {label} reason must be a string of 5 to 300 characters")
+        if "expected_input" in step:
+            exp = step.get("expected_input")
+            if not isinstance(exp, str) or not 5 <= len(exp) <= 300:
+                errors.append(f"demo {did} human step {label} expected_input must be a string of 5 to 300 characters")
+        if "depends_on" in step:
+            deps = step.get("depends_on")
+            if not isinstance(deps, list) or not 1 <= len(deps) <= 8:
+                errors.append(f"demo {did} human step {label} depends_on must be a list of 1 to 8 items")
+            else:
+                for dep in deps:
+                    if not isinstance(dep, str) or not 1 <= len(dep) <= 120:
+                        errors.append(f"demo {did} human step {label} depends_on entries must be strings of 1 to 120 characters")
+                        break
         if "owner" in step:
             owner = step.get("owner")
             if not isinstance(owner, str) or not 1 <= len(owner) <= 80:
