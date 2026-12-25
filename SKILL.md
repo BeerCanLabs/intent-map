@@ -12,7 +12,7 @@ description: Turn a PRD or conversation into a validated, visual Epic Map (or In
 The map-type names `epic-map` and `initiative-map` stay unchanged, and legacy `epic-map` v1 YAML, v2 JSON, and the GitHub issue labels `epic-map:proposed` / `epic-map:approved` remain fully supported.
 
 Turn a PRD, design doc, or freeform verbal/text conversation into a clear, stakeholder-ready **Epic Map** (or **Initiative Map** when work spans 2+ epics) that shows:
-- **What** a real user or stakeholder can watch working at each step (**Demonstrations**)
+- **What** demonstrable chunks prove each outcome as done (**Demos**)
 - **Which** tracks can be built in parallel by independent agent teams (**Slices**, plus an optional post-merge slice)
 - **When** each demo lands (**Phases**, computed by front-loaded ASAP longest-chain scheduling)
 - **How** each demo is verified (**DETERMINISTIC** vs **INTERACTIVE**)
@@ -34,7 +34,7 @@ Apply these steps in order. Each step has an explicit tie-breaker so different a
    - If that sentence names **one cohesive outcome**, build **one Epic Map**, even when the work has many parallel slices or touches several components (for example a front door and a UI in the same outcome stay in one Epic Map as separate slices).
    - Use an **Initiative Map** only when the work is genuinely **two or more epics that can each ship on their own** and together deliver a larger outcome.
    - **Tie-breaker:** if you are unsure whether a part is its own epic, keep it as a slice of the one Epic Map. Never split one epic into an initiative just because it has several parallel slices.
-2. **Demonstrations:** list watchable demos (Step 2), each with a value statement.
+2. **Demonstrations:** list demonstrable chunks called demos (Step 2), each with a value statement.
 3. **Slices: dependency-bounded chains.**
    - A slice is a chain of demos that **one agent team can carry independently**.
    - Keep demo B in the same slice as demo A when B **cannot be shown until A is done** (B needs A's result, not just an agreed interface).
@@ -80,7 +80,7 @@ Before drawing anything, extract:
 
 ## Step 2: Break Work into Demonstrations
 
-Every card on an Epic Map is a **Demonstration** — something a stakeholder can actually watch run or click through, NOT an internal task or code layer.
+Every card on an Epic Map is a **Demonstration** — a demonstrable chunk of work that can be shown as done, NOT an internal task or code layer.
 
 **A demo is NOT where work is done; it is where completed work is demonstrated as done.** `actions[]` lists only the checks that prove the finished outcome. Human touchpoints that are not proof of completed work belong elsewhere (see "Human touchpoints" below).
 
