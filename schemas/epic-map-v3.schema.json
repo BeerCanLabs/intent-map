@@ -173,6 +173,12 @@
               "$ref": "#/$defs/slug"
             },
             "description": "Demo ids where this decision is carried out. Each must match a demos[].id."
+          },
+          "expected_input": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300,
+            "description": "Concrete input, artifact, or evidence expected to make this decision."
           }
         }
       }
@@ -472,6 +478,23 @@
                   "minLength": 5,
                   "maxLength": 300,
                   "description": "The risk accepted when an acceptance is skipped. Required when skippable is true."
+                },
+                "expected_input": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Concrete input, artifact, or evidence expected to make this decision or complete this step."
+                },
+                "depends_on": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "description": "Optional explicit prerequisites (demo ids or short labels) whose output this step depends on. For inline decisions, omitted depends_on is derived from the demo's incoming dependencies."
                 }
               }
             }

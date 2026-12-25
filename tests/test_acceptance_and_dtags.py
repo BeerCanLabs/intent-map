@@ -58,9 +58,9 @@ class TestDecisionTags(unittest.TestCase):
         self.assertEqual(svg.count('class="decision-tag decision-tag-open"'), 2)
         self.assertNotIn("stop-gate human-marker", svg)
         html = render_html(doc)
-        self.assertIn('href="#upfront-D1"', html)
-        self.assertIn('id="upfront-D2"', html)
-        self.assertIn("Applies to" if "Applies to" in html else "APPLIES TO", html)
+        self.assertIn('href="#decision-D1"', html)
+        self.assertIn('id="decision-D2"', html)
+        self.assertIn("Applies to", html)
         self.assertIn('data-demo-id="d4"', html)
 
     def test_explicit_code_override(self):

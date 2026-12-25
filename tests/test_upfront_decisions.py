@@ -168,44 +168,38 @@ class TestUpfrontRendering(unittest.TestCase):
     def layout(self, doc):
         return compute_epic_layout(check_map(doc)["view"], THEME)
 
-    def test_panel_above_phase_headers_and_shifts_grid(self):
+    def test_visual_map_stays_first_and_unshifted_by_decisions(self):
         plain = self.layout(base_map())
         up = self.layout(with_upfront())
         self.assertIsNone(plain["upfront"])
         panel = up["upfront"]
         self.assertIsNotNone(panel)
-        self.assertGreater(panel["y"], 48)
-        self.assertLessEqual(panel["y"] + panel["h"], up["header_y"])
-        shift = up["header_y"] - plain["header_y"]
-        self.assertGreater(shift, panel["h"])
+        # Visual map stays at the exact same top position whether or not decisions exist.
+        self.assertEqual(up["header_y"], plain["header_y"])
         for a, b in zip(plain["cards"], up["cards"]):
-            self.assertAlmostEqual(b["y"] - a["y"], shift, delta=0.01)
+            self.assertAlmostEqual(b["y"], a["y"], delta=0.01)
             self.assertEqual(a["x"], b["x"])
-        self.assertAlmostEqual(up["height"] - plain["height"], shift, delta=1.0)
         self.assertEqual([r["status"] for r in panel["rows"]], ["open", "answered"])
-        self.assertEqual(panel["subtitle"], "Answer these before approving this map.")
-        # rows do not overlap each other and stay inside the panel
-        rows = panel["rows"]
-        self.assertLessEqual(rows[0]["y"] + rows[0]["h"], rows[1]["y"] + 0.01)
-        self.assertLessEqual(rows[-1]["y"] + rows[-1]["h"], panel["y"] + panel["h"] + 0.01)
+        self.assertEqual(len(up["decisions"]), 2)
+        self.assertEqual([r["dependencies_text"] for r in up["decisions"]], ["None (upfront)", "None (upfront)"])
 
     def test_svg_and_html_contents(self):
         doc = with_upfront()
         for out in (render_svg(doc), render_html(doc)):
-            self.assertIn('id="upfront-decisions"', out)
-            self.assertIn("Upfront Decisions", out)
-            self.assertIn("Answer these before approving this map.", out)
-            self.assertIn(">OPEN</text>", out)
-            self.assertIn(">ANSWERED</text>", out)
-            self.assertIn(">Use the finance service identity</text>", out)
-            self.assertIn(">D1</text>", out)
-            self.assertIn(">D2</text>", out)
-            self.assertIn("APPLIES TO", out)
-            self.assertIn("Saturday 01:00-03:00 UTC", out)
-            self.assertIn("1 open upfront", out)
-            self.assertLess(out.index('class="intent-block"'), out.index('id="upfront-decisions"'))
-            self.assertLess(out.index('id="upfront-decisions"'), out.index("Phase 1"))
-        self.assertIn('href="#upfront-decisions"', render_html(doc))
+            self.assertIn('id="decisions"', out)
+            self.assertIn("Decisions", out)
+            self.assertNotIn("Upfront Decisions", out)
+            self.assertIn("OPEN", out)
+            self.assertIn("ANSWERED", out)
+            self.assertIn("Use the finance service identity", out)
+            self.assertIn("D1", out)
+            self.assertIn("D2", out)
+            self.assertIn("None (upfront)", out)
+            self.assertIn("1 open decision", out)
+            # Visual map first, then Intent, then Decisions.
+            self.assertLess(out.index("Phase 1"), out.index('class="intent-block'))
+            self.assertLess(out.index('class="intent-block'), out.index('id="decisions"'))
+        self.assertIn('href="#decisions"', render_html(doc))
 
     def test_all_answered_state(self):
         second = copy.deepcopy(OPEN)
@@ -213,15 +207,16 @@ class TestUpfrontRendering(unittest.TestCase):
         second["answer"] = "Sunday 02:00-04:00 UTC"
         doc = with_upfront([second, ANSWERED])
         svg = render_svg(doc)
-        self.assertIn("All upfront decisions answered.", svg)
-        self.assertIn("2/2 upfront answered", svg)
-        self.assertNotIn("open upfront", svg)
-        self.assertEqual(self.layout(doc)["upfront"]["subtitle"], "All upfront decisions answered.")
+        self.assertIn("2/2 decisions answered", svg)
+        self.assertNotIn("open decision", svg)
+        self.assertEqual(self.layout(doc)["upfront"]["subtitle"], "All plan-level decisions answered.")
 
     def test_header_pill_text(self):
-        self.assertEqual(upfront_summary_text(1, 0), "1 open upfront")
-        self.assertEqual(upfront_summary_text(2, 1), "2 open upfront")
-        self.assertEqual(upfront_summary_text(0, 1), "1/1 upfront answered")
+        self.assertEqual(upfront_summary_text(1, 0), "1 open decision")
+        self.assertEqual(upfront_summary_text(2, 1), "2 open decisions")
+        self.assertEqual(upfront_summary_text(0, 1), "1/1 decision answered")
+        self.assertEqual(upfront_summary_text(1, 0, 1), "1 open decision · 1 inline")
+        self.assertEqual(upfront_summary_text(0, 0, 2), "2 inline decisions")
         self.assertEqual(upfront_counts(with_upfront()), (1, 1))
         self.assertEqual(upfront_counts(base_map()), (0, 0))
 
@@ -230,9 +225,9 @@ class TestUpfrontRendering(unittest.TestCase):
         empty["upfront_decisions"] = []
         self.assertEqual(render_svg(empty), render_svg(base_map()))
         svg = render_svg(base_map())
-        self.assertNotIn("upfront-decisions", svg)
+        self.assertNotIn('id="decisions"', svg)
         html = render_html(base_map())
-        self.assertNotIn('id="upfront-decisions"', html)
+        self.assertNotIn('id="decisions"', html)
         for out in (svg, html):
             self.assertNotIn("Upfront Decisions", out)
 
@@ -240,7 +235,7 @@ class TestUpfrontRendering(unittest.TestCase):
         svg = render_svg(load_map_file(EXAMPLE), theme="default")
         self.assertEqual(
             hashlib.sha256(svg.encode("utf-8")).hexdigest(),
-            "b995659481e66f022429784ebc326d43bc23b11af4b13c35a762e311ad633fe7",
+            "5d625b2200b1e21abe43af61c2256f16c77af37b27513b7fab7008b218dda749",
         )
 
 
