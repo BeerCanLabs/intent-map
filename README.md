@@ -14,7 +14,7 @@ A portable, zero-dependency skill for **Claude**, **Cursor**, **Gemini**, and **
 
 **The agent owns the breakdown.** Any agent that picks up this skill is responsible for generating the work breakdown itself. The skill tells it how to document that breakdown in a structured data contract so it renders consistently for users, whichever agent produced it.
 
-![Intent Map example](docs/intent-map-example.png)
+![Intent Map example showing parallel slices, stop-the-line human gates, Intent, and the unified Decisions table](docs/intent-map-example.png)
 
 ---
 
@@ -27,15 +27,39 @@ Guardrails tell an agent what *not* to do. They don't show either of you what yo
 Intent Map flips the workflow: **make the intent visible first, align on observable outcomes, then let agents build.**
 
 - **Every card is a demonstrable chunk (a demo), not a ticket.** No internal engineering tasks or code layers — every box describes completed work that can be demonstrated as done, with a value statement, walkthrough, sample output, and pass/fail criteria.
-- **Parallel slices for real throughput.** Work splits into independent slices with explicit behavioral boundaries and a **Shared Contract** table, so multiple agents can build simultaneously without stepping on each other. Slices never depend on each other directly; shared inputs are recorded in the Shared Contract with an owner and its consumers.
-- **Per-target merge points.** When a demo needs two or more earlier demos, their lines run straight out of their own slice and converge into one small merge point just left of that demo, followed by a single arrow into it. Lines from the same demo stay separate so each one can be traced. Work that genuinely needs several slices finished goes after the merge points, in the next slice, which stays vertically centered on the slices that feed it.
-- **Automated vs. human checks separated up front.** Every demo is strictly classified as `DETERMINISTIC` (machine-verifiable CLI, API, or test suite) or `INTERACTIVE` (requires human eyes, UI clicks, or judgment).
-- **Visual map first, then Intent, then unified Decisions.** The visual map (phases, slices, demos, flow lines, and closure) always renders first, followed immediately below by the **Intent** block and a unified **Decisions** table. Root-level `upfront_decisions[]` records plan-level decisions (`D1`, `D2`, ..., showing `None (upfront)` for dependencies) that must be answered before the map is approved, while in-line `human_steps[]` decisions (`kind: "decision"`) appear in the same **Decisions** table with their dependencies and `expected_input`. Answered upfront decisions show their `D`-number tag on the demos they apply to. A map marked approved while any upfront decision is still open fails validation. `human_steps[]` also supports `acceptance` steps, which pause the flow at an `ACCEPTANCE` stop-gate unless marked `skippable` with a recorded `risk_acknowledged`.
-- **Demos show finished work; human gates stay separate.** A demo is where completed work is demonstrated as done, not where work gets approved or done by hand. Optional `human_steps[]` record approvals to start work, human decisions, and manual steps agents cannot do, shown as bold hard-stop gates on the flow line before a demo (`before`), dashed if-needed markers below the card, a stoppage count in the header, and a **Human Gates & Actions** table below the map, without changing the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+- **Parallel slices for real throughput.** Work splits into independent dependency chains called slices, with explicit behavioral boundaries and a **Shared Contract** table, so multiple agents can build simultaneously without stepping on each other.
+- **Merge points where slices converge.** Serial dependencies create phases of work. When multiple slices converge on a demo, their lines meet at a merge point and a new slice begins, so you can see exactly which earlier demos it needs.
+- **Demos and human-required work kept apart.** `DETERMINISTIC` and `INTERACTIVE` describe how completed work is verified. Approvals, decisions, manual actions, and acceptance are separate work stoppages and never change that classification.
+- **Visual map first, then Intent, then Decisions.** The map always renders first, followed by the **Intent** block and one **Decisions** table listing every decision with its dependencies and expected input.
 - **Front-loaded phases, no idle gaps.** Demos schedule automatically as early as their dependencies allow.
 - **Built for alignment, not one-shot generation.** A mandatory **Revision Loop** treats the first render as a draft for discussion — split slices, reclassify demos, adjust edges, and re-render deterministically until the map matches your intent.
 
 Works for a single cohesive outcome (**Epic Map**) or multi-epic efforts (**Initiative Map**).
+
+---
+
+## Demos vs. Human-Required Work
+
+An Intent Map keeps two different kinds of human involvement apart.
+
+**Demos are where completed work is demonstrated as done.** Every demo is classified by how that finished work is verified:
+
+- **`DETERMINISTIC`** — verified automatically by a CLI command, API call, or test suite.
+- **`INTERACTIVE`** — completed work that still requires a human to look at, click through, or exercise a UI or other surface to verify it works.
+
+**Human-required work and decisions are work stoppages or plan-level choices.** They are not demos, and they do **not** change a demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+
+| Item | What it is | Where it lives | How it appears |
+|---|---|---|---|
+| **Demo · `DETERMINISTIC`** | Completed work verified automatically by a CLI command, API call, or test suite | Demo `actions[]` | Demo card with the `DETERMINISTIC` pill |
+| **Demo · `INTERACTIVE`** | Completed work a human must look at, click through, or exercise in a UI or other surface to verify | Demo `actions[]` | Demo card with the `INTERACTIVE` pill |
+| **Plan-level decision** | A decision with no inline dependencies that must be answered before the map can be approved | `upfront_decisions[]` | Numbered `D1`, `D2`, ... in the **Decisions** table with `None (upfront)` dependencies; an answered decision shows a `D`-tag on the demo(s) it applies to, with no stop-gate |
+| **In-line decision** | A decision whose required input comes from an earlier demo's output | `human_steps[]`, `kind: "decision"` | In-line stop-the-line gate, or a dashed `if-needed` marker; no `D`-number; listed in the same **Decisions** table with its dependencies and expected input |
+| **Approval** | An explicit human go-ahead required before high-impact work starts | `human_steps[]`, `kind: "approval"` | Bold hard-stop gate on the flow line before the demo, or a dashed `if-needed` marker |
+| **Manual action** | A step an agent cannot perform because it lacks access, credentials, or permissions (for example, installing an app or completing a web-UI confirmation) | `human_steps[]`, `kind: "manual-action"` | Bold hard-stop gate before the demo, or a dashed `if-needed` marker for a conditional fallback |
+| **Acceptance** | Sign-off on completed work before moving forward | `human_steps[]`, `kind: "acceptance"` | Pauses the flow at an `ACCEPTANCE` stop-gate by default; if marked `skippable` with a recorded `risk_acknowledged`, no gate is drawn and the acknowledged risk is recorded |
+
+Approvals, in-line decisions, manual actions, and acceptance steps are also listed in the **Human Gates & Actions** table below the map.
 
 ---
 
@@ -98,12 +122,21 @@ python3 -m unittest discover -s tests -v
 
 ## Reading a Map
 
+**Page order:** the **visual map** always comes first, followed by **Intent**, then **Decisions**, then the **Shared Contract**, then **Human Gates & Actions**.
+
 - **Columns are phases.** Each phase column is one demo wide, and demos are scheduled as early as their dependencies allow.
 - **Rows are slices.** Parallel demos in the same slice and phase stack vertically.
-- **Merge points show real dependencies.** Only the lines that feed the same demo meet at a merge point, so you can see exactly which demos a later demo needs.
-- **Click any demo** to open its details in a tray on the right: the walkthrough, value statement, sample output, and what you should expect from the demo.
+- **Merge points show where slices converge.** Only the lines that feed the same demo meet at a merge point, and the slice that begins there stays vertically centered on the slices that feed it.
+- **Click any demo** to open its details in a tray on the right: the walkthrough, value statement, sample output, what you should expect from the demo, and any human steps around it.
+- **`D`-number tags** on a demo card point to a plan-level decision. An answered decision shows a solid `D1` tag; an open one shows a dashed `D1?` tag. In HTML, clicking a tag jumps to that decision's row.
+- **Bold hard-stop gates** (`APPROVAL`, `DECISION`, `MANUAL`, `ACCEPTANCE`, or `N STOPS`) sit on the flow line before a demo (`before`).
+- **Dashed `if-needed` markers** hang below a card for conditional human steps that pause the work only if triggered.
+- **Clickable header counts** summarize decisions (for example `1 open decision · 2 inline`) and stoppages (for example `5 hard stops · 2 if needed · 1 skipped risk`), and link to the **Decisions** and **Human Gates & Actions** tables.
 - **Closure criteria**, when a map defines them, appear as a dashed footer below the map.
-- **Human gates & actions**, when a demo lists them, appear as bold stop-gates on the flow line before the demo (`before`) or dashed markers below the card (`if needed`), with a stoppage count in the header and the **Human Gates & Actions** table below the Shared Contract. Every human requirement is a work stoppage, never a badge inside a demo card.
+- **Intent** states the outcome the map is meant to deliver.
+- **Decisions** lists every decision for the map — plan-level `D`-numbered decisions and in-line decisions — with its status, dependencies, expected input, the demo it applies to, and its owner.
+- **Shared Contract** records the shared inputs between slices, with an owner and its consumers.
+- **Human Gates & Actions** lists every approval, decision, manual action, and acceptance step, with its kind, when it applies, and its owner.
 
 ---
 
@@ -111,10 +144,10 @@ python3 -m unittest discover -s tests -v
 
 The first map is a draft to react to, never a final decree:
 
-1. **Review the rendered map** — click through demos, check the Shared Contract, and spot missing edges or slices that should split or merge.
+1. **Review the rendered map** — click through demos, check the **Decisions**, **Shared Contract**, and **Human Gates & Actions** tables, and spot missing edges or slices that should split or merge.
 2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 interactive."*
 3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically.
-4. **Repeat until aligned** — then hand each slice to an agent (or a fleet) and let them run.
+4. **Repeat until aligned** — answer any open plan-level decisions before approving the map, then hand each slice to an agent (or a fleet) and let them run.
 
 ---
 
@@ -125,7 +158,7 @@ Every rendered HTML map targets **WCAG 2.1 AA**:
 - Clean `<h1>`–`<h3>` heading hierarchy and semantic landmarks
 - SVG `<title>` and `<desc>` summaries plus descriptive `aria-label`, `aria-expanded`, and `aria-controls` on every demo card
 - Full keyboard navigation (`Tab` in demo order, `Enter` / `Space` to inspect, `Escape` to close and return focus) with high-contrast 3px `:focus-visible` rings
-- `aria-live="polite"` detail panel, captioned Shared Contract table with `<th scope="col">`, `prefers-reduced-motion` support, and automated WCAG ≥ 4.5 contrast checks across all themes
+- `aria-live="polite"` detail panel, captioned **Decisions**, **Shared Contract**, and **Human Gates & Actions** tables with `<th scope="col">`, `prefers-reduced-motion` support, and automated WCAG ≥ 4.5 contrast checks across all themes
 
 ---
 
