@@ -349,6 +349,10 @@
               "neutral"
             ]
           },
+          "completed": {
+            "type": "boolean",
+            "description": "Optional completion flag for progress tracking on an approved map. true means this demo has been demonstrated as done and draws a green check on its card. Recording or clearing it is progress, not a plan change: it does not change version or approval.state. On a map that is not approved, completed: true is a validation warning and no check is drawn."
+          },
           "stories": {
             "type": "array",
             "items": {

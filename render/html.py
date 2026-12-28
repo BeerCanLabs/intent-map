@@ -5,13 +5,15 @@ import json
 from html import escape
 from core.classify import demo_execution
 from render.layout import all_decisions_of, is_skipped_acceptance as _skipped
-from render.svg import render_svg
+from render.svg import render_svg, completion_palette
+from render.layout import completion_tracking_active, completion_counts
 from render.theme import resolve_theme
 
 
 _INTERACTIVE_JS = r"""
 (function () {
   var data = JSON.parse(document.getElementById("map-data").textContent);
+  var completionActive = COMPLETION_ACTIVE;
   var derivedEl = document.getElementById("map-derived");
   var derived = derivedEl ? JSON.parse(derivedEl.textContent) : {};
   var panel = document.getElementById("detail-panel");
@@ -99,6 +101,10 @@ _INTERACTIVE_JS = r"""
     var statusHtml = demo.status
       ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
       : "";
+    // Completion is progress on an approved map; shown only when tracking is active.
+    var doneHtml = (completionActive && demo.completed === true) /*done-only*/
+      ? '<span class="html-pill done-pill"><svg class="done-pill-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="6" fill="currentColor" opacity="0.0"/><path d="M 1.6 6.3 L 4.6 9.2 L 10.4 2.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Completed</span></span>' /*done-only*/
+      : ""; /*done-only*/
 
     var sampleHtml = "";
     if (demo.sample_output) {
@@ -176,6 +182,7 @@ _INTERACTIVE_JS = r"""
         '</div>' +
         '<div class="detail-badges">' +
           '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          doneHtml +
           statusHtml +
           '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
         '</div>' +
@@ -432,6 +439,21 @@ def render_html(
     mono = th["typography"]["monoFamily"]
 
     enriched = _enrich_doc(doc)
+    done_pal = completion_palette(colors)
+    show_done = completion_counts(doc)[0] > 0
+    js_code = _INTERACTIVE_JS
+    if not show_done:
+        # Maps with no completed demos keep byte-identical HTML: drop the completion-only lines.
+        js_code = "".join(line for line in js_code.splitlines(keepends=True) if "COMPLETION_ACTIVE" not in line and "doneHtml" not in line and "Completion is progress" not in line and "done-only" not in line)
+    else:
+        js_code = js_code.replace("COMPLETION_ACTIVE", "true")
+    done_css_vars = (
+        f'  --done-fill: {done_pal["fill"]};\n  --done-ink: {done_pal["ink"]};\n' if show_done else ""
+    )
+    done_css_rules = (
+        ".html-pill.done-pill {\n  background: var(--done-fill);\n  color: var(--done-ink);\n  border-color: var(--done-fill);\n}\n"
+        ".done-pill-icon { flex: none; }\n" if show_done else ""
+    )
     svg_markup = render_svg(enriched, theme=th, show_pills=show_pills, show_title=show_title, embedded=True)
     kind = enriched.get("kind", "epic-map")
     if kind == "initiative-map":
@@ -677,7 +699,7 @@ def render_html(
   --code-bg: {colors["codeBg"]};
   --arrow: {colors["arrow"]};
   --arrow-active: {colors["arrowActive"]};
-  --int-fill: {int_b["fill"]};
+{done_css_vars}  --int-fill: {int_b["fill"]};
   --int-ink: {int_b["ink"]};
   --int-border: {int_b["border"]};
   --int-sel-fill: {int_b["selectedFill"]};
@@ -896,7 +918,7 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   color: var(--text);
   border-color: var(--border);
 }}
-.close-btn {{
+{done_css_rules}.close-btn {{
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   color: var(--text);
@@ -1266,7 +1288,7 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
 </main>
 <script type="application/json" id="map-data">{embedded_json}</script>
 <script type="application/json" id="map-derived">{derived_json}</script>
-<script>{_INTERACTIVE_JS}</script>
+<script>{js_code}</script>
 </body>
 </html>
 """

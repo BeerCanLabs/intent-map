@@ -22,7 +22,7 @@ _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
     "id", "demo", "name", "lane_id", "phase", "value_statement", "demo_line",
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
-    "stories", "actions", "human_steps",
+    "stories", "actions", "human_steps", "completed",
 }
 _HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged", "expected_input", "depends_on"}
 _HUMAN_STEP_KINDS = ("approval", "decision", "manual-action", "acceptance")
@@ -469,6 +469,16 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 errors.append(f"demo {did} acceptance_criteria must be a list of strings")
         if "status_tone" in demo and demo["status_tone"] not in ("success", "warning", "danger", "accent", "neutral"):
             errors.append(f"demo {did} status_tone must be success, warning, danger, accent, or neutral")
+        if "completed" in demo:
+            if not isinstance(demo["completed"], bool):
+                errors.append(f"demo {did} completed must be true or false")
+            elif demo["completed"] is True:
+                appr = data.get("approval") if isinstance(data.get("approval"), dict) else {}
+                if appr.get("state") != "approved":
+                    warnings.append(
+                        f"demo {did} is marked completed, but completion tracking is for approved maps "
+                        f"(approval.state is {appr.get('state')!r}); the completed check is not drawn until the map is approved"
+                    )
         _check_human_steps(did, demo, errors, warnings)
 
         actions = demo.get("actions")

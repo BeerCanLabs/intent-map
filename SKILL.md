@@ -148,6 +148,8 @@ For every Demo, write:
   - The visual map always renders first, followed below by the **Intent** block and a unified **Decisions** table (never titled "Upfront Decisions") listing both upfront decisions (`D1`, `D2`, ... with `None (upfront)` dependencies) and in-line `human_steps[]` decisions (`kind: "decision"`, with their dependencies and `expected_input`), with columns `#`, `Status`, `Decision`, `Dependencies`, `Expected input`, `Applies to`, and `Owner`, plus a clickable header pill such as `1 open decision · 1 inline` or `2/2 decisions answered`.
   - On each demo named in `applies_to`, an **answered** decision shows a crisp `D1` tag on the card, with no stop-gate. An **open** decision shows a muted dashed `D1?` tag there. In HTML, clicking a tag scrolls to that decision's row and highlights it. Maps without `upfront_decisions[]` render exactly as before.
 
+- `completed` *(optional boolean, per demo)*: Progress tracking for an **approved** map. Set `"completed": true` on a demo once that demo has been demonstrated as done; the approved map then serves as a visual tracker, drawing a green check on that demo's card. Omit it (or set `false`) while the demo is not done. See "Tracking Demo Completion" below.
+
 **How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the `DETERMINISTIC` / `INTERACTIVE` pill.
 - `when: "before"` steps are **hard stops**. Each demo with one or more of them gets one bold amber stop-gate (pause icon plus `APPROVAL`, `DECISION`, `MANUAL`, or `N STOPS`) on the flow line just before the card: on the incoming arrow for a single dependency, between the join dot and the card for a merge target, or on a short entry stub at the left edge when the demo has no incoming edge (typically Phase 1).
 - A default (`skippable` false or omitted) `acceptance` with `when: "before"` is a hard stop too, drawn as an `ACCEPTANCE` stop-gate.
@@ -277,7 +279,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
    python3 cli/map.py derive my-epic.json --out my-epic.json
    ```
    so front-loaded phases and phase-ordered demo numbers stay accurate.
-4. **Bump the revision.** Increment the top-level `version` by 1. If `approval.state` was `approved`, reset it to `proposed` — any change reopens review.
+4. **Bump the revision.** Increment the top-level `version` by 1. If `approval.state` was `approved`, reset it to `proposed` — any plan change reopens review. Recording or clearing demo completion (`demos[].completed`) is progress, not a plan change: do **not** bump `version` and do **not** reset `approval.state` for it.
 5. **Re-validate and re-render.**
    ```bash
    python3 cli/map.py validate my-epic.json
@@ -287,3 +289,25 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
 6. **Repeat** steps 1–5 until the human explicitly approves the map. Summarize what changed in each revision (which slices/demos/edges/contracts) so the stakeholder can review just the delta.
 
 See `references/breakdown-rules.md` for the revision checklist.
+
+---
+
+## Step 7: Tracking Demo Completion on an Approved Map
+
+Once a map is approved and is being used to build the solution, the approved map doubles as a **visual tracker** of what is done.
+
+- **Data field:** `demos[].completed` (optional boolean). `true` means the demo has been demonstrated as done.
+- **Mark a demo done** with the CLI, naming the demo by id or number (repeat `--demo` for several):
+  ```bash
+  python3 cli/map.py complete my-epic.json --demo d1 --demo 2
+  ```
+  Clear it again with `--clear` (or `--undo`):
+  ```bash
+  python3 cli/map.py complete my-epic.json --demo d1 --clear
+  ```
+  You can also set or remove `"completed": true` in the JSON directly. Either way, re-render afterwards.
+- **Progress, not a plan change:** recording or clearing completion never changes `version` and never resets `approval.state`. The `complete` command edits the file in place (or writes `--out`) and leaves both untouched. `derive` keeps `completed`.
+- **Approved maps only:** checks are drawn only when `approval.state` is `"approved"`. `complete` refuses to mark a demo done on a map that is not approved (clearing is always allowed). If a map that is not approved already carries `completed: true` (for example hand-edited, or a later plan change reopened review and reset approval to `proposed`), `validate` reports a warning, not an error, and no check is drawn; the flag is kept, so the checks reappear if the map is approved again.
+- **What is drawn:** each completed demo gets a green circle with a white (dark theme: dark) check mark in the **bottom-right corner inside its card**, clear of the `D`-number tags, the `DETERMINISTIC` / `INTERACTIVE` label, the card title, stop-gates, if-needed markers, and edges. If `D`-number tags sit along the bottom of the card and would reach that corner, the check moves to the bottom-left corner instead. Only completed demos are marked: there are no in-flight, next, or other status markers. The header adds a small progress count such as `3/8 demos done` once at least one demo is completed, and the HTML demo tray shows a green `Completed` badge for a completed demo.
+- **Accessible:** the check is a shape, not color alone; it carries the accessible label `Demo N completed`, and the card's own label ends with `Completed.`
+- **No side effects:** completion never changes a demo's `DETERMINISTIC` / `INTERACTIVE` classification, the layout, or edge routing. The existing free-text `demos[].status` / `status_tone` detail-panel pill keeps working as before. Maps with no completed demos render exactly as before.
