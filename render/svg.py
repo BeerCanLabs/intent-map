@@ -11,6 +11,8 @@ from render.layout import (
     UPFRONT_PILL_H, UPFRONT_Q_FONT, UPFRONT_Q_LINE_H, UPFRONT_SMALL_FONT, UPFRONT_SMALL_LINE_H, UPFRONT_CHIP_H,
     UPFRONT_ROW_PAD_Y, UPFRONT_STATUS_W, UPFRONT_COLHEAD_H, DTAG_H, DTAG_FONT, dtag_width,
     INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
+    completion_tracking_active, demo_is_completed, completion_counts, completion_summary_text,
+    DONE_CHECK_D, DONE_CHECK_INSET,
 )
 from render.theme import resolve_theme
 
@@ -920,6 +922,79 @@ def _render_upfront_summary(x_right: float, y: float, open_n: int, answered_n: i
     return [frag], w
 
 
+
+def completion_palette(colors: dict) -> dict:
+    """Colors for the completed-demo check: theme tokens when present, else light/dark defaults."""
+    dark = _is_dark(colors.get("background", "#ffffff"))
+    base = (
+        {"fill": "#22C55E", "ink": "#052E16", "border": "#0D1117"}
+        if dark else {"fill": "#15803D", "ink": "#FFFFFF", "border": "#FFFFFF"}
+    )
+    custom = colors.get("completion")
+    if isinstance(custom, dict):
+        for k in ("fill", "ink", "border"):
+            v = custom.get(k)
+            if isinstance(v, str) and len(v) == 7 and v.startswith("#"):
+                base[k] = v
+    return base
+
+
+def _done_check_box(card: dict) -> tuple[float, float, float]:
+    """(x, y, diameter) of the completed check: bottom-right inside the card, or bottom-left
+    when a D-number tag row sits along the bottom and would reach into the right corner."""
+    cx, cy, cw, ch = card["x"], card["y"], card["w"], card["h"]
+    d = DONE_CHECK_D
+    x = cx + cw - DONE_CHECK_INSET - d
+    y = cy + ch - DONE_CHECK_INSET - d
+    tags = _decision_tag_layout(card) if card.get("dtags") else []
+    bottom_tags = [t for t in tags if t["y"] + DTAG_H > y - 3]
+    if bottom_tags and max(t["x"] + t["w"] for t in bottom_tags) > x - 4:
+        x = cx + DONE_CHECK_INSET
+    return round(x, 1), round(y, 1), d
+
+
+def _render_done_check(card: dict, colors: dict, demo_no) -> str:
+    pal = completion_palette(colors)
+    x, y, d = _done_check_box(card)
+    r = d / 2.0
+    mx, my = x + r, y + r
+    label = f"Demo {demo_no} completed"
+    # Check glyph drawn as a shape (not color alone).
+    path = (
+        f"M {mx - 4.2:.1f} {my + 0.2:.1f} L {mx - 1.3:.1f} {my + 3.1:.1f} L {mx + 4.4:.1f} {my - 3.2:.1f}"
+    )
+    return (
+        f'<g class="demo-done-check" role="img" aria-label="{_esc(label)}" data-completed="true">'
+        f'<title>{_esc(label)}</title>'
+        f'<circle class="demo-done-check-bg" cx="{mx:.1f}" cy="{my:.1f}" r="{r:.1f}" '
+        f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.5"/>'
+        f'<path class="demo-done-check-mark" d="{path}" fill="none" stroke="{pal["ink"]}" stroke-width="2.2" '
+        f'stroke-linecap="round" stroke-linejoin="round"/>'
+        f'</g>'
+    )
+
+
+def _render_completion_summary(x_right: float, y: float, done: int, total: int, colors: dict) -> tuple[str, float]:
+    pal = completion_palette(colors)
+    text = completion_summary_text(done, total)
+    font = 10.0
+    w = round(9 + 11 + 5 + approx_text_w(text, font, bold=True) + 9, 1)
+    x = x_right - w
+    cy = y + PILL_H / 2.0
+    label = f"Progress: {text}."
+    ix = x + 9
+    body = (
+        f'<rect class="completion-summary-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{PILL_H}" rx="{PILL_H / 2:.1f}" '
+        f'fill="{colors["surface"]}" stroke="{pal["fill"]}" stroke-width="1.4"/>'
+        f'<circle cx="{ix + 5.5:.1f}" cy="{cy:.1f}" r="5.5" fill="{pal["fill"]}"/>'
+        f'<path d="M {ix + 2.9:.1f} {cy + 0.1:.1f} L {ix + 4.7:.1f} {cy + 1.9:.1f} L {ix + 8.2:.1f} {cy - 2.0:.1f}" fill="none" '
+        f'stroke="{pal["ink"]}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<text class="completion-summary-text" x="{ix + 16:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" '
+        f'font-weight="800" fill="{colors["text"]}">{_esc(text)}</text>'
+    )
+    return f'<g class="completion-summary" role="img" aria-label="{_esc(label)}"><title>{_esc(label)}</title>{body}</g>', w
+
+
 def render_svg(
     doc: dict,
     *,
@@ -1049,6 +1124,12 @@ def render_svg(
         if up_open or up_done or inline_n:
             frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded, inline_n)
             out.extend(frags)
+        done_n, total_n = completion_counts(doc)
+        if done_n:
+            if up_open or up_done or inline_n:
+                pill_right -= _uw + 8
+            frag, _cw = _render_completion_summary(pill_right, ly, done_n, total_n, colors)
+            out.append(frag)
 
     out.append('<g class="column-guides">')
     for ph in layout["phase_headers"]:
@@ -1224,6 +1305,8 @@ def render_svg(
                     if n:
                         counts.append(f"{n} {word}{'s' if n != 1 else ''}")
                 human_aria = f" Human gates and actions: {', '.join(counts) or len(hs)}."
+            if completion_tracking_active(doc) and demo_is_completed(d):
+                human_aria += " Completed."
             label = (
                 f'{coord}, Phase {d["phase"]}, {lane_desc}: {d["name"]}. '
                 f'{exec_kind.capitalize()} demo.{human_aria} Press Enter to view details.'
@@ -1254,6 +1337,8 @@ def render_svg(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
+            if completion_tracking_active(doc) and demo_is_completed(d):
+                out.append(_render_done_check(card, colors, d["demo"]))
             out.append("</g>")
             if card.get("dtags"):
                 out.extend(_render_decision_tags(card, cx, cy, cw, ch, colors, embedded))

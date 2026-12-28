@@ -2,7 +2,7 @@
 """Portable CLI for the Intent Map skill (intent-map; Python 3 standard library only).
 
 Usage: python3 cli/map.py <command> ...   (or the equivalent wrapper: python3 cli/intent-map <command> ...)
-Commands validate, derive, convert and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
+Commands validate, derive, convert, complete and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
 """
 from __future__ import annotations
 
@@ -185,6 +185,80 @@ def _cmd_check_theme(args: argparse.Namespace) -> int:
     return 0 if res["ok"] else 1
 
 
+def _find_demo(doc: dict, ref: str) -> dict | None:
+    demos = [d for d in doc.get("demos") or [] if isinstance(d, dict)]
+    for d in demos:
+        if d.get("id") == ref:
+            return d
+    num = ref[1:] if ref[:1] in ("#",) else ref
+    if num.lower().startswith("demo"):
+        num = num[4:].strip()
+    if num.isdigit():
+        for d in demos:
+            if d.get("demo") == int(num):
+                return d
+    return None
+
+
+def _cmd_complete(args: argparse.Namespace) -> int:
+    """Record or clear demo completion. Progress only: version and approval.state are untouched."""
+    path = Path(args.file)
+    text = path.read_text(encoding="utf-8")
+    if not (path.suffix.lower() == ".json" or text.lstrip().startswith("{")):
+        print("Error: complete edits epic-map-v3 JSON files; convert legacy maps first with 'convert'.", file=sys.stderr)
+        return 1
+    doc = json.loads(text)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
+        print("Error: complete applies to epic-map-v3 JSON maps (completion is tracked per demo on an Epic Map).", file=sys.stderr)
+        return 1
+    if args.clear and args.undo:
+        print("Error: use either --clear or --undo, not both.", file=sys.stderr)
+        return 2
+    clear = args.clear or args.undo
+    approval = doc.get("approval") if isinstance(doc.get("approval"), dict) else {}
+    if not clear and approval.get("state") != "approved":
+        print(
+            f"Error: completion tracking is for approved maps, but approval.state is {approval.get('state')!r}. "
+            "Approve the map before recording completed demos.",
+            file=sys.stderr,
+        )
+        return 1
+    targets = []
+    for ref in args.demo:
+        d = _find_demo(doc, ref.strip())
+        if d is None:
+            print(f"Error: no demo matches {ref!r} (use a demo id such as d1 or a demo number such as 1).", file=sys.stderr)
+            return 1
+        targets.append(d)
+    before = json.dumps(doc, sort_keys=True)
+    for d in targets:
+        if clear:
+            d.pop("completed", None)
+        else:
+            d["completed"] = True
+    res = check_map(doc)
+    if not res["ok"]:
+        print(f"Refusing to write invalid map {args.file}:", file=sys.stderr)
+        for err in res["errors"]:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    changed = json.dumps(doc, sort_keys=True) != before
+    out_path = Path(args.out) if args.out else path
+    if changed or args.out:
+        # Keep the file's existing trailing newline style.
+        rendered = json.dumps(doc, indent=2, ensure_ascii=False) + (chr(10) if text.endswith(chr(10)) else "")
+        out_path.write_text(rendered, encoding="utf-8")
+    names = ", ".join(f"Demo {d.get('demo')} ({d.get('id')})" for d in targets)
+    verb = "Cleared completion for" if clear else "Marked completed:"
+    done = sum(1 for d in doc.get("demos") or [] if isinstance(d, dict) and d.get("completed") is True)
+    total = len(doc.get("demos") or [])
+    print(f"{verb} {names} in {out_path} ({done}/{total} demos done; version {doc.get('version')} and approval unchanged)")
+    for warn in res.get("warnings") or []:
+        if "completed" in warn:
+            print(f"WARNING: {warn}", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=Path(sys.argv[0]).name, description="Intent Map CLI — validate, derive, convert and render Epic Maps and Initiative Maps (portable, Python 3 stdlib only)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -221,6 +295,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
     p_ren.add_argument("--out", "-o", help="Output file path")
     p_ren.set_defaults(func=_cmd_render)
+
+    p_cmp = sub.add_parser("complete", help="Mark demos completed (or clear completion) on an approved Epic Map without changing version or approval")
+    p_cmp.add_argument("file", help="Path to an epic-map-v3 JSON file")
+    p_cmp.add_argument("--demo", action="append", required=True, help="Demo id (d1) or demo number (1); repeat for several demos")
+    p_cmp.add_argument("--clear", action="store_true", help="Clear completion for the named demos")
+    p_cmp.add_argument("--undo", action="store_true", help="Alias for --clear")
+    p_cmp.add_argument("--out", "-o", help="Write the updated map to this path instead of updating the file in place")
+    p_cmp.set_defaults(func=_cmd_complete)
 
     p_th = sub.add_parser("check-theme", help="Validate theme tokens and WCAG 4.5 contrast")
     p_th.add_argument("theme", help="default | paper | dark | path/to/theme.json")

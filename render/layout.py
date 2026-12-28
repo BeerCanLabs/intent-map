@@ -1204,3 +1204,33 @@ def _upfront_block(doc: dict, x: float, w: float, y: float) -> dict | None:
         "subtitle": subtitle,
         "rows": rows,
     }
+
+
+# Demo completion tracking (demos[].completed). Progress on an approved map only; it never
+# affects classification, card geometry, or routing.
+DONE_CHECK_D = 18.0       # diameter of the completed check badge
+DONE_CHECK_INSET = 6.0   # gap from the card's right and bottom edges
+
+
+def completion_tracking_active(doc: object) -> bool:
+    """Completion checks are drawn only on approved Epic Maps."""
+    if not isinstance(doc, dict) or doc.get("kind", "epic-map") != "epic-map":
+        return False
+    approval = doc.get("approval")
+    return isinstance(approval, dict) and approval.get("state") == "approved"
+
+
+def demo_is_completed(demo: object) -> bool:
+    return isinstance(demo, dict) and demo.get("completed") is True
+
+
+def completion_counts(doc: object) -> tuple[int, int]:
+    """(completed demos, total demos) when tracking is active and at least one demo is done; else (0, total)."""
+    demos = [d for d in (doc.get("demos") or []) if isinstance(d, dict)] if isinstance(doc, dict) else []
+    if not completion_tracking_active(doc):
+        return 0, len(demos)
+    return sum(1 for d in demos if demo_is_completed(d)), len(demos)
+
+
+def completion_summary_text(done: int, total: int) -> str:
+    return f"{done}/{total} demos done"

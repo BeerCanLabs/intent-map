@@ -69,6 +69,11 @@
         "ink": "#92400e",
         "border": "#b45309"
       }
+    },
+    "completion": {
+      "fill": "#166534",
+      "ink": "#FFFFFF",
+      "border": "#FFFFFF"
     }
   },
   "shapes": {

@@ -159,6 +159,16 @@
               "$ref": "#/$defs/simpleBadge"
             }
           }
+        },
+        "completion": {
+          "type": "object",
+          "description": "Optional colors for the green check drawn on completed demos and the header progress count. Omitted tokens fall back to built-in light or dark defaults.",
+          "additionalProperties": false,
+          "properties": {
+            "fill": { "$ref": "#/$defs/hex" },
+            "ink": { "$ref": "#/$defs/hex" },
+            "border": { "$ref": "#/$defs/hex" }
+          }
         }
       }
     },

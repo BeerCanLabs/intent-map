@@ -56,3 +56,13 @@ An optional `human_steps[]` array on an `epic-map-v3` demo records human touchpo
 - `risk_acknowledged` (optional, 5-300 chars): required when `skippable` is `true`
 
 Unknown fields are rejected. `human_steps[]` is preserved by `convert` for v3 maps and by the HTML round-trip, and never affects `demo_execution`. The renderer shows `before` steps as hard-stop gates on the flow line before the demo and `if-needed` steps as dashed markers below the card (never as badges inside the card), a stoppage count in the header, a "Human gates & actions" section in the demo tray, and a "Human Gates & Actions" table below the map.
+
+## Optional Demo Completion (`demos[].completed`)
+An optional boolean `completed` on an `epic-map-v3` demo records progress on an **approved** map (`approval.state: "approved"`), so the approved map works as a visual tracker of what is done.
+- `true`: the demo has been demonstrated as done. Its card shows a green check, and the header shows a progress count such as `3/8 demos done`.
+- Omitted or `false`: not completed; nothing is drawn.
+- Mark or clear completion with `python3 cli/map.py complete <map.json> --demo <id-or-number> [--demo ...] [--clear]`, or edit the JSON directly. The command refuses to mark demos done while the map is not approved; clearing is always allowed.
+- Recording or clearing completion is progress, not a plan change: it does not change `version` and does not reset `approval.state`.
+- `completed` must be a boolean; any other value is an error. `completed: true` on a map whose `approval.state` is not `"approved"` is a **warning**, not an error, and no check is drawn until the map is approved. The flag is kept so a reopened review does not lose recorded progress.
+- `completed` is independent of the free-text `status` / `status_tone` detail-panel pill, which keeps working as before, and never affects `DETERMINISTIC` / `INTERACTIVE` classification.
+- `derive` and the HTML round-trip preserve `completed`.

@@ -70,6 +70,11 @@
         "ink": "#FEF3C7",
         "border": "#F59E0B"
       }
+    },
+    "completion": {
+      "fill": "#22C55E",
+      "ink": "#052E16",
+      "border": "#0D1117"
     }
   },
   "shapes": {
