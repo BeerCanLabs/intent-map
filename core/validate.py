@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 import re
 
 from urllib.parse import urlsplit
@@ -22,9 +23,36 @@ _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
     "id", "demo", "name", "lane_id", "phase", "value_statement", "demo_line",
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
-    "stories", "actions", "human_steps", "completed",
+    "stories", "actions", "human_steps", "completed", "progress", "sign_off",
 }
 _HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged", "expected_input", "depends_on"}
+_PROGRESS_KEYS = {"state", "waiting_on", "reason", "since"}
+_PROGRESS_STATES = ("in_progress", "waiting")
+_SIGN_OFF_KEYS = {"by", "on_behalf_of", "at", "note"}
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_ISO_DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$")
+
+
+def is_valid_iso_date_or_datetime(value: object) -> bool:
+    """Return True if value is a valid ISO 8601 calendar date (YYYY-MM-DD) or date-time string."""
+    if not isinstance(value, str):
+        return False
+    s = value.strip()
+    if not s or s != value:
+        return False
+    if _ISO_DATE_RE.match(s):
+        try:
+            date.fromisoformat(s)
+            return True
+        except ValueError:
+            return False
+    if _ISO_DATETIME_RE.match(s):
+        try:
+            datetime.fromisoformat(s.replace("Z", "+00:00"))
+            return True
+        except ValueError:
+            return False
+    return False
 _HUMAN_STEP_KINDS = ("approval", "decision", "manual-action", "acceptance")
 _HUMAN_STEP_WHENS = ("before", "if-needed")
 _UPFRONT_KEYS = {"id", "question", "why_needed", "options", "owner", "status", "answer", "code", "applies_to", "expected_input"}
@@ -479,6 +507,62 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                         f"demo {did} is marked completed, but completion tracking is for approved maps "
                         f"(approval.state is {appr.get('state')!r}); the completed check is not drawn until the map is approved"
                     )
+        if "progress" in demo:
+            prog = demo["progress"]
+            if not isinstance(prog, dict):
+                errors.append(f"demo {did} progress must be an object")
+            else:
+                unknown_p = sorted(set(prog.keys()) - _PROGRESS_KEYS)
+                if unknown_p:
+                    errors.append(f"demo {did} progress has unknown field(s): {', '.join(unknown_p)}")
+                pstate = prog.get("state")
+                if pstate not in _PROGRESS_STATES:
+                    errors.append(f"demo {did} progress.state must be 'in_progress' or 'waiting'")
+                if demo.get("completed") is True:
+                    errors.append(
+                        f"demo {did} cannot have both completed: true and progress; clear completion or remove progress"
+                    )
+                if pstate == "waiting":
+                    if not isinstance(prog.get("waiting_on"), str) or not prog["waiting_on"].strip():
+                        errors.append(f"demo {did} progress.waiting_on is required when state is 'waiting'")
+                    if not isinstance(prog.get("reason"), str) or not prog["reason"].strip():
+                        errors.append(f"demo {did} progress.reason is required when state is 'waiting'")
+                elif pstate == "in_progress":
+                    if "waiting_on" in prog:
+                        errors.append(f"demo {did} progress.waiting_on is not allowed when state is 'in_progress'")
+                    if "reason" in prog:
+                        errors.append(f"demo {did} progress.reason is not allowed when state is 'in_progress'")
+                if "since" in prog:
+                    if not is_valid_iso_date_or_datetime(prog["since"]):
+                        errors.append(
+                            f"demo {did} progress.since must be a valid ISO 8601 date (YYYY-MM-DD) or date-time"
+                        )
+                appr = data.get("approval") if isinstance(data.get("approval"), dict) else {}
+                if appr.get("state") != "approved":
+                    warnings.append(
+                        f"demo {did} has progress set, but progress tracking is for approved maps "
+                        f"(approval.state is {appr.get('state')!r}); progress badges are not drawn until the map is approved"
+                    )
+        if "sign_off" in demo:
+            so = demo["sign_off"]
+            if demo.get("completed") is not True:
+                errors.append(f"demo {did} sign_off requires completed: true")
+            if not isinstance(so, dict):
+                errors.append(f"demo {did} sign_off must be an object")
+            else:
+                unknown_so = sorted(set(so.keys()) - _SIGN_OFF_KEYS)
+                if unknown_so:
+                    errors.append(f"demo {did} sign_off has unknown field(s): {', '.join(unknown_so)}")
+                if not isinstance(so.get("by"), str) or not so["by"].strip():
+                    errors.append(f"demo {did} sign_off.by is required and must be a non-empty string")
+                if not is_valid_iso_date_or_datetime(so.get("at")):
+                    errors.append(
+                        f"demo {did} sign_off.at is required and must be a valid ISO 8601 date (YYYY-MM-DD) or date-time"
+                    )
+                if "on_behalf_of" in so and (not isinstance(so["on_behalf_of"], str) or not so["on_behalf_of"].strip()):
+                    errors.append(f"demo {did} sign_off.on_behalf_of must be a non-empty string")
+                if "note" in so and (not isinstance(so["note"], str) or not so["note"].strip()):
+                    errors.append(f"demo {did} sign_off.note must be a non-empty string")
         _check_human_steps(did, demo, errors, warnings)
 
         actions = demo.get("actions")

@@ -123,6 +123,38 @@ def check_theme(theme: dict) -> dict:
             if sratio < 4.5:
                 errors.append(f"{kind} selected badge contrast {sratio:.2f} is below 4.5")
 
+    comp = colors.get("completion")
+    if comp is not None:
+        if not isinstance(comp, dict):
+            errors.append("colors.completion must be an object")
+        else:
+            for k in ("fill", "ink", "border"):
+                if k in comp and not _hex(comp[k]):
+                    errors.append(f"colors.completion.{k} must be a #RRGGBB color")
+            if _hex(comp.get("ink")) and _hex(comp.get("fill")):
+                cratio = contrast_ratio(comp["ink"], comp["fill"])
+                if cratio < 4.5:
+                    errors.append(f"completion badge contrast {cratio:.2f} is below 4.5")
+
+    prog = colors.get("progress")
+    if prog is not None:
+        if not isinstance(prog, dict):
+            errors.append("colors.progress must be an object")
+        else:
+            for state_key in ("inProgress", "waiting"):
+                sub = prog.get(state_key)
+                if sub is not None:
+                    if not isinstance(sub, dict):
+                        errors.append(f"colors.progress.{state_key} must be an object")
+                    else:
+                        for k in ("fill", "ink", "border"):
+                            if k in sub and not _hex(sub[k]):
+                                errors.append(f"colors.progress.{state_key}.{k} must be a #RRGGBB color")
+                        if _hex(sub.get("ink")) and _hex(sub.get("fill")):
+                            pratio = contrast_ratio(sub["ink"], sub["fill"])
+                            if pratio < 4.5:
+                                errors.append(f"progress.{state_key} badge contrast {pratio:.2f} is below 4.5")
+
     weight = shapes.get("phaseHeaderWeight")
     if not isinstance(weight, int) or isinstance(weight, bool) or not 100 <= weight <= 900:
         errors.append("shapes.phaseHeaderWeight must be an integer 100..900")

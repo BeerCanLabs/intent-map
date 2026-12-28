@@ -292,22 +292,44 @@ See `references/breakdown-rules.md` for the revision checklist.
 
 ---
 
-## Step 7: Tracking Demo Completion on an Approved Map
+## Step 7 — Track Progress on an Approved Map
 
-Once a map is approved and is being used to build the solution, the approved map doubles as a **visual tracker** of what is done.
+Once an Epic Map is approved (`approval.state: "approved"`), it doubles as a visual progress tracker showing what is done, what is being worked on, what is left, and what is blocked and on whom:
 
-- **Data field:** `demos[].completed` (optional boolean). `true` means the demo has been demonstrated as done.
-- **Mark a demo done** with the CLI, naming the demo by id or number (repeat `--demo` for several):
+- **Four states per demo:**
+  - **Completed:** `demos[].completed: true` (the only way to mark a demo done).
+  - **In progress:** `demos[].progress: { "state": "in_progress", "since"?: "<ISO 8601 date or date-time>" }`.
+  - **Waiting:** `demos[].progress: { "state": "waiting", "waiting_on": "<person, role, or team>", "reason": "<one short sentence>", "since"?: "<ISO 8601 date or date-time>" }`. Waiting on another demo is **not** `waiting` (dependency arrows already show that); use `waiting` only when someone or something outside the map must act. `waiting` is distinct from `human_steps[]` (planned gates vs. what is stuck right now).
+  - **Not started:** neither `completed: true` nor `progress`.
+  - A demo cannot have both `completed: true` and `progress` (validation error).
+- **Optional sign-off (`demos[].sign_off`):**
+  - Stored alongside `completed: true`: `{ "by": "...", "on_behalf_of"?: "...", "at": "<ISO 8601 date or date-time>", "note"?: "<what was seen>" }`.
+  - When a team uses sign-off, an `INTERACTIVE` demo records who verified it (directly or by proxy, including an agent delegate) and what was observed. In validation, `sign_off` is purely optional (a completed `INTERACTIVE` demo without `sign_off` produces no warning), while `sign_off` without `completed: true` is an error.
+- **CLI commands:**
   ```bash
-  python3 cli/map.py complete my-epic.json --demo d1 --demo 2
+  # Mark a DETERMINISTIC demo done (clears any progress; sign-off optional)
+  python3 cli/map.py complete my-map.json --demo d1
+
+  # Mark an INTERACTIVE demo done (CLI requires --signed-off-by; --at defaults to today UTC)
+  python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team" --note "Verified in staging"
+
+  # Clear completion (also removes sign_off)
+  python3 cli/map.py complete my-map.json --demo d1 --clear
+
+  # Set live progress on an approved map
+  python3 cli/map.py progress my-map.json --demo d3 --state in_progress --since 2026-12-26
+  python3 cli/map.py progress my-map.json --demo 4 --state waiting --on "Finance operations" --reason "Confirm the daily refund cap" --since 2026-12-19
+
+  # Clear live progress (always allowed, even on unapproved maps)
+  python3 cli/map.py progress my-map.json --demo d3 --clear
   ```
-  Clear it again with `--clear` (or `--undo`):
-  ```bash
-  python3 cli/map.py complete my-epic.json --demo d1 --clear
-  ```
-  You can also set or remove `"completed": true` in the JSON directly. Either way, re-render afterwards.
-- **Progress, not a plan change:** recording or clearing completion never changes `version` and never resets `approval.state`. The `complete` command edits the file in place (or writes `--out`) and leaves both untouched. `derive` keeps `completed`.
-- **Approved maps only:** checks are drawn only when `approval.state` is `"approved"`. `complete` refuses to mark a demo done on a map that is not approved (clearing is always allowed). If a map that is not approved already carries `completed: true` (for example hand-edited, or a later plan change reopened review and reset approval to `proposed`), `validate` reports a warning, not an error, and no check is drawn; the flag is kept, so the checks reappear if the map is approved again.
-- **What is drawn:** each completed demo gets a green circle with a white (dark theme: dark) check mark in the **bottom-right corner inside its card**, clear of the `D`-number tags, the `DETERMINISTIC` / `INTERACTIVE` label, the card title, stop-gates, if-needed markers, and edges. If `D`-number tags sit along the bottom of the card and would reach that corner, the check moves to the bottom-left corner instead. Only completed demos are marked: there are no in-flight, next, or other status markers. The header adds a small progress count such as `3/8 demos done` once at least one demo is completed, and the HTML demo tray shows a green `Completed` badge for a completed demo.
-- **Accessible:** the check is a shape, not color alone; it carries the accessible label `Demo N completed`, and the card's own label ends with `Completed.`
-- **No side effects:** completion never changes a demo's `DETERMINISTIC` / `INTERACTIVE` classification, the layout, or edge routing. The existing free-text `demos[].status` / `status_tone` detail-panel pill keeps working as before. Maps with no completed demos render exactly as before.
+  `complete` automatically removes `progress` from demos it marks done, and rejects `--note` when multiple `--demo` flags are passed. `progress` refuses to set state on a completed demo (clear completion first) or on an unapproved map.
+- **Progress, not a plan change:** recording or clearing `completed`, `progress`, or `sign_off` never changes `version` and never resets `approval.state`. `derive`, `convert`, and HTML round-trip all preserve them.
+- **Approved maps only:** badges and the Waiting list are drawn only when `approval.state` is `"approved"`. On any other map, `validate` emits a warning, draws nothing, and preserves the data so badges reappear if the map is approved again.
+- **What is drawn (HTML and standalone SVG):**
+  - Each card carries at most one 18px badge in the bottom-right corner (moving to bottom-left if bottom `D`-number tags reach that corner): **completed** = green check, **in progress** = blue half-filled circle, **waiting** = purple hourglass (distinct from amber stop-gates and dashed if-needed markers), **not started** = no badge.
+  - Header count omits zeros, e.g. `9/18 demos done · 3 in progress · 2 waiting` (or `3/8 demos done` when only completions are recorded).
+  - Below **Intent** and above **Decisions**, a **Waiting** table lists Demo, Waiting on, Reason, and Since (longest waiting first, entries without `since` last; omitted when nothing is waiting). In HTML, clicking a Waiting row jumps to that demo card, and clicking the header's waiting count jumps to the Waiting list.
+  - The HTML detail tray shows the progress state (with waiting on, reason, and fixed date `since`) and `sign_off` summary when present. Dates are always rendered as fixed dates, never relative phrases like "3 days ago".
+- **Integrating external tools:** dashboards, portals, or CI scripts should update progress either by writing `completed`, `progress`, and `sign_off` directly into the `epic-map-v3` JSON (and running `cli/map.py validate`) or by invoking `cli/map.py complete` / `cli/map.py progress`, then re-rendering HTML/SVG with `cli/map.py render`.
+- **No side effects & compatibility:** progress never changes `DETERMINISTIC` / `INTERACTIVE` classification, card geometry, layout, or edge routing. Maps without `progress` or `sign_off` render byte-for-byte identically to v0.5.0.

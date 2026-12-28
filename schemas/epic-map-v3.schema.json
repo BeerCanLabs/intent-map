@@ -502,6 +502,118 @@
                 }
               }
             }
+          },
+          "progress": {
+            "type": "object",
+            "description": "Optional live progress state for a demo on an approved map. Only in_progress and waiting are stored here; completed: true remains the only way to mark a demo done, and omitting both progress and completed means not started. A demo cannot have both completed: true and progress. Waiting on another demo is not waiting (dependency edges show that); use waiting only when someone or something outside the map must act. Distinct from human_steps (planned gates vs. what is stuck right now). Recording or clearing progress never changes version or approval.state.",
+            "additionalProperties": false,
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "in_progress",
+                  "waiting"
+                ],
+                "description": "Live execution state: in_progress (actively being built) or waiting (blocked on someone or something outside the map)."
+              },
+              "waiting_on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Required when state is waiting; disallowed when state is in_progress. Person, role, or team that must act."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Required when state is waiting; disallowed when state is in_progress. One short sentence explaining what is needed."
+              },
+              "since": {
+                "type": "string",
+                "minLength": 10,
+                "description": "Optional ISO 8601 date (YYYY-MM-DD) or date-time when the demo entered this state. Rendered as a fixed date, never relative."
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "waiting"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "waiting_on",
+                    "reason"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "in_progress"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "waiting_on"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "reason"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sign_off": {
+            "type": "object",
+            "description": "Optional verification sign-off recorded alongside completed: true (typically for INTERACTIVE demos verified by a stakeholder or their delegate, including an agent). Purely optional in validation; sign_off without completed: true is an error.",
+            "additionalProperties": false,
+            "required": [
+              "by",
+              "at"
+            ],
+            "properties": {
+              "by": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Person, role, or delegate who verified and signed off on the demo."
+              },
+              "on_behalf_of": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Optional stakeholder, team, or role on whose behalf the sign-off was given."
+              },
+              "at": {
+                "type": "string",
+                "minLength": 10,
+                "description": "ISO 8601 date (YYYY-MM-DD) or date-time when sign-off occurred."
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Optional brief note describing what was observed during verification."
+              }
+            }
           }
         }
       }

@@ -108,8 +108,13 @@ python3 cli/map.py render examples/webhook-delivery.json --format html --theme d
 # Render static SVG
 python3 cli/map.py render examples/webhook-delivery.json --format svg --theme default --out rendered/webhook-delivery.svg
 
-# Mark demos completed on an approved map (progress tracker; --clear removes the check)
-python3 cli/map.py complete my-map.json --demo d1 --demo 2
+# Mark demos completed on an approved map (clears progress; INTERACTIVE demos require --signed-off-by)
+python3 cli/map.py complete my-map.json --demo d1
+python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team"
+
+# Track live in-progress and waiting demos (--clear removes progress)
+python3 cli/map.py progress my-map.json --demo d3 --state in_progress
+python3 cli/map.py progress my-map.json --demo 4 --state waiting --on "Finance operations" --reason "Confirm the daily refund cap"
 
 # Check theme tokens and WCAG >= 4.5 contrast
 python3 cli/map.py check-theme default
@@ -134,7 +139,7 @@ python3 -m unittest discover -s tests -v
 - **`D`-number tags** on a demo card point to a plan-level decision. An answered decision shows a solid `D1` tag; an open one shows a dashed `D1?` tag. In HTML, clicking a tag jumps to that decision's row.
 - **Bold hard-stop gates** (`APPROVAL`, `DECISION`, `MANUAL`, `ACCEPTANCE`, or `N STOPS`) sit on the flow line before a demo (`before`).
 - **Dashed `if-needed` markers** hang below a card for conditional human steps that pause the work only if triggered.
-- **Green checks mark completed demos.** On an approved map that is being built, each demo recorded as completed (`demos[].completed: true`) shows a green check in the bottom-right corner of its card, and the header shows a progress count such as `3/8 demos done`. Only completed demos are marked.
+- **Live progress badges on approved maps.** Each card shows at most one corner badge: a **green check** for completed demos (`demos[].completed: true`, with optional `sign_off` details in the detail tray), a **blue half-filled circle** for `in_progress`, a **purple hourglass** for `waiting` (blocked on someone outside the map, distinct from amber stop-gates), and no badge for not started. The header summarizes active counts (e.g. `2/6 demos done · 1 in progress · 2 waiting`), and when any demo is waiting, a **Waiting** table appears below **Intent** and above **Decisions** (longest waiting first; clicking a row in HTML jumps to its card). See `examples/order-refunds-progress.json` for a full showcase.
 - **Clickable header counts** summarize decisions (for example `1 open decision · 2 inline`) and stoppages (for example `5 hard stops · 2 if needed · 1 skipped risk`), and link to the **Decisions** and **Human Gates & Actions** tables.
 - **Closure criteria**, when a map defines them, appear as a dashed footer below the map.
 - **Intent** states the outcome the map is meant to deliver.
@@ -150,9 +155,9 @@ The first map is a draft to react to, never a final decree:
 
 1. **Review the rendered map** — click through demos, check the **Decisions**, **Shared Contract**, and **Human Gates & Actions** tables, and spot missing edges or slices that should split or merge.
 2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 interactive."*
-3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically. Marking a demo completed (or clearing it) is progress, not a plan change, so it neither increments `version` nor resets approval.
+3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically. Recording or clearing `completed`, `progress`, or `sign_off` is progress, not a plan change, so it neither increments `version` nor resets approval.
 4. **Repeat until aligned** — answer any open plan-level decisions before approving the map, then hand each slice to an agent (or a fleet) and let them run.
-5. **Track progress on the approved map** — as demos are demonstrated as done, record them with `python3 cli/map.py complete my-map.json --demo d1` and re-render; the approved map then shows a green check on each completed demo.
+5. **Track progress on the approved map** — record active work and external blockers with `cli/map.py progress`, mark finished demos with `cli/map.py complete` (adding `--signed-off-by` for interactive demos), and re-render.
 
 ---
 

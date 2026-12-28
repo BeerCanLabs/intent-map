@@ -72,7 +72,7 @@ Example, from a fictional payment-service cutover:
 Present every rendered map to the human stakeholder and invite targeted feedback. For each round of feedback:
 - [ ] Patch ONLY the affected slices, demos, edges, shared-contract entries or text in the existing JSON; keep untouched slices and all stable `id`s unchanged.
 - [ ] If dependencies changed, re-run `python3 cli/map.py derive <file> --out <file>`.
-- [ ] Bump top-level `version` by 1; if `approval.state` was `approved`, set it back to `proposed`. Recording or clearing demo completion (`demos[].completed`) is progress, not a plan change: leave `version` and `approval.state` unchanged.
+- [ ] Bump top-level `version` by 1; if `approval.state` was `approved`, set it back to `proposed`. Recording or clearing demo progress (`demos[].completed`, `demos[].progress`, `demos[].sign_off`) is progress, not a plan change: leave `version` and `approval.state` unchanged.
 - [ ] Re-run `python3 cli/map.py validate <file>` (0 errors) and re-render HTML/SVG.
 - [ ] Tell the stakeholder exactly what changed, then repeat until they approve.
 
