@@ -1,0 +1,352 @@
+{
+  "kind": "epic-map",
+  "template": "epic-map-v3",
+  "version": 1,
+  "approval": {
+    "required": true,
+    "state": "approved"
+  },
+  "epic": {
+    "id": "order-refunds",
+    "title": "Self-Service Order Refunds",
+    "outcome": "Customers can request eligible refunds directly from their order page, with automated eligibility checks, accurate ledger reversals, and clear payout status."
+  },
+  "shared_contract": [
+    {
+      "name": "RefundRequest",
+      "kind": "schema",
+      "value_or_signature": "{ order_id, line_items[], reason_code, requested_cents }",
+      "owner_slice": "slice-eligibility",
+      "consumers": [
+        "slice-eligibility",
+        "slice-payout",
+        "merge-refund-flow"
+      ]
+    },
+    {
+      "name": "RefundLedgerEvent",
+      "kind": "event",
+      "value_or_signature": "refund.ledger.posted(idempotency_key, debit_cents, credit_cents)",
+      "owner_slice": "slice-payout",
+      "consumers": [
+        "slice-payout",
+        "merge-refund-flow"
+      ]
+    }
+  ],
+  "upfront_decisions": [
+    {
+      "id": "ud-window",
+      "code": "D1",
+      "question": "How many days after delivery should self-service refunds stay open?",
+      "options": [
+        "14 days",
+        "30 days",
+        "60 days"
+      ],
+      "status": "answered",
+      "answer": "30 days for standard items; non-returnable items excluded by SKU flag.",
+      "applies_to": [
+        "d1",
+        "d3"
+      ],
+      "owner": "the stakeholder team"
+    }
+  ],
+  "lanes": [
+    {
+      "id": "slice-eligibility",
+      "name": "Eligibility & Policy",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-payout",
+      "name": "Payout & Ledger",
+      "kind": "slice"
+    },
+    {
+      "id": "merge-refund-flow",
+      "name": "End-to-End Refund Flow",
+      "kind": "merge",
+      "span": [
+        1,
+        3
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "phase": 1,
+      "working": "Eligibility rule engine passes automated window checks and ledger reversals balance in staging."
+    },
+    {
+      "phase": 2,
+      "working": "Partial-item refunds calculate prorated tax and instant-payout caps are enforced."
+    },
+    {
+      "phase": 3,
+      "working": "Customers submit self-service refunds end to end with fraud-hold routing and final launch sign-off."
+    }
+  ],
+  "demos": [
+    {
+      "id": "d1",
+      "demo": 1,
+      "name": "30-day eligibility rule engine",
+      "lane_id": "slice-eligibility",
+      "phase": 1,
+      "completed": true,
+      "value_statement": "Eligible and ineligible orders are classified automatically against the 30-day return window without manual ticket triage.",
+      "observable": "CLI test suite submits delivered orders at day 10, day 30, day 31, and non-returnable SKUs and receives exact allow/deny codes.",
+      "sample_output": {
+        "heading": "Eligibility test output",
+        "body": "order_1042: ELIGIBLE (day 10) | order_1043: DENIED_WINDOW_EXPIRED (day 31)"
+      },
+      "acceptance_criteria": [
+        "Orders delivered within 30 days return ELIGIBLE.",
+        "Orders past 30 days or flagged non-returnable return a structured denial reason."
+      ],
+      "stories": [
+        "REF-101"
+      ],
+      "actions": [
+        {
+          "id": "d1-a1",
+          "summary": "Run eligibility policy unit tests for day 10, day 30, day 31, and non-returnable SKUs",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ],
+      "demo_line": "Eligible and ineligible orders are classified automatically against the 30-day return window without manual ticket triage."
+    },
+    {
+      "id": "d2",
+      "demo": 2,
+      "name": "Staging ledger reversal walkthrough",
+      "lane_id": "slice-payout",
+      "phase": 1,
+      "completed": true,
+      "sign_off": {
+        "by": "Maya Chen",
+        "on_behalf_of": "the stakeholder team",
+        "at": "2026-12-22",
+        "note": "Walked through partial and full refund ledger entries in staging; balances matched within one cent."
+      },
+      "value_statement": "Finance reviewers can inspect balanced debit/credit entries for every refund before real customer payouts are enabled.",
+      "observable": "Staging ledger view displays paired reversal lines, idempotency key, and zero net discrepancy for a full and partial refund.",
+      "acceptance_criteria": [
+        "Full and partial refunds each produce balanced ledger lines.",
+        "Replaying the same idempotency_key produces no duplicate entry."
+      ],
+      "stories": [
+        "REF-102"
+      ],
+      "actions": [
+        {
+          "id": "d2-a1",
+          "summary": "Replay the same idempotency_key twice and confirm zero duplicate ledger rows",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d2-a2",
+          "summary": "Review full and partial reversal lines in the staging ledger screen with the stakeholder",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ],
+      "demo_line": "Finance reviewers can inspect balanced debit/credit entries for every refund before real customer payouts are enabled."
+    },
+    {
+      "id": "d3",
+      "demo": 3,
+      "name": "Prorated tax and discount math",
+      "lane_id": "slice-eligibility",
+      "phase": 2,
+      "progress": {
+        "state": "in_progress",
+        "since": "2026-12-26"
+      },
+      "value_statement": "Partial-item refunds return the exact prorated tax and coupon share so customers are never over- or under-refunded.",
+      "observable": "Automated property tests verify that summing individual line-item refunds equals the full order total down to the cent.",
+      "acceptance_criteria": [
+        "Prorated discounts and sales tax sum to the original order total.",
+        "Rounding remainders are deterministically assigned to the final line item."
+      ],
+      "stories": [
+        "REF-103"
+      ],
+      "actions": [
+        {
+          "id": "d3-a1",
+          "summary": "Run property-based rounding and tax-proration tests across 500 multi-item carts",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ],
+      "demo_line": "Partial-item refunds return the exact prorated tax and coupon share so customers are never over- or under-refunded."
+    },
+    {
+      "id": "d4",
+      "demo": 4,
+      "name": "Instant payout cap configuration",
+      "lane_id": "slice-payout",
+      "phase": 2,
+      "progress": {
+        "state": "waiting",
+        "waiting_on": "Finance operations",
+        "reason": "Confirm the daily automated refund cap before enabling instant payouts.",
+        "since": "2026-12-19"
+      },
+      "value_statement": "Automated payouts stay within Finance's daily exposure limit while routing larger refunds for review.",
+      "observable": "Admin configuration screen applies the daily cap and routes excess requests into the review queue.",
+      "acceptance_criteria": [
+        "Refunds below the daily cap execute automatically.",
+        "Refunds exceeding the cap pause with a clear review status."
+      ],
+      "stories": [
+        "REF-104"
+      ],
+      "actions": [
+        {
+          "id": "d4-a1",
+          "summary": "Walk through cap threshold behavior and queue routing in the staging admin console",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ],
+      "demo_line": "Automated payouts stay within Finance's daily exposure limit while routing larger refunds for review."
+    },
+    {
+      "id": "d5",
+      "demo": 5,
+      "name": "Fraud-hold routing integration",
+      "lane_id": "merge-refund-flow",
+      "phase": 3,
+      "progress": {
+        "state": "waiting",
+        "waiting_on": "Risk & compliance",
+        "reason": "Approve the fraud-hold threshold for high-value orders."
+      },
+      "value_statement": "Combined eligibility and payout flows automatically hold suspicious high-value refund requests before funds leave.",
+      "observable": "Integration harness submits normal and high-risk refund requests and verifies hold flags block payout release.",
+      "acceptance_criteria": [
+        "Normal eligible refunds proceed straight to payout.",
+        "High-risk refunds enter FRAUD_HOLD and emit an audit event."
+      ],
+      "stories": [
+        "REF-105"
+      ],
+      "actions": [
+        {
+          "id": "d5-a1",
+          "summary": "Run end-to-end integration tests covering normal approval and fraud-hold payout blocking",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ],
+      "demo_line": "Combined eligibility and payout flows automatically hold suspicious high-value refund requests before funds leave."
+    },
+    {
+      "id": "d6",
+      "demo": 6,
+      "name": "Customer refund status experience",
+      "lane_id": "merge-refund-flow",
+      "phase": 3,
+      "value_statement": "Customers can submit a refund request and see clear confirmation and payout timeline without contacting support.",
+      "observable": "Customer order page walks through item selection, refund summary, and live payout confirmation.",
+      "acceptance_criteria": [
+        "Customer sees exact refund breakdown before submitting.",
+        "Submitted refund shows confirmation id and expected payout window."
+      ],
+      "stories": [
+        "REF-106"
+      ],
+      "human_steps": [
+        {
+          "id": "hs-launch-approval",
+          "kind": "approval",
+          "when": "before",
+          "summary": "Approve production rollout of self-service refunds",
+          "reason": "Confirm support runbook is ready before exposing the button to all customers.",
+          "owner": "Support operations"
+        }
+      ],
+      "actions": [
+        {
+          "id": "d6-a1",
+          "summary": "Walk through the customer refund request flow on desktop and mobile viewports",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ],
+      "demo_line": "Customers can submit a refund request and see clear confirmation and payout timeline without contacting support."
+    }
+  ],
+  "edges": [
+    {
+      "from": "d1",
+      "to": "d3",
+      "label": "eligibility rules",
+      "intent": "Prorated tax math only runs on orders that pass the 30-day eligibility check."
+    },
+    {
+      "from": "d2",
+      "to": "d4",
+      "label": "ledger reversals",
+      "intent": "Instant payout caps post through the verified ledger reversal primitives."
+    },
+    {
+      "from": "d3",
+      "to": "d5",
+      "label": "refund amounts",
+      "intent": "Fraud-hold thresholds evaluate the exact prorated refund total."
+    },
+    {
+      "from": "d4",
+      "to": "d5",
+      "label": "payout rail",
+      "intent": "Fraud-hold routing intercepts payouts before they leave the capped payout rail."
+    },
+    {
+      "from": "d3",
+      "to": "d6",
+      "label": "item breakdown",
+      "intent": "Customer refund summary displays the prorated line-item breakdown."
+    },
+    {
+      "from": "d4",
+      "to": "d6",
+      "label": "payout status",
+      "intent": "Customer confirmation surfaces the live payout or review-queue status."
+    }
+  ]
+}

@@ -2,11 +2,12 @@
 """Portable CLI for the Intent Map skill (intent-map; Python 3 standard library only).
 
 Usage: python3 cli/map.py <command> ...   (or the equivalent wrapper: python3 cli/intent-map <command> ...)
-Commands validate, derive, convert, complete and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
+Commands validate, derive, convert, complete, progress and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
 """
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ if str(ROOT) not in sys.path:
 from core.classify import action_warnings, classify_action, demo_execution, demo_warnings
 from core.convert import load_map_file, normalize_epic_map
 from core.derive import derive_epic_schedule, derive_initiative_layers
+from core.classify import demo_execution
 from core.validate import check_map
 from render.html import render_html
 from render.svg import render_svg
@@ -201,7 +203,7 @@ def _find_demo(doc: dict, ref: str) -> dict | None:
 
 
 def _cmd_complete(args: argparse.Namespace) -> int:
-    """Record or clear demo completion. Progress only: version and approval.state are untouched."""
+    """Record or clear demo completion (and optional sign-off). Progress only: version and approval.state are untouched."""
     path = Path(args.file)
     text = path.read_text(encoding="utf-8")
     if not (path.suffix.lower() == ".json" or text.lstrip().startswith("{")):
@@ -215,6 +217,18 @@ def _cmd_complete(args: argparse.Namespace) -> int:
         print("Error: use either --clear or --undo, not both.", file=sys.stderr)
         return 2
     clear = args.clear or args.undo
+    has_signoff_flags = any(
+        getattr(args, attr, None) is not None
+        for attr in ("signed_off_by", "on_behalf_of", "at", "note")
+    )
+    if clear and has_signoff_flags:
+        print("Error: sign-off flags (--signed-off-by, --on-behalf-of, --at, --note) cannot be used with --clear.", file=sys.stderr)
+        return 2
+    if not clear and not args.signed_off_by and any(
+        getattr(args, attr, None) is not None for attr in ("on_behalf_of", "at", "note")
+    ):
+        print("Error: --on-behalf-of, --at, and --note require --signed-off-by.", file=sys.stderr)
+        return 2
     approval = doc.get("approval") if isinstance(doc.get("approval"), dict) else {}
     if not clear and approval.get("state") != "approved":
         print(
@@ -230,12 +244,39 @@ def _cmd_complete(args: argparse.Namespace) -> int:
             print(f"Error: no demo matches {ref!r} (use a demo id such as d1 or a demo number such as 1).", file=sys.stderr)
             return 1
         targets.append(d)
+    if not clear and args.note is not None and len(targets) > 1:
+        print(
+            "Error: --note cannot be used with multiple --demo flags so one observation is not stamped across multiple demos.",
+            file=sys.stderr,
+        )
+        return 2
+    if not clear and not args.signed_off_by:
+        for d in targets:
+            exec_kind = demo_execution(d.get("actions"))[0]
+            if exec_kind == "INTERACTIVE":
+                print(
+                    f"Error: Demo {d.get('demo')} ({d.get('id')}) is INTERACTIVE and requires --signed-off-by when marking complete.",
+                    file=sys.stderr,
+                )
+                return 1
     before = json.dumps(doc, sort_keys=True)
     for d in targets:
         if clear:
             d.pop("completed", None)
+            d.pop("sign_off", None)
         else:
+            d.pop("progress", None)
             d["completed"] = True
+            if args.signed_off_by is not None:
+                so = {
+                    "by": args.signed_off_by.strip(),
+                    "at": args.at.strip() if args.at is not None else datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                }
+                if args.on_behalf_of is not None:
+                    so["on_behalf_of"] = args.on_behalf_of.strip()
+                if args.note is not None:
+                    so["note"] = args.note.strip()
+                d["sign_off"] = so
     res = check_map(doc)
     if not res["ok"]:
         print(f"Refusing to write invalid map {args.file}:", file=sys.stderr)
@@ -245,17 +286,101 @@ def _cmd_complete(args: argparse.Namespace) -> int:
     changed = json.dumps(doc, sort_keys=True) != before
     out_path = Path(args.out) if args.out else path
     if changed or args.out:
-        # Keep the file's existing trailing newline style.
-        rendered = json.dumps(doc, indent=2, ensure_ascii=False) + (chr(10) if text.endswith(chr(10)) else "")
-        out_path.write_text(rendered, encoding="utf-8")
-    names = ", ".join(f"Demo {d.get('demo')} ({d.get('id')})" for d in targets)
+        out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    done_n = sum(1 for d in doc.get("demos") or [] if isinstance(d, dict) and d.get("completed") is True)
+    total_n = len(doc.get("demos") or [])
     verb = "Cleared completion for" if clear else "Marked completed:"
-    done = sum(1 for d in doc.get("demos") or [] if isinstance(d, dict) and d.get("completed") is True)
-    total = len(doc.get("demos") or [])
-    print(f"{verb} {names} in {out_path} ({done}/{total} demos done; version {doc.get('version')} and approval unchanged)")
-    for warn in res.get("warnings") or []:
-        if "completed" in warn:
-            print(f"WARNING: {warn}", file=sys.stderr)
+    names = ", ".join(f"Demo {d['demo']} ({d['id']})" for d in targets)
+    dest = f" -> {out_path}" if args.out else ""
+    print(f"{verb} {names} ({done_n}/{total_n} demos done){dest}")
+    return 0
+
+
+def _cmd_progress(args: argparse.Namespace) -> int:
+    """Record or clear live progress (in_progress or waiting) on an approved map. Version and approval.state are untouched."""
+    path = Path(args.file)
+    text = path.read_text(encoding="utf-8")
+    if not (path.suffix.lower() == ".json" or text.lstrip().startswith("{")):
+        print("Error: progress edits epic-map-v3 JSON files; convert legacy maps first with 'convert'.", file=sys.stderr)
+        return 1
+    doc = json.loads(text)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
+        print("Error: progress applies to epic-map-v3 JSON maps (progress is tracked per demo on an Epic Map).", file=sys.stderr)
+        return 1
+    if args.clear and args.state:
+        print("Error: use either --state or --clear, not both.", file=sys.stderr)
+        return 2
+    if not args.clear and not args.state:
+        print("Error: specify --state (in_progress | waiting) or --clear.", file=sys.stderr)
+        return 2
+    if args.clear:
+        if any(getattr(args, attr, None) is not None for attr in ("on", "reason", "since")):
+            print("Error: --on, --reason, and --since cannot be used with --clear.", file=sys.stderr)
+            return 2
+    else:
+        approval = doc.get("approval") if isinstance(doc.get("approval"), dict) else {}
+        if approval.get("state") != "approved":
+            print(
+                f"Error: progress tracking is for approved maps, but approval.state is {approval.get('state')!r}. "
+                "Approve the map before recording demo progress.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.state == "waiting":
+            if not args.on or not args.on.strip():
+                print("Error: --state waiting requires --on <person, role, or team>.", file=sys.stderr)
+                return 2
+            if not args.reason or not args.reason.strip():
+                print("Error: --state waiting requires --reason <short sentence>.", file=sys.stderr)
+                return 2
+        elif args.state == "in_progress":
+            if args.on is not None or args.reason is not None:
+                print("Error: --on and --reason are only allowed with --state waiting, not --state in_progress.", file=sys.stderr)
+                return 2
+    targets = []
+    for ref in args.demo:
+        d = _find_demo(doc, ref.strip())
+        if d is None:
+            print(f"Error: no demo matches {ref!r} (use a demo id such as d1 or a demo number such as 1).", file=sys.stderr)
+            return 1
+        targets.append(d)
+    if not args.clear:
+        for d in targets:
+            if d.get("completed") is True:
+                print(
+                    f"Error: Demo {d.get('demo')} ({d.get('id')}) is already completed; "
+                    "clear its completion first with 'complete --clear'.",
+                    file=sys.stderr,
+                )
+                return 1
+    before = json.dumps(doc, sort_keys=True)
+    for d in targets:
+        if args.clear:
+            d.pop("progress", None)
+        else:
+            prog: dict[str, str] = {"state": args.state}
+            if args.state == "waiting":
+                prog["waiting_on"] = args.on.strip()
+                prog["reason"] = args.reason.strip()
+            if args.since is not None:
+                prog["since"] = args.since.strip()
+            d["progress"] = prog
+    res = check_map(doc)
+    if not res["ok"]:
+        print(f"Refusing to write invalid map {args.file}:", file=sys.stderr)
+        for err in res["errors"]:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    changed = json.dumps(doc, sort_keys=True) != before
+    out_path = Path(args.out) if args.out else path
+    if changed or args.out:
+        out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    names = ", ".join(f"Demo {d['demo']} ({d['id']})" for d in targets)
+    dest = f" -> {out_path}" if args.out else ""
+    if args.clear:
+        print(f"Cleared progress for {names}{dest}")
+    else:
+        print(f"Set progress={args.state} for {names}{dest}")
     return 0
 
 
@@ -301,8 +426,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--demo", action="append", required=True, help="Demo id (d1) or demo number (1); repeat for several demos")
     p_cmp.add_argument("--clear", action="store_true", help="Clear completion for the named demos")
     p_cmp.add_argument("--undo", action="store_true", help="Alias for --clear")
+    p_cmp.add_argument("--signed-off-by", dest="signed_off_by", help="Person, role, or delegate signing off (required for INTERACTIVE demos; optional for DETERMINISTIC)")
+    p_cmp.add_argument("--on-behalf-of", dest="on_behalf_of", help="Stakeholder, team, or role represented by the sign-off")
+    p_cmp.add_argument("--at", help="ISO 8601 date or date-time of sign-off (defaults to today's UTC date YYYY-MM-DD)")
+    p_cmp.add_argument("--note", help="Brief note of what was observed (single --demo only)")
     p_cmp.add_argument("--out", "-o", help="Write the updated map to this path instead of updating the file in place")
     p_cmp.set_defaults(func=_cmd_complete)
+
+    p_prg = sub.add_parser("progress", help="Set or clear live demo progress (in_progress | waiting) on an approved Epic Map")
+    p_prg.add_argument("file", help="Path to an epic-map-v3 JSON file")
+    p_prg.add_argument("--demo", action="append", required=True, help="Demo id (d1) or demo number (1); repeat for several demos")
+    p_prg.add_argument("--state", choices=("in_progress", "waiting"), help="Live progress state")
+    p_prg.add_argument("--on", help="Who must act (required for --state waiting)")
+    p_prg.add_argument("--reason", help="One short sentence explaining what is needed (required for --state waiting)")
+    p_prg.add_argument("--since", help="Optional ISO 8601 date or date-time when the demo entered this state")
+    p_prg.add_argument("--clear", action="store_true", help="Clear progress for the named demos (always allowed)")
+    p_prg.add_argument("--out", "-o", help="Write the updated map to this path instead of updating the file in place")
+    p_prg.set_defaults(func=_cmd_progress)
 
     p_th = sub.add_parser("check-theme", help="Validate theme tokens and WCAG 4.5 contrast")
     p_th.add_argument("theme", help="default | paper | dark | path/to/theme.json")

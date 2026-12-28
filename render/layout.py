@@ -6,6 +6,7 @@ bars, and clean curved bezier arrow paths.
 """
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 import math
 
 from render.routing import route_edges, JOIN_OFFSET, JOIN_R
@@ -1234,3 +1235,110 @@ def completion_counts(doc: object) -> tuple[int, int]:
 
 def completion_summary_text(done: int, total: int) -> str:
     return f"{done}/{total} demos done"
+
+
+_MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def demo_progress(demo: object) -> dict | None:
+    """Return the demo's progress dict when it has a valid live state (in_progress | waiting), else None."""
+    if not isinstance(demo, dict):
+        return None
+    prog = demo.get("progress")
+    if isinstance(prog, dict) and prog.get("state") in ("in_progress", "waiting"):
+        return prog
+    return None
+
+
+def demo_sign_off(demo: object) -> dict | None:
+    """Return the demo's sign_off dict when completed and sign_off has by & at, else None."""
+    if not demo_is_completed(demo):
+        return None
+    so = demo.get("sign_off")
+    if isinstance(so, dict) and isinstance(so.get("by"), str) and so["by"].strip() and isinstance(so.get("at"), str) and so["at"].strip():
+        return so
+    return None
+
+
+def progress_counts(doc: object) -> tuple[int, int, int, int]:
+    """(done, in_progress, waiting, total) when tracking is active on an approved map, else (0, 0, 0, total)."""
+    demos = [d for d in (doc.get("demos") or []) if isinstance(d, dict)] if isinstance(doc, dict) else []
+    if not completion_tracking_active(doc):
+        return 0, 0, 0, len(demos)
+    done = sum(1 for d in demos if demo_is_completed(d))
+    in_prog = sum(1 for d in demos if not demo_is_completed(d) and (demo_progress(d) or {}).get("state") == "in_progress")
+    waiting = sum(1 for d in demos if not demo_is_completed(d) and (demo_progress(d) or {}).get("state") == "waiting")
+    return done, in_prog, waiting, len(demos)
+
+
+def progress_summary_parts(done: int, in_progress: int, waiting: int, total: int) -> list[tuple[str, str]]:
+    """Ordered (kind, text) segments for the header count, omitting zeros."""
+    parts: list[tuple[str, str]] = []
+    if done > 0:
+        parts.append(("done", completion_summary_text(done, total)))
+    if in_progress > 0:
+        parts.append(("in_progress", f"{in_progress} in progress"))
+    if waiting > 0:
+        parts.append(("waiting", f"{waiting} waiting"))
+    return parts
+
+
+def format_iso_date(value: object) -> str:
+    """Format an ISO 8601 date or date-time deterministically as a fixed date like '28 Dec 2026'."""
+    if not isinstance(value, str):
+        return ""
+    s = value.strip()
+    if len(s) >= 10 and s[4:5] == "-" and s[7:8] == "-":
+        try:
+            d = date.fromisoformat(s[:10])
+            return f"{d.day} {_MONTH_NAMES[d.month - 1]} {d.year}"
+        except ValueError:
+            pass
+    return s
+
+
+def format_sign_off_summary(so: dict) -> str:
+    """Format sign-off summary, e.g. 'Signed off by Maya Chen for the stakeholder team, 28 Dec 2026'."""
+    by = str(so.get("by", "")).strip()
+    obo = str(so.get("on_behalf_of", "")).strip()
+    at_fmt = format_iso_date(so.get("at", ""))
+    who = f"{by} for {obo}" if obo else by
+    return f"Signed off by {who}, {at_fmt}" if at_fmt else f"Signed off by {who}"
+
+
+def _since_sort_key(since: object) -> tuple[int, float]:
+    """Oldest ISO date/datetime first; missing or unparseable since last."""
+    if not isinstance(since, str) or not since.strip():
+        return (1, 0.0)
+    s = since.strip()
+    try:
+        if len(s) == 10:
+            d = date.fromisoformat(s)
+            dt = datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+        else:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+        return (0, dt.timestamp())
+    except ValueError:
+        return (1, 0.0)
+
+
+def waiting_demos_of(doc: object) -> list[tuple[dict, dict]]:
+    """Return waiting (demo, progress) pairs on an approved map, longest waiting first (no since last)."""
+    if not completion_tracking_active(doc):
+        return []
+    demos = [d for d in (doc.get("demos") or []) if isinstance(d, dict)] if isinstance(doc, dict) else []
+    rows: list[tuple[dict, dict]] = []
+    for d in demos:
+        if demo_is_completed(d):
+            continue
+        prog = demo_progress(d)
+        if prog and prog.get("state") == "waiting":
+            rows.append((d, prog))
+    rows.sort(key=lambda pair: (
+        _since_sort_key(pair[1].get("since")),
+        pair[0].get("demo") if isinstance(pair[0].get("demo"), int) else 9999,
+        str(pair[0].get("id", "")),
+    ))
+    return rows

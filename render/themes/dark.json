@@ -75,6 +75,18 @@
       "fill": "#22C55E",
       "ink": "#052E16",
       "border": "#0D1117"
+    },
+    "progress": {
+      "inProgress": {
+        "fill": "#60A5FA",
+        "ink": "#0C1929",
+        "border": "#0D1117"
+      },
+      "waiting": {
+        "fill": "#C084FC",
+        "ink": "#1E0A3C",
+        "border": "#0D1117"
+      }
     }
   },
   "shapes": {

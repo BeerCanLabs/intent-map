@@ -56,10 +56,22 @@ The outcome/intent statement sits under the title in a tinted lead block with an
 - **Human gates & actions in the tray:** When a demo has `human_steps[]`, its tray lists "Verification actions" (the `actions[]` checks with their classification) and a separate "Human gates & actions" section with each step's kind badge, a when badge shown as a bold amber `Hard stop · Before` or a dashed amber `If needed`, summary, and optional reason and owner.
 - **Human Gates & Actions table:** When any demo has `human_steps[]`, a table in the Shared Contract panel style appears below the map, under Shared Contract, with columns Demo, Kind, When, Needed (summary plus optional reason) and Owner. Rows stay in demo order so they follow the flow left to right; the When column uses the same bold `Hard stop · Before` and dashed `If needed` badges as the map. The table has `id="human-gates"`. Clicking a demo reference in it opens that demo's tray. The standalone SVG draws the same table. The table is omitted when no demo has `human_steps[]`.
 
-## Completed Demo Checks
-On an approved Epic Map, each demo with `completed: true` shows a green check badge (an 18px circle with a check-mark glyph) in the bottom-right corner inside its card, inset 6px from the right and bottom edges. It sits below the card title and clear of the header-row `D`-number tags, the `DETERMINISTIC` / `INTERACTIVE` label, stop-gates, if-needed markers, and edges. When `D`-number tags are placed along the bottom of the card and would reach the bottom-right corner, the check moves to the bottom-left corner instead. The badge is drawn in both the HTML and standalone SVG renders and does not change card geometry, layout, or routing.
-- Colors come from the optional `colors.completion` theme tokens (`fill`, `ink`, `border`), set for `default`, `paper`, and `dark`; missing tokens fall back to built-in light or dark defaults. The check glyph contrasts with the badge fill at WCAG 4.5:1 or better.
-- Not color alone: the check-mark shape signals completion, the badge has `role="img"` with the accessible label `Demo N completed` and a `<title>`, and the card's `aria-label` ends with `Completed.`
-- The header shows a progress pill such as `3/8 demos done` with a small check icon, placed left of the decisions and stoppage counts, once at least one demo is completed on an approved map.
-- In HTML, the demo detail tray shows a green `Completed` badge next to the classification pill.
-- Only completed demos are marked; there are no in-flight or next markers. Checks are not drawn while `approval.state` is not `approved`. Maps with no completed demos render exactly as before.
+## Progress Badges, Waiting List, and Sign-Off
+
+On an approved Epic Map (`approval.state: "approved"`), each demo shows at most one 18px circular badge in the bottom-right corner inside its card (inset 6px from right and bottom; shifting to bottom-left when bottom `D`-number tags reach the right corner). Badges never change card size, layout, or arrow routing:
+
+- **Completed (`completed: true`):** green check mark. When `sign_off` is present, the check's `<title>` and `aria-label` and the card's `aria-label` include the sign-off summary (e.g. `Signed off by Maya Chen for the stakeholder team, 22 Dec 2026`).
+- **In progress (`progress.state: "in_progress"`):** blue half-filled circle glyph (`colors.progress.inProgress`).
+- **Waiting (`progress.state: "waiting"`):** purple hourglass glyph (`colors.progress.waiting`), visually distinct from amber stop-gates and dashed if-needed markers. Accessible label: `Demo N waiting on <waiting_on>: <reason>` (with fixed `since` date when set).
+- **Not started:** no badge.
+
+Theme & accessibility:
+- `colors.completion` and `colors.progress` (`inProgress`, `waiting`) are defined in `default`, `paper`, and `dark` themes with built-in light/dark fallbacks and enforced WCAG 2.1 contrast >= 4.5:1.
+- Never color alone: each state has a distinct shape, `<title>`, `role="img"`, and accessible label on both badge and card.
+
+Header & below-the-map sections:
+- **Header count:** extends the progress pill to include non-zero counts, e.g. `9/18 demos done · 3 in progress · 2 waiting`. Zeros are omitted; when only `completed` is used, the exact string `N/M demos done` is preserved. In HTML, clicking the waiting count jumps to the **Waiting** section.
+- **Page order:** Visual map -> **Intent** -> **Waiting** (omitted when nothing is waiting) -> **Decisions** -> **Shared Contract** -> **Human Gates & Actions**.
+- **Waiting table (HTML and standalone SVG):** columns `Demo`, `Waiting on`, `Reason`, `Since`, sorted longest waiting first (oldest `since` first, entries without `since` last). In HTML, clicking any row selects and scrolls to that demo card.
+- **Detail tray (HTML):** displays the progress badge and callout (state, waiting on, reason, fixed date `since`) and any `sign_off` summary and note. Dates are always formatted deterministically as fixed dates (e.g. `22 Dec 2026`), never relative phrases.
+- **Compatibility:** unapproved maps draw no badges or Waiting section. Maps without `progress` or `sign_off` (including maps that only use `completed: true`) render byte-for-byte identically to v0.5.0.

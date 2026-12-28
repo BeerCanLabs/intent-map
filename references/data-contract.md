@@ -57,12 +57,43 @@ An optional `human_steps[]` array on an `epic-map-v3` demo records human touchpo
 
 Unknown fields are rejected. `human_steps[]` is preserved by `convert` for v3 maps and by the HTML round-trip, and never affects `demo_execution`. The renderer shows `before` steps as hard-stop gates on the flow line before the demo and `if-needed` steps as dashed markers below the card (never as badges inside the card), a stoppage count in the header, a "Human gates & actions" section in the demo tray, and a "Human Gates & Actions" table below the map.
 
-## Optional Demo Completion (`demos[].completed`)
-An optional boolean `completed` on an `epic-map-v3` demo records progress on an **approved** map (`approval.state: "approved"`), so the approved map works as a visual tracker of what is done.
-- `true`: the demo has been demonstrated as done. Its card shows a green check, and the header shows a progress count such as `3/8 demos done`.
-- Omitted or `false`: not completed; nothing is drawn.
-- Mark or clear completion with `python3 cli/map.py complete <map.json> --demo <id-or-number> [--demo ...] [--clear]`, or edit the JSON directly. The command refuses to mark demos done while the map is not approved; clearing is always allowed.
-- Recording or clearing completion is progress, not a plan change: it does not change `version` and does not reset `approval.state`.
-- `completed` must be a boolean; any other value is an error. `completed: true` on a map whose `approval.state` is not `"approved"` is a **warning**, not an error, and no check is drawn until the map is approved. The flag is kept so a reopened review does not lose recorded progress.
-- `completed` is independent of the free-text `status` / `status_tone` detail-panel pill, which keeps working as before, and never affects `DETERMINISTIC` / `INTERACTIVE` classification.
-- `derive` and the HTML round-trip preserve `completed`.
+## Optional Progress Tracking & Sign-Off (`demos[].completed`, `demos[].progress`, `demos[].sign_off`)
+
+An approved `epic-map-v3` (`approval.state: "approved"`) tracks live delivery across four mutually exclusive states:
+
+1. **Completed (`demos[].completed: true`)** — the only way to mark a demo done. Optional `demos[].sign_off` records verification details:
+   ```json
+   "sign_off": {
+     "by": "Maya Chen",
+     "on_behalf_of": "the stakeholder team",
+     "at": "2026-12-22",
+     "note": "Verified balanced ledger entries in staging."
+   }
+   ```
+   - `by` (non-empty string) and `at` (valid ISO 8601 date `YYYY-MM-DD` or date-time) are required; `on_behalf_of` and `note` are optional; unknown fields are rejected.
+   - `sign_off` without `completed: true` is a validation **error**.
+   - `sign_off` is purely optional in validation: a completed `INTERACTIVE` demo without `sign_off` emits **no warning**. When using the CLI, `cli/map.py complete` requires `--signed-off-by` for `INTERACTIVE` demos and leaves it optional for `DETERMINISTIC` demos.
+2. **In progress (`demos[].progress.state: "in_progress"`)** — actively being built:
+   ```json
+   "progress": { "state": "in_progress", "since": "2026-12-26" }
+   ```
+   - `since` is optional (valid ISO 8601 date or date-time). `waiting_on` and `reason` are **disallowed** when `state` is `"in_progress"`.
+3. **Waiting (`demos[].progress.state: "waiting"`)** — blocked on someone or something **outside** the map:
+   ```json
+   "progress": {
+     "state": "waiting",
+     "waiting_on": "Finance operations",
+     "reason": "Confirm the daily automated refund cap before enabling instant payouts.",
+     "since": "2026-12-19"
+   }
+   ```
+   - `waiting_on` (person, role, or team) and `reason` (one short sentence) are required; `since` is optional (ISO 8601 date or date-time); unknown fields are rejected.
+   - Waiting on another demo is **not** `waiting` (dependency edges already express that). `waiting` is also distinct from `human_steps[]` (planned stops vs. what is stuck right now).
+4. **Not started** — neither `completed: true` nor `progress`.
+
+Rules:
+- A demo with both `completed: true` and `progress` is a validation **error**.
+- Recording or clearing `completed`, `progress`, or `sign_off` is progress, not a plan change: it never changes `version` and never resets `approval.state`.
+- On a map whose `approval.state` is not `"approved"`, `completed: true` or `progress` emits a **warning** (not an error), draws nothing, and keeps the data so badges reappear if the map is approved again.
+- `completed`, `progress`, and `sign_off` are independent of the legacy free-text `status` / `status_tone` pill and never affect `DETERMINISTIC` / `INTERACTIVE` classification.
+- `derive`, `convert`, and HTML round-trip preserve `completed`, `progress`, and `sign_off`.

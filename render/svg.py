@@ -12,6 +12,8 @@ from render.layout import (
     UPFRONT_ROW_PAD_Y, UPFRONT_STATUS_W, UPFRONT_COLHEAD_H, DTAG_H, DTAG_FONT, dtag_width,
     INTENT_BLOCK_TOP, INTENT_PAD_TOP, INTENT_EYEBROW_H, INTENT_ACCENT_W,
     completion_tracking_active, demo_is_completed, completion_counts, completion_summary_text,
+    demo_progress, demo_sign_off, progress_counts, progress_summary_parts,
+    format_iso_date, format_sign_off_summary, waiting_demos_of,
     DONE_CHECK_D, DONE_CHECK_INSET,
 )
 from render.theme import resolve_theme
@@ -230,6 +232,83 @@ def _render_svg_intent(doc: dict, theme: dict, width: int, start_y: int) -> tupl
         )
     parts.append("</g>")
     return parts, bh
+
+
+def _render_svg_waiting(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Render the Waiting list below Intent and above Decisions in standalone SVG output."""
+    rows = waiting_demos_of(doc)
+    if not rows:
+        return [], 0
+    colors = theme["colors"]
+    wpal = progress_palette(colors)["waiting"]
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 16
+    inner_w = bw - 2 * pad
+    c_demo = max(160, int(inner_w * 0.22))
+    c_on = max(150, int(inner_w * 0.20))
+    c_since = max(110, int(inner_w * 0.14))
+    c_reason = max(220, inner_w - c_demo - c_on - c_since)
+    xs = [bx + pad]
+    for c in (c_demo, c_on, c_reason):
+        xs.append(xs[-1] + c)
+
+    laid = []
+    for d, prog in rows:
+        demo_lines = wrap_text(f"Demo {d.get('demo')}", c_demo - 12, font_size=11.0, bold=True, max_lines=1)
+        name_lines = wrap_text(str(d.get("name", "")), c_demo - 12, font_size=10.5, bold=False, max_lines=3)
+        on_lines = wrap_text(str(prog.get("waiting_on", "")), c_on - 12, font_size=11.0, bold=True, max_lines=3)
+        reason_lines = wrap_text(str(prog.get("reason", "")), c_reason - 16, font_size=11.0, bold=False, max_lines=5)
+        since_txt = format_iso_date(prog.get("since")) if prog.get("since") else "\u2014"
+        since_lines = wrap_text(since_txt, c_since - 8, font_size=10.5, bold=False, max_lines=2)
+        left_h = (len(demo_lines) + len(name_lines)) * 15
+        rh = max(34, max(left_h, len(on_lines) * 15, len(reason_lines) * 15, len(since_lines) * 15) + 16)
+        laid.append((d, prog, demo_lines, name_lines, on_lines, reason_lines, since_lines, rh))
+
+    header_h = 34 + 18 + 24
+    total_h = header_h + sum(r[7] for r in laid) + 14
+    parts: list[str] = ['<g class="waiting-section-svg" aria-label="Waiting">']
+    parts.append(
+        f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
+        f'fill="{colors["surface"]}" stroke="{wpal["fill"]}" stroke-width="1.3"/>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 26}" font-size="14" font-weight="800" fill="{colors["text"]}">Waiting</text>'
+    )
+    parts.append(
+        f'<text x="{bx + pad}" y="{start_y + 44}" font-size="11" fill="{colors["textMuted"]}">'
+        'Demos blocked on someone or something outside this map. Longest waiting first.</text>'
+    )
+    hy = start_y + 66
+    for hx, hlabel in zip(xs, ("DEMO", "WAITING ON", "REASON", "SINCE")):
+        parts.append(
+            f'<text x="{hx}" y="{hy}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">{hlabel}</text>'
+        )
+    parts.append(
+        f'<line x1="{bx + pad}" y1="{hy + 8}" x2="{bx + bw - pad}" y2="{hy + 8}" stroke="{colors["panelBorder"]}" stroke-width="1"/>'
+    )
+    ry = hy + 10
+    for idx, (d, prog, demo_lines, name_lines, on_lines, reason_lines, since_lines, rh) in enumerate(laid):
+        if idx > 0:
+            parts.append(
+                f'<line x1="{bx + pad}" y1="{ry}" x2="{bx + bw - pad}" y2="{ry}" stroke="{colors["panelBorder"]}" stroke-opacity="0.55" stroke-width="1"/>'
+            )
+        yy = ry + 18
+        for ln in demo_lines:
+            parts.append(f'<text x="{xs[0]}" y="{yy}" font-size="11" font-weight="700" fill="{colors["text"]}">{_esc(ln)}</text>')
+            yy += 15
+        for ln in name_lines:
+            parts.append(f'<text x="{xs[0]}" y="{yy}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+            yy += 15
+        for i, ln in enumerate(on_lines):
+            parts.append(f'<text x="{xs[1]}" y="{ry + 18 + i * 15}" font-size="11" font-weight="700" fill="{wpal["fill"]}">{_esc(ln)}</text>')
+        for i, ln in enumerate(reason_lines):
+            parts.append(f'<text x="{xs[2]}" y="{ry + 18 + i * 15}" font-size="11" fill="{colors["text"]}">{_esc(ln)}</text>')
+        for i, ln in enumerate(since_lines):
+            parts.append(f'<text x="{xs[3]}" y="{ry + 18 + i * 15}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+        ry += rh
+    parts.append("</g>")
+    return parts, total_h
 
 
 def _render_svg_decisions(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
@@ -953,12 +1032,39 @@ def _done_check_box(card: dict) -> tuple[float, float, float]:
     return round(x, 1), round(y, 1), d
 
 
-def _render_done_check(card: dict, colors: dict, demo_no) -> str:
+def progress_palette(colors: dict) -> dict:
+    """Colors for live progress badges (inProgress, waiting): theme tokens or light/dark defaults."""
+    dark = _is_dark(colors.get("background", "#ffffff"))
+    base = (
+        {
+            "inProgress": {"fill": "#60A5FA", "ink": "#0C1929", "border": "#0D1117"},
+            "waiting": {"fill": "#C084FC", "ink": "#1E0A3C", "border": "#0D1117"},
+        }
+        if dark else {
+            "inProgress": {"fill": "#1D4ED8", "ink": "#FFFFFF", "border": "#FFFFFF"},
+            "waiting": {"fill": "#7E22CE", "ink": "#FFFFFF", "border": "#FFFFFF"},
+        }
+    )
+    custom = colors.get("progress")
+    if isinstance(custom, dict):
+        for state_key in ("inProgress", "waiting"):
+            sub = custom.get(state_key)
+            if isinstance(sub, dict):
+                for k in ("fill", "ink", "border"):
+                    v = sub.get(k)
+                    if isinstance(v, str) and len(v) == 7 and v.startswith("#"):
+                        base[state_key][k] = v
+    return base
+
+
+def _render_done_check(card: dict, colors: dict, demo_no, sign_off: dict | None = None) -> str:
     pal = completion_palette(colors)
     x, y, d = _done_check_box(card)
     r = d / 2.0
     mx, my = x + r, y + r
     label = f"Demo {demo_no} completed"
+    if sign_off:
+        label = f"{label}. {format_sign_off_summary(sign_off)}."
     # Check glyph drawn as a shape (not color alone).
     path = (
         f"M {mx - 4.2:.1f} {my + 0.2:.1f} L {mx - 1.3:.1f} {my + 3.1:.1f} L {mx + 4.4:.1f} {my - 3.2:.1f}"
@@ -970,6 +1076,56 @@ def _render_done_check(card: dict, colors: dict, demo_no) -> str:
         f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.5"/>'
         f'<path class="demo-done-check-mark" d="{path}" fill="none" stroke="{pal["ink"]}" stroke-width="2.2" '
         f'stroke-linecap="round" stroke-linejoin="round"/>'
+        f'</g>'
+    )
+
+
+def _render_progress_badge(card: dict, colors: dict, demo_no, prog: dict) -> str:
+    """Render an in_progress (half-filled circle) or waiting (hourglass) badge in the card corner."""
+    state = prog.get("state")
+    ppal = progress_palette(colors)
+    x, y, d = _done_check_box(card)
+    r = d / 2.0
+    mx, my = x + r, y + r
+    if state == "in_progress":
+        pal = ppal["inProgress"]
+        since_txt = format_iso_date(prog.get("since")) if prog.get("since") else ""
+        label = f"Demo {demo_no} in progress" + (f" since {since_txt}" if since_txt else "")
+        ir = 4.8
+        half_path = f"M {mx:.1f} {my - ir:.1f} A {ir:.1f} {ir:.1f} 0 0 0 {mx:.1f} {my + ir:.1f} Z"
+        return (
+            f'<g class="demo-progress-badge demo-progress-in-progress" role="img" '
+            f'aria-label="{_esc(label)}" data-progress-state="in_progress">'
+            f'<title>{_esc(label)}</title>'
+            f'<circle class="demo-progress-bg" cx="{mx:.1f}" cy="{my:.1f}" r="{r:.1f}" '
+            f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.5"/>'
+            f'<circle class="demo-progress-ring" cx="{mx:.1f}" cy="{my:.1f}" r="{ir:.1f}" '
+            f'fill="none" stroke="{pal["ink"]}" stroke-width="1.5"/>'
+            f'<path class="demo-progress-half" d="{half_path}" fill="{pal["ink"]}"/>'
+            f'</g>'
+        )
+    # waiting -> hourglass glyph
+    pal = ppal["waiting"]
+    on = str(prog.get("waiting_on", "")).strip()
+    reason = str(prog.get("reason", "")).strip()
+    since_txt = format_iso_date(prog.get("since")) if prog.get("since") else ""
+    label = f"Demo {demo_no} waiting on {on}: {reason}" + (f" (since {since_txt})" if since_txt else "")
+    hg_path = (
+        f"M {mx - 3.6:.1f} {my - 4.4:.1f} L {mx + 3.6:.1f} {my - 4.4:.1f} "
+        f"M {mx - 3.6:.1f} {my + 4.4:.1f} L {mx + 3.6:.1f} {my + 4.4:.1f} "
+        f"M {mx - 2.6:.1f} {my - 4.4:.1f} L {mx - 2.6:.1f} {my - 2.3:.1f} L {mx:.1f} {my:.1f} "
+        f"L {mx + 2.6:.1f} {my - 2.3:.1f} L {mx + 2.6:.1f} {my - 4.4:.1f} "
+        f"M {mx - 2.6:.1f} {my + 4.4:.1f} L {mx - 2.6:.1f} {my + 2.3:.1f} L {mx:.1f} {my:.1f} "
+        f"L {mx + 2.6:.1f} {my + 2.3:.1f} L {mx + 2.6:.1f} {my + 4.4:.1f}"
+    )
+    return (
+        f'<g class="demo-progress-badge demo-progress-waiting" role="img" '
+        f'aria-label="{_esc(label)}" data-progress-state="waiting">'
+        f'<title>{_esc(label)}</title>'
+        f'<circle class="demo-progress-bg" cx="{mx:.1f}" cy="{my:.1f}" r="{r:.1f}" '
+        f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.5"/>'
+        f'<path class="demo-progress-hourglass" d="{hg_path}" fill="none" stroke="{pal["ink"]}" '
+        f'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
         f'</g>'
     )
 
@@ -993,6 +1149,98 @@ def _render_completion_summary(x_right: float, y: float, done: int, total: int, 
         f'font-weight="800" fill="{colors["text"]}">{_esc(text)}</text>'
     )
     return f'<g class="completion-summary" role="img" aria-label="{_esc(label)}"><title>{_esc(label)}</title>{body}</g>', w
+
+
+def _render_progress_summary(
+    x_right: float,
+    y: float,
+    done: int,
+    in_progress: int,
+    waiting: int,
+    total: int,
+    colors: dict,
+    embedded: bool,
+) -> tuple[str, float]:
+    """Render extended header count like '9/18 demos done · 3 in progress · 2 waiting'."""
+    if in_progress == 0 and waiting == 0:
+        return _render_completion_summary(x_right, y, done, total, colors)
+    comp_pal = completion_palette(colors)
+    prog_pal = progress_palette(colors)
+    parts = progress_summary_parts(done, in_progress, waiting, total)
+    full_text = " \u00b7 ".join(txt for _, txt in parts)
+    font = 10.0
+    sep = " \u00b7 "
+    sep_w = approx_text_w(sep, font, bold=True)
+    # Leading status dot matches the highest-priority active state
+    lead_kind = parts[0][0]
+    lead_pal = (
+        comp_pal if lead_kind == "done"
+        else prog_pal["inProgress"] if lead_kind == "in_progress"
+        else prog_pal["waiting"]
+    )
+    border_color = prog_pal["waiting"]["fill"] if waiting > 0 else (
+        prog_pal["inProgress"]["fill"] if in_progress > 0 else comp_pal["fill"]
+    )
+    seg_widths = [approx_text_w(txt, font, bold=True) for _, txt in parts]
+    text_total_w = sum(seg_widths) + sep_w * max(0, len(parts) - 1)
+    w = round(9 + 11 + 5 + text_total_w + 10, 1)
+    x = x_right - w
+    cy = y + PILL_H / 2.0
+    label = f"Progress: {full_text}."
+    ix = x + 9
+    # Leading mini glyph
+    if lead_kind == "done":
+        lead_icon = (
+            f'<circle cx="{ix + 5.5:.1f}" cy="{cy:.1f}" r="5.5" fill="{lead_pal["fill"]}"/>'
+            f'<path d="M {ix + 2.9:.1f} {cy + 0.1:.1f} L {ix + 4.7:.1f} {cy + 1.9:.1f} L {ix + 8.2:.1f} {cy - 2.0:.1f}" fill="none" '
+            f'stroke="{lead_pal["ink"]}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    elif lead_kind == "in_progress":
+        lead_icon = (
+            f'<circle cx="{ix + 5.5:.1f}" cy="{cy:.1f}" r="5.5" fill="{lead_pal["fill"]}"/>'
+            f'<circle cx="{ix + 5.5:.1f}" cy="{cy:.1f}" r="3.1" fill="none" stroke="{lead_pal["ink"]}" stroke-width="1.1"/>'
+            f'<path d="M {ix + 5.5:.1f} {cy - 3.1:.1f} A 3.1 3.1 0 0 0 {ix + 5.5:.1f} {cy + 3.1:.1f} Z" fill="{lead_pal["ink"]}"/>'
+        )
+    else:
+        lead_icon = (
+            f'<circle cx="{ix + 5.5:.1f}" cy="{cy:.1f}" r="5.5" fill="{lead_pal["fill"]}"/>'
+            f'<path d="M {ix + 3.4:.1f} {cy - 2.8:.1f} L {ix + 7.6:.1f} {cy - 2.8:.1f} '
+            f'M {ix + 3.4:.1f} {cy + 2.8:.1f} L {ix + 7.6:.1f} {cy + 2.8:.1f} '
+            f'M {ix + 4.0:.1f} {cy - 2.8:.1f} L {ix + 7.0:.1f} {cy + 2.8:.1f} '
+            f'M {ix + 7.0:.1f} {cy - 2.8:.1f} L {ix + 4.0:.1f} {cy + 2.8:.1f}" '
+            f'fill="none" stroke="{lead_pal["ink"]}" stroke-width="1.1" stroke-linecap="round"/>'
+        )
+    seg_svg: list[str] = []
+    cur_x = ix + 16.0
+    for idx, (kind, txt) in enumerate(parts):
+        if idx > 0:
+            seg_svg.append(
+                f'<text x="{cur_x:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" font-weight="800" fill="{colors["textMuted"]}">{_esc(sep)}</text>'
+            )
+            cur_x += sep_w
+        if kind == "waiting" and embedded:
+            seg_svg.append(
+                f'<g class="waiting-summary-link" role="button" tabindex="0" aria-label="Jump to Waiting list ({_esc(txt)})" style="cursor:pointer">'
+                f'<title>Jump to Waiting list</title>'
+                f'<text class="completion-summary-text waiting-summary-text" x="{cur_x:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" '
+                f'font-weight="800" fill="{prog_pal["waiting"]["fill"]}" text-decoration="underline">{_esc(txt)}</text>'
+                f'</g>'
+            )
+        else:
+            fill_c = prog_pal["waiting"]["fill"] if kind == "waiting" else colors["text"]
+            seg_svg.append(
+                f'<text class="completion-summary-text" x="{cur_x:.1f}" y="{cy + 3.5:.1f}" font-size="{font}" '
+                f'font-weight="800" fill="{fill_c}">{_esc(txt)}</text>'
+            )
+        cur_x += seg_widths[idx]
+    body = (
+        f'<rect class="completion-summary-bg" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{PILL_H}" rx="{PILL_H / 2:.1f}" '
+        f'fill="{colors["surface"]}" stroke="{border_color}" stroke-width="1.4"/>'
+        f'{lead_icon}'
+        + "".join(seg_svg)
+    )
+    role_attr = 'role="group"' if (embedded and waiting > 0) else 'role="img"'
+    return f'<g class="completion-summary" {role_attr} aria-label="{_esc(label)}"><title>{_esc(label)}</title>{body}</g>', w
 
 
 def render_svg(
@@ -1034,6 +1282,11 @@ def render_svg(
                 cursor_y += intent_h + 16
                 extra_h += intent_h + 16
         if kind == "epic-map":
+            wait_parts, wait_h = _render_svg_waiting(doc, th, w, cursor_y)
+            if wait_h:
+                bottom_parts.extend(wait_parts)
+                cursor_y += wait_h + 16
+                extra_h += wait_h + 16
             dec_parts, dec_h = _render_svg_decisions(doc, th, w, cursor_y)
             if dec_h:
                 bottom_parts.extend(dec_parts)
@@ -1124,11 +1377,11 @@ def render_svg(
         if up_open or up_done or inline_n:
             frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded, inline_n)
             out.extend(frags)
-        done_n, total_n = completion_counts(doc)
-        if done_n:
+        done_n, in_prog_n, wait_n, total_n = progress_counts(doc)
+        if done_n or in_prog_n or wait_n:
             if up_open or up_done or inline_n:
                 pill_right -= _uw + 8
-            frag, _cw = _render_completion_summary(pill_right, ly, done_n, total_n, colors)
+            frag, _cw = _render_progress_summary(pill_right, ly, done_n, in_prog_n, wait_n, total_n, colors, embedded)
             out.append(frag)
 
     out.append('<g class="column-guides">')
@@ -1305,8 +1558,22 @@ def render_svg(
                     if n:
                         counts.append(f"{n} {word}{'s' if n != 1 else ''}")
                 human_aria = f" Human gates and actions: {', '.join(counts) or len(hs)}."
-            if completion_tracking_active(doc) and demo_is_completed(d):
-                human_aria += " Completed."
+            if completion_tracking_active(doc):
+                if demo_is_completed(d):
+                    so = demo_sign_off(d)
+                    human_aria += f" Completed. {format_sign_off_summary(so)}." if so else " Completed."
+                else:
+                    prog = demo_progress(d)
+                    if prog:
+                        if prog["state"] == "in_progress":
+                            stxt = format_iso_date(prog.get("since")) if prog.get("since") else ""
+                            human_aria += f" In progress since {stxt}." if stxt else " In progress."
+                        elif prog["state"] == "waiting":
+                            stxt = format_iso_date(prog.get("since")) if prog.get("since") else ""
+                            human_aria += (
+                                f" Waiting on {prog.get('waiting_on', '')}: {prog.get('reason', '')}."
+                                + (f" Since {stxt}." if stxt else "")
+                            )
             label = (
                 f'{coord}, Phase {d["phase"]}, {lane_desc}: {d["name"]}. '
                 f'{exec_kind.capitalize()} demo.{human_aria} Press Enter to view details.'
@@ -1337,8 +1604,13 @@ def render_svg(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
-            if completion_tracking_active(doc) and demo_is_completed(d):
-                out.append(_render_done_check(card, colors, d["demo"]))
+            if completion_tracking_active(doc):
+                if demo_is_completed(d):
+                    out.append(_render_done_check(card, colors, d["demo"], demo_sign_off(d)))
+                else:
+                    prog = demo_progress(d)
+                    if prog:
+                        out.append(_render_progress_badge(card, colors, d["demo"], prog))
             out.append("</g>")
             if card.get("dtags"):
                 out.extend(_render_decision_tags(card, cx, cy, cw, ch, colors, embedded))

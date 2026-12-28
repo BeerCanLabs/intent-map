@@ -5,8 +5,11 @@ import json
 from html import escape
 from core.classify import demo_execution
 from render.layout import all_decisions_of, is_skipped_acceptance as _skipped
-from render.svg import render_svg, completion_palette
-from render.layout import completion_tracking_active, completion_counts
+from render.svg import render_svg, completion_palette, progress_palette
+from render.layout import (
+    completion_tracking_active, completion_counts, progress_counts,
+    demo_sign_off, waiting_demos_of, format_iso_date,
+)
 from render.theme import resolve_theme
 
 
@@ -105,6 +108,33 @@ _INTERACTIVE_JS = r"""
     var doneHtml = (completionActive && demo.completed === true) /*done-only*/
       ? '<span class="html-pill done-pill"><svg class="done-pill-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="6" fill="currentColor" opacity="0.0"/><path d="M 1.6 6.3 L 4.6 9.2 L 10.4 2.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Completed</span></span>' /*done-only*/
       : ""; /*done-only*/
+    function fmtIsoDate(val) { /*v060-only*/
+      var s = String(val || "").trim(); /*v060-only*/
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); /*v060-only*/
+      if (!m) return s; /*v060-only*/
+      var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; /*v060-only*/
+      var mo = parseInt(m[2], 10); /*v060-only*/
+      var dy = parseInt(m[3], 10); /*v060-only*/
+      return (mo >= 1 && mo <= 12) ? (dy + " " + months[mo - 1] + " " + m[1]) : s; /*v060-only*/
+    } /*v060-only*/
+    var progressPillHtml = ""; /*v060-only*/
+    var progressBlockHtml = ""; /*v060-only*/
+    if (completionActive && demo.completed !== true && demo.progress && (demo.progress.state === "in_progress" || demo.progress.state === "waiting")) { /*v060-only*/
+      var pr = demo.progress; /*v060-only*/
+      if (pr.state === "in_progress") { /*v060-only*/
+        progressPillHtml = '<span class="html-pill inprog-pill"><svg class="done-pill-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M 6 1.5 A 4.5 4.5 0 0 0 6 10.5 Z" fill="currentColor"/></svg><span>In progress</span></span>'; /*v060-only*/
+        progressBlockHtml = '<div class="progress-callout progress-callout-inprog"><strong>In progress</strong>' + (pr.since ? ' <span class="callout-meta">Since ' + esc(fmtIsoDate(pr.since)) + '</span>' : '') + '</div>'; /*v060-only*/
+      } else { /*v060-only*/
+        progressPillHtml = '<span class="html-pill wait-pill"><svg class="done-pill-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M 2.5 1.8 L 9.5 1.8 M 2.5 10.2 L 9.5 10.2 M 3.3 1.8 L 3.3 3.6 L 6 6 L 8.7 3.6 L 8.7 1.8 M 3.3 10.2 L 3.3 8.4 L 6 6 L 8.7 8.4 L 8.7 10.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Waiting</span></span>'; /*v060-only*/
+        progressBlockHtml = '<div class="progress-callout progress-callout-wait"><strong>Waiting on ' + esc(pr.waiting_on) + '</strong>: ' + esc(pr.reason) + (pr.since ? '<div class="callout-meta">Since ' + esc(fmtIsoDate(pr.since)) + '</div>' : '') + '</div>'; /*v060-only*/
+      } /*v060-only*/
+    } /*v060-only*/
+    var signOffBlockHtml = ""; /*v060-only*/
+    if (completionActive && demo.completed === true && demo.sign_off && demo.sign_off.by && demo.sign_off.at) { /*v060-only*/
+      var so = demo.sign_off; /*v060-only*/
+      var who = so.on_behalf_of ? (so.by + " for " + so.on_behalf_of) : so.by; /*v060-only*/
+      signOffBlockHtml = '<div class="signoff-callout"><strong>Signed off by ' + esc(who) + ', ' + esc(fmtIsoDate(so.at)) + '</strong>' + (so.note ? '<div class="callout-meta">' + esc(so.note) + '</div>' : '') + '</div>'; /*v060-only*/
+    } /*v060-only*/
 
     var sampleHtml = "";
     if (demo.sample_output) {
@@ -183,10 +213,13 @@ _INTERACTIVE_JS = r"""
         '<div class="detail-badges">' +
           '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
           doneHtml +
+          progressPillHtml + /*v060-only*/
           statusHtml +
           '<button type="button" class="close-btn" id="close-detail" aria-label="Close demo details">Close</button>' +
         '</div>' +
       '</div>' +
+      progressBlockHtml + /*v060-only*/
+      signOffBlockHtml + /*v060-only*/
       '<div class="detail-grid">' +
         '<div class="detail-block">' +
           '<h3>Value Statement</h3>' +
@@ -354,6 +387,26 @@ _INTERACTIVE_JS = r"""
       highlightDecision(code);
     });
   });
+  Array.prototype.slice.call(document.querySelectorAll(".waiting-row")).forEach(function (row) { /*v060-only*/
+    function jumpToDemo(ev) { /*v060-only*/
+      ev.stopPropagation(); /*v060-only*/
+      var target = cardById(row.getAttribute("data-demo-id")); /*v060-only*/
+      if (!target) return; /*v060-only*/
+      if (selectedId !== target.getAttribute("data-card-id")) selectCard(target); /*v060-only*/
+      if (target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }); /*v060-only*/
+    } /*v060-only*/
+    row.addEventListener("click", jumpToDemo); /*v060-only*/
+    row.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); jumpToDemo(ev); } }); /*v060-only*/
+  }); /*v060-only*/
+  Array.prototype.slice.call(document.querySelectorAll(".waiting-summary-link")).forEach(function (el) { /*v060-only*/
+    function jumpToWaiting(ev) { /*v060-only*/
+      ev.stopPropagation(); /*v060-only*/
+      var sec = document.getElementById("waiting"); /*v060-only*/
+      if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: "smooth", block: "start" }); /*v060-only*/
+    } /*v060-only*/
+    el.addEventListener("click", jumpToWaiting); /*v060-only*/
+    el.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); jumpToWaiting(ev); } }); /*v060-only*/
+  }); /*v060-only*/
   Array.prototype.slice.call(document.querySelectorAll(".decision-demo-link, .upfront-demo-link")).forEach(function (g) {
     function go(ev) {
       ev.stopPropagation();
@@ -440,20 +493,62 @@ def render_html(
 
     enriched = _enrich_doc(doc)
     done_pal = completion_palette(colors)
-    show_done = completion_counts(doc)[0] > 0
+    prog_pal = progress_palette(colors)
+    done_c, in_prog_c, wait_c, _total_c = progress_counts(doc)
+    show_done = done_c > 0
+    has_progress = (in_prog_c + wait_c) > 0
+    has_sign_off = completion_tracking_active(doc) and any(
+        demo_sign_off(d) is not None for d in (doc.get("demos") or []) if isinstance(d, dict)
+    )
+    has_v060 = has_progress or has_sign_off
     js_code = _INTERACTIVE_JS
-    if not show_done:
-        # Maps with no completed demos keep byte-identical HTML: drop the completion-only lines.
+    if not has_v060:
+        # Maps without progress or sign_off keep byte-identical v0.5.0 HTML.
+        js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v060-only" not in line)
+    if not (show_done or has_v060):
+        # Maps with no completed demos or progress keep byte-identical HTML: drop the completion-only lines.
         js_code = "".join(line for line in js_code.splitlines(keepends=True) if "COMPLETION_ACTIVE" not in line and "doneHtml" not in line and "Completion is progress" not in line and "done-only" not in line)
     else:
         js_code = js_code.replace("COMPLETION_ACTIVE", "true")
     done_css_vars = (
         f'  --done-fill: {done_pal["fill"]};\n  --done-ink: {done_pal["ink"]};\n' if show_done else ""
     )
+    if has_v060:
+        done_css_vars += (
+            f'  --inprog-fill: {prog_pal["inProgress"]["fill"]};\n'
+            f'  --inprog-ink: {prog_pal["inProgress"]["ink"]};\n'
+            f'  --wait-fill: {prog_pal["waiting"]["fill"]};\n'
+            f'  --wait-ink: {prog_pal["waiting"]["ink"]};\n'
+        )
     done_css_rules = (
         ".html-pill.done-pill {\n  background: var(--done-fill);\n  color: var(--done-ink);\n  border-color: var(--done-fill);\n}\n"
         ".done-pill-icon { flex: none; }\n" if show_done else ""
     )
+    if has_v060:
+        if not show_done:
+            done_css_rules += ".done-pill-icon { flex: none; }\n"
+        done_css_rules += (
+            ".html-pill.inprog-pill {\n  background: var(--inprog-fill);\n  color: var(--inprog-ink);\n  border-color: var(--inprog-fill);\n}\n"
+            ".html-pill.wait-pill {\n  background: var(--wait-fill);\n  color: var(--wait-ink);\n  border-color: var(--wait-fill);\n}\n"
+            ".progress-callout, .signoff-callout {\n  margin: 0 0 14px;\n  padding: 10px 14px;\n  border-radius: 8px;\n  font-size: 13px;\n  line-height: 1.45;\n  background: var(--surface-subtle);\n  border-left: 4px solid var(--border);\n}\n"
+            ".progress-callout-inprog { border-left-color: var(--inprog-fill); }\n"
+            ".progress-callout-wait { border-left-color: var(--wait-fill); }\n"
+            ".signoff-callout { border-left-color: var(--done-fill); }\n"
+            ".callout-meta { margin-top: 3px; font-size: 12px; color: var(--text-muted); }\n"
+            ".waiting-section {\n  margin-top: 20px;\n  background: var(--surface);\n  border: 1.5px solid var(--wait-fill);\n  border-radius: 12px;\n  padding: 18px 20px;\n}\n"
+            ".waiting-section h2 { margin: 0 0 4px; font-size: 16px; font-weight: 800; color: var(--text); }\n"
+            ".waiting-section .section-intro { margin: 0 0 12px; font-size: 12.5px; color: var(--text-muted); }\n"
+            ".waiting-table { width: 100%; border-collapse: collapse; font-size: 13px; }\n"
+            ".waiting-table th { text-align: left; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); }\n"
+            ".waiting-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }\n"
+            ".waiting-table tr:last-child td { border-bottom: none; }\n"
+            ".waiting-row { cursor: pointer; }\n"
+            ".waiting-row:hover, .waiting-row:focus-visible { background: var(--surface-subtle); outline: none; }\n"
+            ".waiting-demo-link { appearance: none; background: none; border: none; padding: 0; font: inherit; font-weight: 700; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }\n"
+            ".waiting-demo-name { display: block; font-size: 12px; color: var(--text-muted); margin-top: 2px; }\n"
+            ".waiting-on-cell { font-weight: 700; color: var(--wait-fill); }\n"
+            ".waiting-since-cell { white-space: nowrap; color: var(--text-muted); font-size: 12.5px; }\n"
+        )
     svg_markup = render_svg(enriched, theme=th, show_pills=show_pills, show_title=show_title, embedded=True)
     kind = enriched.get("kind", "epic-map")
     if kind == "initiative-map":
@@ -518,6 +613,39 @@ def render_html(
             f'<p class="intent-statement">{escape(heading_sub)}</p>'
             '</section>'
         )
+
+    waiting_html = ""
+    if kind == "epic-map":
+        wrows_data = waiting_demos_of(enriched)
+        if wrows_data:
+            wrows = []
+            for wd, wprog in wrows_data:
+                wid = escape(str(wd.get("id", "")))
+                wnum = escape(str(wd.get("demo", "")))
+                wname = escape(str(wd.get("name", "")))
+                won = escape(str(wprog.get("waiting_on", "")))
+                wreason = escape(str(wprog.get("reason", "")))
+                wsince = escape(format_iso_date(wprog.get("since"))) if wprog.get("since") else "&mdash;"
+                wrows.append(
+                    f'<tr class="waiting-row" data-demo-id="{wid}" role="button" tabindex="0" '
+                    f'aria-label="Jump to Demo {wnum}: {wname}">'
+                    f'<td><button type="button" class="waiting-demo-link" tabindex="-1">Demo {wnum}</button>'
+                    f'<span class="waiting-demo-name">{wname}</span></td>'
+                    f'<td class="waiting-on-cell">{won}</td>'
+                    f'<td>{wreason}</td>'
+                    f'<td class="waiting-since-cell">{wsince}</td>'
+                    '</tr>'
+                )
+            waiting_html = (
+                '<section class="waiting-section" id="waiting" aria-labelledby="waiting-title">'
+                '<h2 id="waiting-title">Waiting</h2>'
+                '<p class="section-intro">Demos blocked on someone or something outside this map. Longest waiting first. Click a row to jump to its card.</p>'
+                '<table class="waiting-table"><thead><tr>'
+                '<th scope="col">Demo</th><th scope="col">Waiting on</th><th scope="col">Reason</th><th scope="col">Since</th>'
+                '</tr></thead><tbody>'
+                + "".join(wrows)
+                + '</tbody></table></section>'
+            )
 
     decisions_html = ""
     if kind == "epic-map":
@@ -1281,7 +1409,7 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
     <span>Intent Map · Theme: <strong>{escape(th["name"])}</strong></span>
   </div>
   <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
-  {intent_html}
+  {intent_html}{("\n  " + waiting_html) if waiting_html else ""}
   {decisions_html}
   {contract_html}
   {human_html}
