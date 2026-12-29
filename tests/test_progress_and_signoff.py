@@ -133,9 +133,9 @@ class TestValidationProgressAndSignOff(unittest.TestCase):
 
     def test_completed_interactive_without_sign_off_emits_no_warning(self):
         doc = _approved_webhook()
-        # Find an INTERACTIVE demo in webhook-delivery
+        # Find a USER_FACING demo in webhook-delivery
         from core.classify import demo_execution
-        interactive = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "INTERACTIVE")
+        interactive = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "USER_FACING")
         interactive["completed"] = True
         res = check_map(doc)
         self.assertTrue(res["ok"], res["errors"])
@@ -214,8 +214,8 @@ class TestCliProgressAndComplete(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             doc = _approved_webhook()
             from core.classify import demo_execution
-            det = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "DETERMINISTIC")
-            inter = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "INTERACTIVE")
+            det = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "SYSTEM")
+            inter = next(d for d in doc["demos"] if demo_execution(d.get("actions"))[0] == "USER_FACING")
             det["progress"] = {"state": "in_progress", "since": "2026-12-24"}
             inter["progress"] = {"state": "waiting", "waiting_on": "Stakeholder", "reason": "Review UI"}
             p = self._write(td, doc)
@@ -229,10 +229,12 @@ class TestCliProgressAndComplete(unittest.TestCase):
             self.assertNotIn("progress", d_det)
             self.assertNotIn("sign_off", d_det)
 
-            # Complete interactive demo without --signed-off-by: refused
+            # Complete a user-facing demo without --signed-off-by: allowed
             rc, _, err = _run_cli("complete", str(p), "--demo", inter["id"])
-            self.assertNotEqual(rc, 0)
-            self.assertIn("--signed-off-by", err)
+            self.assertEqual(rc, 0, err)
+            d_plain = next(d for d in json.loads(p.read_text(encoding="utf-8"))["demos"] if d["id"] == inter["id"])
+            self.assertTrue(d_plain.get("completed"))
+            self.assertNotIn("sign_off", d_plain)
 
             # Reject --note with multiple --demo flags
             rc, _, err = _run_cli(
@@ -247,7 +249,7 @@ class TestCliProgressAndComplete(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertIn("--signed-off-by", err)
 
-            # Complete interactive demo with --signed-off-by (default UTC date)
+            # Record sign-off on the already completed demo (default UTC date)
             today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             rc, _, err = _run_cli(
                 "complete", str(p), "--demo", inter["id"],

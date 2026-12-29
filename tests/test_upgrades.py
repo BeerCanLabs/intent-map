@@ -120,7 +120,7 @@ class TestAccessibilityMarkup(unittest.TestCase):
         for c in cards:
             for attr in ('role="button"', 'tabindex="0"', 'aria-expanded="false"', 'aria-controls="detail-panel"', 'aria-label="'):
                 self.assertIn(attr, c)
-        self.assertRegex(html, r'aria-label="Demo 1, Phase 1, [^"]+\. (Interactive|Deterministic) demo\. Press Enter to view details\."')
+        self.assertRegex(html, r'aria-label="Demo 1, Phase 1, [^"]+\. (User-facing|System) demo\. Press Enter to view details\."')
         ids = re.findall(r'data-card-id="([^"]+)"', html)
         self.assertEqual(ids, sorted(ids, key=lambda i: int(i[1:]) if i[1:].isdigit() else 0))
 

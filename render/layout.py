@@ -618,10 +618,10 @@ def _closure_block(closure: dict, x: float, w: float, y: float) -> dict:
     entries = []
     for crit in closure.get("criteria", []):
         entries.append({"label": "Criterion", "lines": wrap_text(str(crit), inner_w, font_size=13.0, max_lines=12, split_long=True)})
-    for key, label in (("check", "Check"), ("confirm", "Confirm")):
+    for key, label in (("check", "Automated check"), ("confirm", "Human confirmation")):
         act = closure.get(key) or {}
         entries.append({
-            "label": f"{label} ({act.get('execution', '')})",
+            "label": label,
             "lines": wrap_text(str(act.get("summary", "")), inner_w, font_size=13.0, max_lines=12, split_long=True),
         })
     body_h = sum(len(e["lines"]) * CLOSURE_LINE_H + 20 for e in entries)

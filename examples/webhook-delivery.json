@@ -77,22 +77,14 @@
         {
           "id": "d1-a1",
           "summary": "Publish an order.paid event and run the delivery worker once",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         },
         {
           "id": "d1-a2",
           "summary": "Assert the receiver got a POST whose signature verifies and the delivery is marked delivered",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ]
     },
@@ -120,22 +112,14 @@
         {
           "id": "d2-a1",
           "summary": "Run the worker against a receiver returning 500 and assert the retry attempts and backoff",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         },
         {
           "id": "d2-a2",
           "summary": "Assert the event is present in the dead-letter queue with its failure reason",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ]
     },
@@ -163,22 +147,16 @@
         {
           "id": "d3-a1",
           "summary": "Open the Delivery Log page in the browser and filter by endpoint and status",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "The Delivery Log page with filters for endpoint and status",
+          "execution": "USER_FACING"
         },
         {
           "id": "d3-a2",
           "summary": "Click a failed delivery and read its attempt history on screen",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "A failed delivery's attempt history, with each attempt's time and response code",
+          "execution": "USER_FACING"
         }
       ]
     },
@@ -206,12 +184,9 @@
         {
           "id": "d4-a1",
           "summary": "Run the replay CLI and assert exit code 0 and an empty dead-letter queue",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": true,
+          "user_sees": "The webhook replay command and the report it prints for the developer who runs it",
+          "execution": "USER_FACING"
         }
       ]
     },
@@ -239,24 +214,16 @@
         {
           "id": "d5-a1",
           "summary": "Open the Endpoint Health page and check the Failing badge on the broken endpoint",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui",
-            "badge"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "The Endpoint Health page showing a Failing badge on the broken endpoint",
+          "execution": "USER_FACING"
         },
         {
           "id": "d5-a2",
           "summary": "Click Pause and watch the status badge change to Paused",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui",
-            "badge"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "The Pause button and the status badge changing to Paused",
+          "execution": "USER_FACING"
         }
       ]
     },
@@ -284,12 +251,8 @@
         {
           "id": "d6-a1",
           "summary": "Run the end-to-end outage-and-recovery suite and assert all checks pass with exit code 0",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ]
     }

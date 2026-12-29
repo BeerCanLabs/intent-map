@@ -13,6 +13,15 @@ Schemas live in `schemas/`:
 
 Use `python3 cli/map.py convert <input> --out <output.json>` to upgrade v1/v2 maps to v3.
 
+## Demo Actions and Classification (`demos[].actions[]`)
+Each action is `{ id, summary, user_facing, user_sees?, execution }`:
+- `user_facing` (boolean): `true` when someone using the product normally would see or experience this result.
+- `user_sees` (optional, 5–300 chars): what a person can see or experience; only allowed with `user_facing: true`.
+- `execution`: `"USER_FACING"` when `user_facing` is `true`, otherwise `"SYSTEM"`.
+- A demo is `USER_FACING` when any action is. Neither value pauses work or requires sign-off.
+- Legacy actions saved before v0.7.0 (`driver`, `surfaces`, `intervention`, optional `ambiguous` and `human_eyes`, and `execution` `INTERACTIVE` / `DETERMINISTIC`) remain valid. Without `user_facing` they keep their recorded classification, mapped to `USER_FACING` / `SYSTEM`. With `user_facing`, the legacy fields are ignored.
+- Theme badge keys are `USER_FACING` and `SYSTEM`; the legacy `INTERACTIVE` and `DETERMINISTIC` keys are accepted as aliases.
+
 ## What `epic-map-v3` Adds Over `v2`
 - `demos[].value_statement` (required plain-language user value)
 - `demos[].sample_output` (optional monospace output / walkthrough snippet)
@@ -27,7 +36,7 @@ An optional top-level `closure` object on `epic-map-v3` records the epic's exit 
 - `criteria` (required, non-empty list of strings, each 5–300 chars)
 - `check` (required action object, `execution: "DETERMINISTIC"`)
 - `confirm` (required action object, `execution: "INTERACTIVE"`)
-- Each action has `driver`, `execution`, `surfaces`, and `summary` (10–300 chars).
+- Each action has `driver`, `execution`, `surfaces`, and `summary` (10–300 chars). Closure keeps these original values; they are separate from demo classification.
 The validator enforces these limits, rejects unknown fields, and rejects a demo whose id is `closure`. The renderer draws it as a dashed footer below the slice grid.
 
 ## Optional Decisions (`upfront_decisions` and inline `human_steps`)
@@ -72,7 +81,7 @@ An approved `epic-map-v3` (`approval.state: "approved"`) tracks live delivery ac
    ```
    - `by` (non-empty string) and `at` (valid ISO 8601 date `YYYY-MM-DD` or date-time) are required; `on_behalf_of` and `note` are optional; unknown fields are rejected.
    - `sign_off` without `completed: true` is a validation **error**.
-   - `sign_off` is purely optional in validation: a completed `INTERACTIVE` demo without `sign_off` emits **no warning**. When using the CLI, `cli/map.py complete` requires `--signed-off-by` for `INTERACTIVE` demos and leaves it optional for `DETERMINISTIC` demos.
+   - `sign_off` is optional for every demo, User-facing or System, and a completed demo without it emits **no warning**. `cli/map.py complete` never requires `--signed-off-by`, and running it with `--signed-off-by` on an already completed demo records the sign-off without clearing completion.
 2. **In progress (`demos[].progress.state: "in_progress"`)** — actively being built:
    ```json
    "progress": { "state": "in_progress", "since": "2026-12-26" }
@@ -95,5 +104,5 @@ Rules:
 - A demo with both `completed: true` and `progress` is a validation **error**.
 - Recording or clearing `completed`, `progress`, or `sign_off` is progress, not a plan change: it never changes `version` and never resets `approval.state`.
 - On a map whose `approval.state` is not `"approved"`, `completed: true` or `progress` emits a **warning** (not an error), draws nothing, and keeps the data so badges reappear if the map is approved again.
-- `completed`, `progress`, and `sign_off` are independent of the legacy free-text `status` / `status_tone` pill and never affect `DETERMINISTIC` / `INTERACTIVE` classification.
+- `completed`, `progress`, and `sign_off` are independent of the legacy free-text `status` / `status_tone` pill and never affect `USER_FACING` / `SYSTEM` classification.
 - `derive`, `convert`, and HTML round-trip preserve `completed`, `progress`, and `sign_off`.

@@ -29,7 +29,7 @@ Intent Map flips the workflow: **make the intent visible first, align on observa
 - **Every card is a demonstrable chunk (a demo), not a ticket.** No internal engineering tasks or code layers — every box describes completed work that can be demonstrated as done, with a value statement, walkthrough, sample output, and pass/fail criteria.
 - **Parallel slices for real throughput.** Work splits into independent dependency chains called slices, with explicit behavioral boundaries and a **Shared Contract** table, so multiple agents can build simultaneously without stepping on each other.
 - **Merge points where slices converge.** Serial dependencies create phases of work. When multiple slices converge on a demo, their lines meet at a merge point and a new slice begins, so you can see exactly which earlier demos it needs.
-- **Demos and human-required work kept apart.** `DETERMINISTIC` and `INTERACTIVE` describe how completed work is verified. Approvals, decisions, manual actions, and acceptance are separate work stoppages and never change that classification.
+- **Demos and human-required work kept apart.** **User-facing** and **System** describe whether people see a demo's result in normal use. Approvals, decisions, manual actions, and acceptance are separate work stoppages and never change that classification.
 - **Visual map first, then Intent, then Decisions.** The map always renders first, followed by the **Intent** block and one **Decisions** table listing every decision with its dependencies and expected input.
 - **Front-loaded phases, no idle gaps.** Demos schedule automatically as early as their dependencies allow.
 - **Built for alignment, not one-shot generation.** A mandatory **Revision Loop** treats the first render as a draft for discussion — split slices, reclassify demos, adjust edges, and re-render deterministically until the map matches your intent.
@@ -40,19 +40,21 @@ Works for a single cohesive outcome (**Epic Map**) or multi-epic efforts (**Init
 
 ## Demos vs. Human-Required Work
 
-An Intent Map keeps two different kinds of human involvement apart.
+An Intent Map keeps demonstrations of finished work apart from the moments when a person has to act.
 
-**Demos are where completed work is demonstrated as done.** Every demo is classified by how that finished work is verified:
+**Demos are where completed work is demonstrated as done.** Every demo is labeled by one question: would someone using the product normally see or experience this result?
 
-- **`DETERMINISTIC`** — verified automatically by a CLI command, API call, or test suite.
-- **`INTERACTIVE`** — completed work that still requires a human to look at, click through, or exercise a UI or other surface to verify it works.
+- **User-facing** — yes. For example, a new field shows up on a form. Emails, notifications, audio, and command-line tools that people use count too.
+- **System** — no. The result happens behind the scenes. For example, a SQL query confirms that a schema change occurred.
 
-**Human-required work and decisions are work stoppages or plan-level choices.** They are not demos, and they do **not** change a demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+Both kinds can be fully tested and marked done automatically. A User-facing demo never pauses later work and never requires human approval. If a team wants work to pause for a person, that is a separate acceptance gate.
+
+**Human-required work and decisions are work stoppages or plan-level choices.** They are not demos, and they do **not** change a demo's User-facing / System label.
 
 | Item | What it is | Where it lives | How it appears |
 |---|---|---|---|
-| **Demo · `DETERMINISTIC`** | Completed work verified automatically by a CLI command, API call, or test suite | Demo `actions[]` | Demo card with the `DETERMINISTIC` pill |
-| **Demo · `INTERACTIVE`** | Completed work a human must look at, click through, or exercise in a UI or other surface to verify | Demo `actions[]` | Demo card with the `INTERACTIVE` pill |
+| **Demo · System** | Completed work that happens behind the scenes, shown by checks such as a query, log, or test | Demo `actions[]` | Demo card with the gear-icon System pill |
+| **Demo · User-facing** | Completed work that someone using the product normally would see or experience | Demo `actions[]` | Demo card with the eye-icon User-facing pill |
 | **Plan-level decision** | A decision with no inline dependencies that must be answered before the map can be approved | `upfront_decisions[]` | Numbered `D1`, `D2`, ... in the **Decisions** table with `None (upfront)` dependencies; an answered decision shows a `D`-tag on the demo(s) it applies to, with no stop-gate |
 | **In-line decision** | A decision whose required input comes from an earlier demo's output | `human_steps[]`, `kind: "decision"` | In-line stop-the-line gate, or a dashed `if-needed` marker; no `D`-number; listed in the same **Decisions** table with its dependencies and expected input |
 | **Approval** | An explicit human go-ahead required before high-impact work starts | `human_steps[]`, `kind: "approval"` | Bold hard-stop gate on the flow line before the demo, or a dashed `if-needed` marker |
@@ -96,7 +98,7 @@ Everything runs locally with **Python 3 standard library only** — zero externa
 # Validate a map against the schema and rules
 python3 cli/map.py validate examples/webhook-delivery.json
 
-# Verify DETERMINISTIC vs INTERACTIVE demo classifications
+# Verify User-facing vs System demo classifications
 python3 cli/map.py classify --file examples/webhook-delivery.json
 
 # Compute front-loaded ASAP phases and phase-ordered demo numbers
@@ -108,7 +110,7 @@ python3 cli/map.py render examples/webhook-delivery.json --format html --theme d
 # Render static SVG
 python3 cli/map.py render examples/webhook-delivery.json --format svg --theme default --out rendered/webhook-delivery.svg
 
-# Mark demos completed on an approved map (clears progress; INTERACTIVE demos require --signed-off-by)
+# Mark demos completed on an approved map (clears progress; sign-off is optional for every demo)
 python3 cli/map.py complete my-map.json --demo d1
 python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team"
 
@@ -135,6 +137,7 @@ python3 -m unittest discover -s tests -v
 - **Columns are phases.** Each phase column is one demo wide, and demos are scheduled as early as their dependencies allow.
 - **Rows are slices.** Parallel demos in the same slice and phase stack vertically.
 - **Merge points show where slices converge.** Only the lines that feed the same demo meet at a merge point, and the slice that begins there stays vertically centered on the slices that feed it.
+- **User-facing and System pills** say whether people see the demo's result in normal use. A short key under the map explains both labels, and the demo tray says what a person can see.
 - **Click any demo** to open its details in a tray on the right: the walkthrough, value statement, sample output, what you should expect from the demo, and any human steps around it.
 - **`D`-number tags** on a demo card point to a plan-level decision. An answered decision shows a solid `D1` tag; an open one shows a dashed `D1?` tag. In HTML, clicking a tag jumps to that decision's row.
 - **Bold hard-stop gates** (`APPROVAL`, `DECISION`, `MANUAL`, `ACCEPTANCE`, or `N STOPS`) sit on the flow line before a demo (`before`).
@@ -154,10 +157,10 @@ python3 -m unittest discover -s tests -v
 The first map is a draft to react to, never a final decree:
 
 1. **Review the rendered map** — click through demos, check the **Decisions**, **Shared Contract**, and **Human Gates & Actions** tables, and spot missing edges or slices that should split or merge.
-2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 interactive."*
+2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 User-facing."*
 3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically. Recording or clearing `completed`, `progress`, or `sign_off` is progress, not a plan change, so it neither increments `version` nor resets approval.
 4. **Repeat until aligned** — answer any open plan-level decisions before approving the map, then hand each slice to an agent (or a fleet) and let them run.
-5. **Track progress on the approved map** — record active work and external blockers with `cli/map.py progress`, mark finished demos with `cli/map.py complete` (adding `--signed-off-by` for interactive demos), and re-render.
+5. **Track progress on the approved map** — record active work and external blockers with `cli/map.py progress`, mark finished demos with `cli/map.py complete` (optionally adding `--signed-off-by`), and re-render.
 
 ---
 

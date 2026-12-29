@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from .classify import classify_action
+from .classify import classify_action, is_legacy_action, legacy_classify_action
 
 
 def _strip_comment(line: str) -> str:
@@ -331,7 +331,7 @@ def v2_to_v3(data: dict) -> dict:
             demo["value_statement"] = (dl if len(dl.strip()) >= 10 else f"Delivers {dl} for the product team.")[:400]
         for action in (demo.get("actions") or []):
             if isinstance(action, dict) and "execution" not in action:
-                action["execution"] = classify_action(action)[0]
+                action["execution"] = legacy_classify_action(action) if is_legacy_action(action) else classify_action(action)[0]
     return out
 
 

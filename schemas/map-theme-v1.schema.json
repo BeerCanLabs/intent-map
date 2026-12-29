@@ -141,16 +141,20 @@
         "badges": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "INTERACTIVE",
-            "DETERMINISTIC"
-          ],
           "properties": {
-            "INTERACTIVE": {
+            "USER_FACING": {
               "$ref": "#/$defs/badge"
             },
-            "DETERMINISTIC": {
+            "SYSTEM": {
               "$ref": "#/$defs/badge"
+            },
+            "INTERACTIVE": {
+              "$ref": "#/$defs/badge",
+              "description": "Legacy alias for USER_FACING."
+            },
+            "DETERMINISTIC": {
+              "$ref": "#/$defs/badge",
+              "description": "Legacy alias for SYSTEM."
             },
             "APPROVED": {
               "$ref": "#/$defs/simpleBadge"
@@ -158,7 +162,37 @@
             "PROPOSED": {
               "$ref": "#/$defs/simpleBadge"
             }
-          }
+          },
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "USER_FACING"
+                  ]
+                },
+                {
+                  "required": [
+                    "INTERACTIVE"
+                  ]
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "SYSTEM"
+                  ]
+                },
+                {
+                  "required": [
+                    "DETERMINISTIC"
+                  ]
+                }
+              ]
+            }
+          ]
         },
         "completion": {
           "type": "object",

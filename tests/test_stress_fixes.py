@@ -35,7 +35,7 @@ class TestConsoleClassifyFix(unittest.TestCase):
                 "intervention": "none",
                 "summary": summary,
             })
-            self.assertEqual(cls, "DETERMINISTIC", f"{summary!r} triggered {rules}")
+            self.assertEqual(cls, "SYSTEM", f"{summary!r} triggered {rules}")
             self.assertEqual(rules, [])
 
     def test_explicit_console_ui_or_surface_stays_interactive(self):
@@ -45,21 +45,21 @@ class TestConsoleClassifyFix(unittest.TestCase):
             "intervention": "none",
             "summary": "Print summary table to the terminal for review",
         })
-        self.assertEqual(cls1, "INTERACTIVE")
+        self.assertEqual(cls1, "USER_FACING")
         cls2, _ = classify_action({
             "driver": "harness-driven",
             "surfaces": ["api"],
             "intervention": "none",
             "summary": "Check the browser console for warning messages",
         })
-        self.assertEqual(cls2, "INTERACTIVE")
+        self.assertEqual(cls2, "SYSTEM")
         cls3, _ = classify_action({
             "driver": "human-driven",
             "surfaces": ["ui"],
             "intervention": "person",
             "summary": "Open the console screen in the browser and sign in",
         })
-        self.assertEqual(cls3, "INTERACTIVE")
+        self.assertEqual(cls3, "USER_FACING")
 
 
 class TestInitiativeStrictValidationAndWorkstreams(unittest.TestCase):
@@ -447,7 +447,7 @@ class TestV3RetestFixes(unittest.TestCase):
             "intervention": "none",
             "summary": "Open the console and check the fleet list is shown",
         })
-        self.assertEqual(cls_ui, "INTERACTIVE")
+        self.assertEqual(cls_ui, "USER_FACING")
 
         for summary in (
             "Verify config.json sets console origin in CORS",
@@ -459,7 +459,7 @@ class TestV3RetestFixes(unittest.TestCase):
                 "intervention": "none",
                 "summary": summary,
             })
-            self.assertEqual(cls_det, "DETERMINISTIC", (summary, rules))
+            self.assertEqual(cls_det, "SYSTEM", (summary, rules))
 
 
 class TestPerTargetMergePoints(unittest.TestCase):

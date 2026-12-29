@@ -75,11 +75,32 @@ def contrast_ratio(ink: str, fill: str) -> float:
     return (light + 0.05) / (dark + 0.05)
 
 
+LEGACY_BADGE_KEYS = {"INTERACTIVE": "USER_FACING", "DETERMINISTIC": "SYSTEM"}
+
+
+def _normalize_badges(theme):
+    """Rename pre-v0.7.0 badge keys (INTERACTIVE, DETERMINISTIC) to USER_FACING and SYSTEM."""
+    if not isinstance(theme, dict) or not isinstance(theme.get("colors"), dict):
+        return theme
+    badges = theme["colors"].get("badges")
+    if not isinstance(badges, dict) or not any(k in badges for k in LEGACY_BADGE_KEYS):
+        return theme
+    out = json.loads(json.dumps(theme))
+    b = out["colors"]["badges"]
+    for old, new in LEGACY_BADGE_KEYS.items():
+        if old in b:
+            legacy = b.pop(old)
+            if new not in b:
+                b[new] = legacy
+    return out
+
+
 def check_theme(theme: dict) -> dict:
     """Validate theme tokens and enforce WCAG >= 4.5 contrast on unselected and selected pill badges."""
     errors: list[str] = []
     if not isinstance(theme, dict):
         return {"ok": False, "errors": ["theme is not an object"]}
+    theme = _normalize_badges(theme)
     colors = theme.get("colors") if isinstance(theme.get("colors"), dict) else {}
     shapes = theme.get("shapes") if isinstance(theme.get("shapes"), dict) else {}
 
@@ -107,7 +128,7 @@ def check_theme(theme: dict) -> dict:
                 errors.append(f"colors.lanes.{key} must not reuse the merge color {lanes['merge']} (slices and merge rows must be visually distinct)")
 
     badges = colors.get("badges") if isinstance(colors.get("badges"), dict) else {}
-    for kind in ("INTERACTIVE", "DETERMINISTIC"):
+    for kind in ("USER_FACING", "SYSTEM"):
         badge = badges.get(kind) if isinstance(badges.get(kind), dict) else {}
         for k in ("fill", "ink", "border", "dot", "selectedFill", "selectedInk", "selectedBorder", "selectedDot"):
             if not _hex(badge.get(k)):
@@ -174,7 +195,7 @@ def resolve_theme(source=None) -> dict:
     """Resolve theme by name, dict, or file path, merged over the default theme, and validate."""
     try:
         loaded = load_theme(source) if source is not None else default_theme()
-        merged = merge_theme(default_theme(), loaded) if source is not None else loaded
+        merged = merge_theme(default_theme(), _normalize_badges(loaded)) if source is not None else loaded
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return {"ok": False, "errors": [f"theme could not be read: {exc}"]}
     checked = check_theme(merged)

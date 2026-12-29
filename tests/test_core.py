@@ -17,81 +17,58 @@ from core.validate import check_epic_map, check_initiative_map, check_map, outco
 
 
 class TestClassify(unittest.TestCase):
-    def test_deterministic_harness_action(self):
+    def test_system_action(self):
         ex, rules = classify_action({
-            "driver": "harness-driven",
-            "surfaces": ["api", "config"],
-            "intervention": "none",
-            "summary": "Execute manifest check against repository config and assert exit code 0",
+            "user_facing": False,
+            "summary": "Run a SQL query to confirm the schema change occurred",
         })
-        self.assertEqual(ex, "DETERMINISTIC")
+        self.assertEqual(ex, "SYSTEM")
         self.assertEqual(rules, [])
 
-    def test_interactive_ui_and_human(self):
+    def test_user_facing_action(self):
         ex, rules = classify_action({
-            "driver": "human-driven",
-            "surfaces": ["ui"],
-            "intervention": "person",
-            "summary": "Click Approve on the Product Portal Story Acceptance page",
+            "user_facing": True,
+            "summary": "Assert the new field shows up on the checkout form",
         })
-        self.assertEqual(ex, "INTERACTIVE")
-        self.assertTrue(len(rules) >= 2)
+        self.assertEqual(ex, "USER_FACING")
+        self.assertTrue(rules)
 
-    def test_gray_area_defaults_to_interactive(self):
+    def test_legacy_ambiguous_action_keeps_recorded_class(self):
         ex, rules = classify_action({
             "driver": "harness-driven",
             "surfaces": ["api"],
             "intervention": "none",
             "ambiguous": True,
+            "execution": "INTERACTIVE",
             "summary": "Check the status payload and make sure it looks right",
         })
-        self.assertEqual(ex, "INTERACTIVE")
+        self.assertEqual(ex, "USER_FACING")
         self.assertTrue(len(rules) > 0)
 
-    def test_human_eyes_cue_forces_interactive(self):
+    def test_unlabeled_on_screen_result_is_user_facing(self):
         ex, _ = classify_action({
             "driver": "harness-driven",
             "surfaces": ["api"],
             "intervention": "none",
             "summary": "Verify rendered status badge shows green on screen",
         })
-        self.assertEqual(ex, "INTERACTIVE")
+        self.assertEqual(ex, "USER_FACING")
 
-    def test_demo_rollup_any_interactive_wins(self):
+    def test_demo_rollup_any_user_facing_wins(self):
         actions = [
-            {
-                "driver": "harness-driven",
-                "surfaces": ["api"],
-                "intervention": "none",
-                "summary": "Run automated API test suite expecting exit code 0",
-            },
-            {
-                "driver": "human-driven",
-                "surfaces": ["ui"],
-                "intervention": "person",
-                "summary": "Open the Product Portal screen and click Approve",
-            },
+            {"user_facing": False, "summary": "Run automated API test suite expecting exit code 0"},
+            {"user_facing": True, "summary": "Assert the receipt is shown on the order page"},
         ]
         ex, _ = demo_execution(actions)
-        self.assertEqual(ex, "INTERACTIVE")
+        self.assertEqual(ex, "USER_FACING")
 
-    def test_demo_rollup_all_deterministic(self):
+    def test_demo_rollup_all_system(self):
         actions = [
-            {
-                "driver": "harness-driven",
-                "surfaces": ["config"],
-                "intervention": "none",
-                "summary": "Run ship-boundary allowlist check over repository configuration",
-            },
-            {
-                "driver": "harness-driven",
-                "surfaces": ["api"],
-                "intervention": "none",
-                "summary": "Assert zero dev-only files in JSON manifest response",
-            },
+            {"user_facing": False, "summary": "Run ship-boundary allowlist check over repository configuration"},
+            {"user_facing": False, "summary": "Assert zero dev-only files in JSON manifest response"},
         ]
         ex, rules = demo_execution(actions)
-        self.assertEqual(ex, "DETERMINISTIC")
+        self.assertEqual(ex, "SYSTEM")
         self.assertEqual(rules, [])
 
 

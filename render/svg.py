@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from html import escape
-from core.classify import demo_execution
+from core.classify import (
+    NO_PAUSE_NOTE, SYSTEM, SYSTEM_DEFINITION, USER_FACING, USER_FACING_DEFINITION,
+    demo_execution, execution_label, normalize_execution,
+)
 from render.layout import (
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
@@ -41,15 +44,23 @@ def neutral_badge(colors: dict) -> dict:
     }
 
 
+_EXEC_ICONS = {
+    USER_FACING: ("eye", '<path d="M 0.6 5.5 C 1.9 3.2 3.6 2.1 5.5 2.1 C 7.4 2.1 9.1 3.2 10.4 5.5 C 9.1 7.8 7.4 8.9 5.5 8.9 C 3.6 8.9 1.9 7.8 0.6 5.5 Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="5.5" cy="5.5" r="1.6" fill="currentColor"/>'),
+    SYSTEM: ("gear", '<circle cx="5.5" cy="5.5" r="4.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-dasharray="1.6 1.62"/><circle cx="5.5" cy="5.5" r="3.0" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5.5" cy="5.5" r="0.9" fill="currentColor"/>'),
+}
+
+
+def _exec_of(demo: dict) -> str:
+    return normalize_execution(demo.get("execution")) or demo_execution(demo.get("actions"))[0]
+
+
 def _icon_svg(kind: str, x: float, y: float, color_cls: str = "pill-icon") -> str:
-    """Small geometric icon for execution badges (check-box, cursor) and status badges (check, dot)."""
-    if kind == "DETERMINISTIC":
+    """Small geometric icon for classification badges (eye, gear) and status badges (check, dot)."""
+    if kind in _EXEC_ICONS:
+        name, body = _EXEC_ICONS[kind]
         return (
-            f'<g class="{color_cls}" data-icon="check-box" aria-hidden="true">'
-            f'<rect x="{x + 0.8:.2f}" y="{y + 0.8:.2f}" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>'
-            f'<path d="M {x + 3.0:.2f} {y + 5.7:.2f} L {x + 4.8:.2f} {y + 7.5:.2f} L {x + 8.1:.2f} {y + 3.6:.2f}" '
-            f'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
-            f'</g>'
+            f'<g class="{color_cls}" data-icon="{name}" aria-hidden="true" '
+            f'transform="translate({x:.2f} {y:.2f})">{body}</g>'
         )
     if kind == "APPROVED":
         return (
@@ -74,6 +85,7 @@ def _icon_svg(kind: str, x: float, y: float, color_cls: str = "pill-icon") -> st
 
 
 def _pill_width(label: str) -> int:
+    label = execution_label(label) or label
     text_w = approx_text_w(label, font_size=PILL_FONT, bold=True)
     return max(58, int(round(text_w + 7 + ICON_BOX + 4 + 8)))
 
@@ -81,6 +93,7 @@ def _pill_width(label: str) -> int:
 def _pill_svg(x_right: float, y: float, label: str, badge: dict, cls: str = "") -> str:
     """Render a neutral, high-contrast execution pill with a geometric icon, right-aligned at x_right."""
     w = _pill_width(label)
+    shown = execution_label(label) or label
     x = x_right - w
     ink = badge["ink"]
     parts = [f'<g class="pill {cls}" data-pill-kind="{_esc(label)}" style="color: {ink}">']
@@ -93,10 +106,61 @@ def _pill_svg(x_right: float, y: float, label: str, badge: dict, cls: str = "") 
     ty = y + PILL_H / 2 + 3.2
     parts.append(
         f'<text class="pill-text" x="{tx:.1f}" y="{ty:.1f}" font-size="{PILL_FONT}" '
-        f'font-weight="700" letter-spacing="0.3" fill="{ink}">{_esc(label)}</text>'
+        f'font-weight="700" letter-spacing="0.3" fill="{ink}">{_esc(shown)}</text>'
     )
     parts.append("</g>")
     return "".join(parts)
+
+
+def _render_kind_legend(theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """Plain-language key for the two demo labels, drawn as part of the map itself."""
+    colors = theme["colors"]
+    badge = neutral_badge(colors)
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 12
+    font = 12.0
+    line_h = 16
+    rows = ((USER_FACING, USER_FACING_DEFINITION), (SYSTEM, SYSTEM_DEFINITION))
+    pill_w = max(_pill_width(k) for k, _ in rows)
+    inner = bw - 2 * pad
+    side_by_side = all(pill_w + 8 + approx_text_w(t, font) <= inner / 2 - 12 for _, t in rows)
+    body: list[str] = []
+    y = start_y + pad
+    if side_by_side:
+        for i, (k, t) in enumerate(rows):
+            x0 = bx + pad + i * (inner / 2)
+            body.append(_pill_svg(x0 + _pill_width(k), y, k, badge, cls="kind-legend-pill"))
+            body.append(
+                f'<text class="kind-legend-text" x="{x0 + _pill_width(k) + 8:.1f}" y="{y + 13:.1f}" font-size="{font}" '
+                f'fill="{colors["text"]}">{_esc(t)}</text>'
+            )
+        y += PILL_H + 8
+    else:
+        for k, t in rows:
+            body.append(_pill_svg(bx + pad + _pill_width(k), y, k, badge, cls="kind-legend-pill"))
+            lines = wrap_text(t, max(120.0, inner - pill_w - 8), font_size=font, max_lines=6)
+            for j, ln in enumerate(lines):
+                body.append(
+                    f'<text class="kind-legend-text" x="{bx + pad + pill_w + 8:.1f}" y="{y + 13 + j * line_h:.1f}" '
+                    f'font-size="{font}" fill="{colors["text"]}">{_esc(ln)}</text>'
+                )
+            y += max(PILL_H, len(lines) * line_h + 2) + 8
+    note = wrap_text(NO_PAUSE_NOTE, inner, font_size=font, max_lines=6)
+    for ln in note:
+        body.append(
+            f'<text class="kind-legend-note" x="{bx + pad:.1f}" y="{y + 12:.1f}" font-size="{font}" '
+            f'fill="{colors["textMuted"]}">{_esc(ln)}</text>'
+        )
+        y += line_h
+    h = int(round(y + pad - start_y))
+    label = f"User-facing: {USER_FACING_DEFINITION} System: {SYSTEM_DEFINITION} {NO_PAUSE_NOTE}"
+    head = [
+        f'<g class="kind-legend" role="note" aria-label="{_esc(label)}">',
+        f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{h}" rx="10" fill="{colors["surface"]}" '
+        f'stroke="{colors["panelBorder"]}" stroke-width="1"/>',
+    ]
+    return head + body + ["</g>"], h
 
 
 def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
@@ -1274,6 +1338,11 @@ def render_svg(
     bottom_parts: list[str] = []
     cursor_y = layout["height"] - 8
     extra_h = 0
+    if kind == "epic-map" and show_pills:
+        legend_parts, legend_h = _render_kind_legend(th, w, cursor_y)
+        bottom_parts.extend(legend_parts)
+        cursor_y += legend_h + 16
+        extra_h += legend_h + 16
     if not embedded:
         if show_title:
             intent_parts, intent_h = _render_svg_intent(doc, th, w, cursor_y)
@@ -1319,10 +1388,10 @@ def render_svg(
         n_lanes = len(doc.get("lanes") or [])
         n_cols = len({d["phase"] for d in doc.get("demos") or []})
         n_cards = len(doc.get("demos") or [])
-        n_int = sum(1 for d in doc.get("demos") or [] if (d.get("execution") or demo_execution(d.get("actions"))[0]) == "INTERACTIVE")
+        n_user = sum(1 for d in doc.get("demos") or [] if _exec_of(d) == USER_FACING)
         desc_txt = (
             f"Epic map with {n_lanes} lanes, {n_cols} phases and {n_cards} demos "
-            f"({n_int} interactive, {n_cards - n_int} deterministic). Outcome: {sub_txt}"
+            f"({n_user} user-facing, {n_cards - n_user} system). Outcome: {sub_txt}"
         )
     role = "group" if embedded else "img"
     out.append(
@@ -1362,12 +1431,12 @@ def render_svg(
         rx = w - 24
         det_badge = neutral_badge(colors)
         int_badge = neutral_badge(colors)
-        out.append(_pill_svg(rx, ly, "DETERMINISTIC", det_badge, cls="legend-pill pill-deterministic"))
-        det_w = _pill_width("DETERMINISTIC")
-        out.append(_pill_svg(rx - det_w - 8, ly, "INTERACTIVE", int_badge, cls="legend-pill"))
+        out.append(_pill_svg(rx, ly, SYSTEM, det_badge, cls="legend-pill pill-system"))
+        det_w = _pill_width(SYSTEM)
+        out.append(_pill_svg(rx - det_w - 8, ly, USER_FACING, int_badge, cls="legend-pill pill-user-facing"))
         hard_n, cond_n = human_step_counts(doc)
         skip_n = skipped_acceptance_count(doc)
-        pill_right = rx - det_w - 8 - _pill_width("INTERACTIVE") - 14
+        pill_right = rx - det_w - 8 - _pill_width(USER_FACING) - 14
         if hard_n or cond_n or skip_n:
             out.extend(_render_stoppage_summary(pill_right, ly, hard_n, cond_n, colors, embedded, skip_n))
             text = stoppage_summary_text(hard_n, cond_n, skip_n)
@@ -1545,7 +1614,7 @@ def render_svg(
             d = card["demo"]
             cid = d["id"]
             coord = f'Demo {d["demo"]}'
-            exec_kind = d.get("execution") or demo_execution(d.get("actions"))[0]
+            exec_kind = _exec_of(d)
             lane_name = lane_names.get(d["lane_id"], d["lane_id"])
             lane_kind = next((ln.get("kind", "slice") for ln in doc.get("lanes") or [] if ln["id"] == d["lane_id"]), "slice")
             lane_desc = lane_name if lane_kind == "merge" or lane_name.lower().startswith("slice") else f"Slice {lane_name}"
@@ -1576,7 +1645,7 @@ def render_svg(
                             )
             label = (
                 f'{coord}, Phase {d["phase"]}, {lane_desc}: {d["name"]}. '
-                f'{exec_kind.capitalize()} demo.{human_aria} Press Enter to view details.'
+                f'{execution_label(exec_kind)} demo.{human_aria} Press Enter to view details.'
             )
             out.append(
                 f'<g class="map-card" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-panel" '
@@ -1598,7 +1667,7 @@ def render_svg(
             )
             if show_pills:
                 badge = neutral_badge(colors)
-                out.append(_pill_svg(cx + cw - 10, cy + 10, exec_kind, badge, cls=f"card-pill pill-{exec_kind.lower()}"))
+                out.append(_pill_svg(cx + cw - 10, cy + 10, exec_kind, badge, cls=f"card-pill pill-{exec_kind.lower().replace('_', '-')}"))
             for i, line in enumerate(card["title_lines"]):
                 out.append(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '

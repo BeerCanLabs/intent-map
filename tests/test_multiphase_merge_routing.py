@@ -263,7 +263,7 @@ class TestMultiphaseMergeRouting(unittest.TestCase):
                 self.assertNotIn("execution", d, f"{label}: demo {d['id']} leaked derived field 'execution'")
                 self.assertNotIn("execution_reasons", d, f"{label}: demo {d['id']} leaked derived field 'execution_reasons'")
                 self.assertIn(d["id"], derived, f"{label}: derived metadata missing demo {d['id']}")
-                self.assertIn(derived[d["id"]]["execution"], ("INTERACTIVE", "DETERMINISTIC"), label)
+                self.assertIn(derived[d["id"]]["execution"], ("USER_FACING", "SYSTEM"), label)
                 self.assertIsInstance(derived[d["id"]]["execution_reasons"], list, label)
 
 

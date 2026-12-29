@@ -113,12 +113,8 @@
         {
           "id": "d1-a1",
           "summary": "Run eligibility policy unit tests for day 10, day 30, day 31, and non-returnable SKUs",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ],
       "demo_line": "Eligible and ineligible orders are classified automatically against the 30-day return window without manual ticket triage."
@@ -149,22 +145,15 @@
         {
           "id": "d2-a1",
           "summary": "Replay the same idempotency_key twice and confirm zero duplicate ledger rows",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         },
         {
           "id": "d2-a2",
-          "summary": "Review full and partial reversal lines in the staging ledger screen with the stakeholder",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
+          "summary": "Assert full and partial reversal lines appear on the ledger screen",
+          "user_facing": true,
+          "user_sees": "Paired reversal lines for full and partial refunds on the ledger screen",
+          "execution": "USER_FACING"
         }
       ],
       "demo_line": "Finance reviewers can inspect balanced debit/credit entries for every refund before real customer payouts are enabled."
@@ -192,12 +181,8 @@
         {
           "id": "d3-a1",
           "summary": "Run property-based rounding and tax-proration tests across 500 multi-item carts",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ],
       "demo_line": "Partial-item refunds return the exact prorated tax and coupon share so customers are never over- or under-refunded."
@@ -227,12 +212,9 @@
         {
           "id": "d4-a1",
           "summary": "Walk through cap threshold behavior and queue routing in the staging admin console",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "The daily cap setting and the review queue for larger refunds in the admin console",
+          "execution": "USER_FACING"
         }
       ],
       "demo_line": "Automated payouts stay within Finance's daily exposure limit while routing larger refunds for review."
@@ -261,12 +243,8 @@
         {
           "id": "d5-a1",
           "summary": "Run end-to-end integration tests covering normal approval and fraud-hold payout blocking",
-          "driver": "harness-driven",
-          "execution": "DETERMINISTIC",
-          "surfaces": [
-            "api"
-          ],
-          "intervention": "none"
+          "user_facing": false,
+          "execution": "SYSTEM"
         }
       ],
       "demo_line": "Combined eligibility and payout flows automatically hold suspicious high-value refund requests before funds leave."
@@ -300,12 +278,9 @@
         {
           "id": "d6-a1",
           "summary": "Walk through the customer refund request flow on desktop and mobile viewports",
-          "driver": "human-driven",
-          "execution": "INTERACTIVE",
-          "surfaces": [
-            "ui"
-          ],
-          "intervention": "person"
+          "user_facing": true,
+          "user_sees": "The customer refund request flow, confirmation, and payout timeline",
+          "execution": "USER_FACING"
         }
       ],
       "demo_line": "Customers can submit a refund request and see clear confirmation and payout timeline without contacting support."
