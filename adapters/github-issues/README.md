@@ -16,3 +16,5 @@ This thin adapter describes how to use the portable **Intent Map** skill (`inten
    - **Initiative Maps (`initiative-map-v1`):** Informational only (`approval.required: false`). Never gate work on an initiative map; each child epic is approved on its own epic map.
 
 The labels `epic-map:proposed` and `epic-map:approved` are kept for backward compatibility with existing issue workflows.
+
+Classify each demo action with `user_facing`: `true` (User-facing) when someone using the product normally would see or experience the result, otherwise `false` (System). Neither label pauses work or requires human approval.

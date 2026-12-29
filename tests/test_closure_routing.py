@@ -40,8 +40,8 @@ class TestClosure(unittest.TestCase):
         self.assertGreaterEqual(cl["y"], layout["grid_bottom"])
         svg = render_svg(self.doc, theme="default")
         self.assertIn('class="closure"', svg)
-        self.assertIn("CHECK (DETERMINISTIC)", svg)
-        self.assertIn("CONFIRM (INTERACTIVE)", svg)
+        self.assertIn("AUTOMATED CHECK", svg)
+        self.assertIn("HUMAN CONFIRMATION", svg)
         self.assertGreater(layout["height"], compute_epic_layout(load_map_file(ROOT / "examples" / "webhook-delivery.json"), load_theme("default"))["height"])
 
     def test_no_closure_means_no_footer(self):

@@ -25,15 +25,15 @@ class TestThemeAndContrast(unittest.TestCase):
             res = resolve_theme(name)
             self.assertTrue(res["ok"], f"{name}: {res['errors']}")
             th = res["theme"]
-            for kind in ("INTERACTIVE", "DETERMINISTIC"):
+            for kind in ("USER_FACING", "SYSTEM"):
                 b = th["colors"]["badges"][kind]
                 self.assertGreaterEqual(contrast_ratio(b["ink"], b["fill"]), 4.5)
                 self.assertGreaterEqual(contrast_ratio(b["selectedInk"], b["selectedFill"]), 4.5)
 
     def test_low_contrast_theme_rejected(self):
         bad = copy.deepcopy(load_theme("default"))
-        bad["colors"]["badges"]["INTERACTIVE"]["ink"] = "#FEF08A"
-        bad["colors"]["badges"]["INTERACTIVE"]["fill"] = "#FEF9C3"
+        bad["colors"]["badges"]["USER_FACING"]["ink"] = "#FEF08A"
+        bad["colors"]["badges"]["USER_FACING"]["fill"] = "#FEF9C3"
         res = check_theme(bad)
         self.assertFalse(res["ok"])
         self.assertTrue(any("contrast" in e for e in res["errors"]))
@@ -46,8 +46,8 @@ class TestDeterministicRender(unittest.TestCase):
         s2 = render_svg(doc, theme="default")
         self.assertEqual(s1, s2)
         self.assertIn("Phase 1", s1)
-        self.assertIn("INTERACTIVE", s1)
-        self.assertIn("DETERMINISTIC", s1)
+        self.assertIn("USER_FACING", s1)
+        self.assertIn("SYSTEM", s1)
 
     def test_html_byte_identical_and_self_contained(self):
         doc = load_map_file(ROOT / "examples" / "webhook-delivery.json")
@@ -96,8 +96,8 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         rows = json.loads(r.stdout)
         by_id = {x["id"]: x["execution"] for x in rows}
-        self.assertEqual(by_id["d4"], "DETERMINISTIC")
-        self.assertEqual(by_id["d1"], "DETERMINISTIC")
+        self.assertEqual(by_id["d4"], "USER_FACING")
+        self.assertEqual(by_id["d1"], "SYSTEM")
 
     def test_cli_derive_and_convert_and_render(self):
         with tempfile.TemporaryDirectory() as tmp:

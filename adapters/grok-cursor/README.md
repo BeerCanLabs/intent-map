@@ -7,3 +7,5 @@ tar -xzf intent-map.tar.gz -C ~/.cursor/skills/intent-map --strip-components=1
 ```
 
 Both Cursor and Grok automatically detect `SKILL.md` via its YAML frontmatter (`name: intent-map`) and run `python3 cli/map.py validate` and `render` with zero external dependencies.
+
+Classify each demo action with `user_facing`: `true` (User-facing) when someone using the product normally would see or experience the result, otherwise `false` (System). Neither label pauses work or requires human approval.

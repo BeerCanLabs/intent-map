@@ -1,6 +1,6 @@
 ---
 name: intent-map
-description: Turn a PRD or conversation into a validated, visual Epic Map (or Initiative Map for 2+ epics) with dependency-bounded Slices, front-loaded Phases, strict DETERMINISTIC vs INTERACTIVE demo classification, and deterministic self-contained HTML/SVG rendering.
+description: Turn a PRD or conversation into a validated, visual Epic Map (or Initiative Map for 2+ epics) with dependency-bounded Slices, front-loaded Phases, User-facing vs System demo classification, and deterministic self-contained HTML/SVG rendering.
 ---
 
 # Intent Map Skill
@@ -15,7 +15,7 @@ Turn a PRD, design doc, or freeform verbal/text conversation into a clear, stake
 - **What** demonstrable chunks prove each outcome as done (**Demos**)
 - **Which** tracks can be built in parallel by independent agent teams (**Slices**, plus an optional post-merge slice)
 - **When** each demo lands (**Phases**, computed by front-loaded ASAP longest-chain scheduling)
-- **How** each demo is verified (**DETERMINISTIC** vs **INTERACTIVE**)
+- **Whether** each demo's result is something people see in normal use (**User-facing**) or happens behind the scenes (**System**)
 
 This skill is **100% portable** across Claude, Gemini, Grok, and Cursor. All validation, derivation, conversion, and rendering run locally via Python 3 standard library only (`python3 cli/map.py ...`, zero external dependencies).
 
@@ -88,26 +88,24 @@ For every Demo, write:
 - `title`: Short, scannable title (ideally 3–6 words)
 - `value_statement`: Plain-language reason this demo matters to the user/client
 - `demo_line`: One-sentence summary of the demo
-- `observable`: Concrete walkthrough of **what you should expect from this demo**. For `INTERACTIVE` demos, explicitly name the **human action** and the **screen / UI surface**.
+- `observable`: Concrete walkthrough of **what you should expect from this demo**. For User-facing demos, name **what a person sees or experiences** and **where** (screen, email, notification, command-line tool, and so on).
 - `sample_output` *(optional, strongly recommended)*: Concrete CLI output, API payload, or step-by-step UI state transcript shown in the detail panel
 - `acceptance_criteria` *(optional)*: Short bulleted list of pass/fail conditions
 - `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
 - Top-level `stories` *(optional)*: the epic's full story/issue list. On `epic-map-v3` maps, whenever this list is present, `validate` enforces story coverage (`cover_stories`) as an **error**: every story in it must appear in at least one demo's `stories[]`.
-- `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (all 6 fields required):
+- `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (`id`, `summary`, `user_facing`, and `execution` are required):
   ```json
   {
     "id": "d1-a1",
-    "summary": "Concrete action description (at least 10 characters)",
-    "driver": "harness-driven",
-    "execution": "DETERMINISTIC",
-    "surfaces": ["api"],
-    "intervention": "none"
+    "summary": "Assert the new shipping-notes field is present on the checkout form",
+    "user_facing": true,
+    "user_sees": "A new Shipping notes field on the checkout form",
+    "execution": "USER_FACING"
   }
   ```
-  - `driver`: `"harness-driven"` | `"human-driven"`
-  - `execution`: `"DETERMINISTIC"` | `"INTERACTIVE"` (must match `core/classify.py`)
-  - `surfaces`: non-empty list from `["api", "config", "ui", "display", "badge", "console", "message"]`
-  - `intervention`: `"none"` | `"person"` (optional booleans: `ambiguous`, `human_eyes`)
+  - `user_facing`: `true` if someone using the product normally would see or experience this result, otherwise `false` (see Step 3).
+  - `user_sees` *(optional, only with `user_facing: true`)*: plain words for what a person can see or experience. The demo tray shows it.
+  - `execution`: `"USER_FACING"` when `user_facing` is `true`, otherwise `"SYSTEM"` (must match `core/classify.py`)
 - `human_steps[]` *(optional)*: Human gates and actions around this demo that are **not** proof of completed work. Each entry is `{ id, kind, when, summary }` plus optional `reason` and `owner`:
   ```json
   {
@@ -124,7 +122,7 @@ For every Demo, write:
   - `reason` *(optional)*: why a person is needed, or what triggers an `if-needed` step. `owner` *(optional)*: a role label such as `"Release approver"`.
   - `skippable` *(optional boolean, default `false`)*: meaningful on `kind: "acceptance"`. A skippable acceptance does not stop the flow. `validate` warns when `skippable: true` is set on another kind.
   - `risk_acknowledged` *(optional, 5-300 characters)*: the risk accepted when an acceptance is skipped. Required when `skippable: true`.
-  - `human_steps[]` **never** changes the demo's `DETERMINISTIC` / `INTERACTIVE` classification.
+  - `human_steps[]` **never** changes the demo's `USER_FACING` / `SYSTEM` classification. Never add an `acceptance` step just because a demo is User-facing.
 
 - `upfront_decisions[]` *(optional, root level)*: Plan-level decisions with no inline dependencies that must be answered before the map is approved. Each entry is `{ id, question }` plus optional `why_needed`, `expected_input`, `options`, `owner`, `status`, `answer`, `code`, and `applies_to`:
   ```json
@@ -150,7 +148,7 @@ For every Demo, write:
 
 - `completed` *(optional boolean, per demo)*: Progress tracking for an **approved** map. Set `"completed": true` on a demo once that demo has been demonstrated as done; the approved map then serves as a visual tracker, drawing a green check on that demo's card. Omit it (or set `false`) while the demo is not done. See "Tracking Demo Completion" below.
 
-**How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the `DETERMINISTIC` / `INTERACTIVE` pill.
+**How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the User-facing / System pill.
 - `when: "before"` steps are **hard stops**. Each demo with one or more of them gets one bold amber stop-gate (pause icon plus `APPROVAL`, `DECISION`, `MANUAL`, or `N STOPS`) on the flow line just before the card: on the incoming arrow for a single dependency, between the join dot and the card for a merge target, or on a short entry stub at the left edge when the demo has no incoming edge (typically Phase 1).
 - A default (`skippable` false or omitted) `acceptance` with `when: "before"` is a hard stop too, drawn as an `ACCEPTANCE` stop-gate.
 - An `acceptance` with `skippable: true` draws **no** stop-gate and no marker, so work flows straight through. It still appears in the demo tray and the **Human Gates & Actions** table with a `Skipped · risk acknowledged` badge and its `risk_acknowledged` note, and the header counts it separately (for example `1 skipped risk`), not as a hard stop.
@@ -162,7 +160,7 @@ An intent map separates four kinds of content. Keep each one in its own place:
 
 1. **Upfront decisions (`upfront_decisions[]`)** are answered *before* the map itself is approved: plan-level coordination, freeze or maintenance windows, fallback or identity policies, and scope boundaries.
 2. **Stop-the-line gates and fallbacks (`human_steps[]`)** happen *during* execution: hard stops (`when: "before"`, such as explicit approval right before an irreversible transfer) and conditional escalations (`when: "if-needed"`, such as an elevated UI-only or sudo fallback).
-3. **Demos (`actions[]`)** are strictly where *completed* work is demonstrated as done, classified `DETERMINISTIC` or `INTERACTIVE`.
+3. **Demos (`actions[]`)** are strictly where *completed* work is demonstrated as done, classified `USER_FACING` or `SYSTEM`.
 4. **Epic closure (`closure.check` + `closure.confirm`)** is the final check and the human sign-off for the whole epic.
 
 **Rule:** never place a plan-level or pre-transfer coordination decision, such as agreeing a freeze window, as a Phase 1 stop-gate on a read-only demo. It must be answered before anyone approves the map, so it belongs in `upfront_decisions[]`.
@@ -174,11 +172,12 @@ An intent map separates four kinds of content. Keep each one in its own place:
 **Rule:** acceptance is the third kind of in-line human moment. A required acceptance pauses the flow at an `ACCEPTANCE` stop-gate until a person signs off. A skippable acceptance lets work continue, but its acknowledged risk stays visible in the tray and table.
 
 ### Human touchpoints: four different things
-Keep these four apart instead of turning every human involvement into an `INTERACTIVE` action:
+Keep these apart. Human involvement does not decide whether a demo is User-facing:
 
 | Touchpoint | Where it goes | Effect on classification |
 |---|---|---|
-| A person verifies **completed** work with their own eyes or in a UI (for example "Open the merchant portal in a browser and confirm recent receipts render correctly") | `actions[]` | Makes the demo `INTERACTIVE` |
+| A result people see or experience in normal use (for example "Recent receipts appear in the merchant portal") | `actions[]` with `user_facing: true` | Makes the demo `USER_FACING` |
+| Work should **pause** until a person accepts a result | `human_steps[]` with `kind: "acceptance"` | None |
 | Final sign-off on the **completed epic** | `closure.confirm` | None on demos |
 | Approval to **start** work, or a human decision during execution | `human_steps[]` with `kind: "approval"` or `"decision"` | None |
 | A plan-level decision that must be settled **before the map is approved** (freeze window, fallback identity policy, scope boundary) | `upfront_decisions[]` | None |
@@ -190,18 +189,40 @@ See `references/breakdown-rules.md` for good vs. bad demo examples.
 
 ---
 
-## Step 3: Classify Execution (`DETERMINISTIC` vs `INTERACTIVE`)
+## Step 3: Classify Each Demo (`USER_FACING` vs `SYSTEM`)
 
-Every Demo is classified strictly from its `actions[]` (`driver`, `surfaces`, `intervention`, `summary`, and optional `ambiguous` / `human_eyes`):
-- **`DETERMINISTIC`** — Every action is machine-verifiable without human eyes: CLI command, exit code, HTTP/API status & JSON payload, schema check, DB/file assertion, automated test suite.
-- **`INTERACTIVE`** — *Any* action involves a browser/UI screen, clicking, typing, visual layout, audio/video, human judgment, or live human-in-the-loop sign-off.
-- **Gray-area tie-breaker:** Whenever an action is ambiguous or could require human eyes, classify it as **`INTERACTIVE`**.
+Ask one question about each action's demonstrated result: **would someone using the product normally see or experience this result?**
 
-Verify your classification with:
+- **User-facing (`USER_FACING`)** — Yes. The result is something a person can see or experience in the normal course of using the product. Example: a new field shows up on a form. A machine can fully test and pass that check, but there is a screen people see during normal use, so it is User-facing.
+- **System (`SYSTEM`)** — No. The result happens behind the scenes. Example: running a SQL query to confirm a schema change occurred. Nobody does that while normally using the product, so it is System.
+
+| User-facing | System |
+|---|---|
+| A new field shows up on a form | A SQL query confirms a schema change occurred |
+| A customer receives a refund confirmation email | An API returns the expected status and payload |
+| An operator sees a new alert on the admin dashboard | A background job retries a failed task |
+| A notification or spoken audio prompt plays for the user | Log inspection shows a record was written |
+| A command-line tool that people normally use prints its report | A test suite passes with exit code 0 |
+
+Rules:
+- **Who counts as a user:** anyone who normally uses that product, including customers, operators, admins, and developers who use a developer tool.
+- **What counts as experience:** screens, email, notifications, audio, video, and command-line tools whose normal users are people.
+- **Proof-only output is System:** a diagnostic query, log inspection, or test output that exists only to prove the work is System.
+- **Classify the result, not the checker.** Who or what runs the check does not matter. An automated test of a new form field is User-facing. A person running a SQL query is System.
+- **Judgment words do not decide it.** Words like review, decide, or approver do not by themselves make a result User-facing.
+- **Any part counts:** a demo is User-facing if any part of its demonstrated result is User-facing.
+- **Tie-breaker:** if you are unsure whether people meet this result in normal use, name who would see it and where. If you can, it is User-facing; if you cannot, it is System.
+
+**Neither label pauses work.** Both kinds can be fully tested and marked done by a machine. Being User-facing never pauses later work and never requires human approval. If a team wants work to pause for a person, record that as an explicit, separate `acceptance` step in `human_steps[]`. **Do not add acceptance gates just because a demo is User-facing.** Final epic closure (`closure`) is unchanged and keeps its original format (see `references/data-contract.md`).
+
+Record the answer on every action with `user_facing` (and `user_sees` for User-facing results), then set the matching `execution`. Verify with:
 ```bash
 python3 cli/map.py classify --file my-epic.json
+python3 cli/map.py classify --summary "Assert the new field shows up on the form" --user-facing yes
 ```
-To classify a single action, `python3 cli/map.py classify --summary "..."` requires `--driver`, `--surfaces`, and `--intervention` to be given explicitly (it exits with an error if any is missing, so an unlabeled action cannot silently pass as `DETERMINISTIC`); `classify --file` reads the labels from each action. Human-judgment cues in a summary (`looks`, `look right`, `review`, `decide`, `approver`, `judge`, `human judgment`) force `INTERACTIVE`. The ambiguous word `form` does not force `INTERACTIVE` by itself; when the labels explicitly say harness-driven, API/config, and none, it produces a warning instead.
+Without `--user-facing`, `classify --summary` only guesses from the wording and warns you to state it explicitly.
+
+**Older maps:** maps saved before v0.7.0 use `INTERACTIVE` / `DETERMINISTIC` with `driver`, `surfaces`, `intervention`, `human_eyes`, and `ambiguous`. They still load and show the new labels. When you revise one, restate each action with `user_facing`.
 
 See `references/classification.md` for the full decision table.
 
@@ -248,7 +269,7 @@ python3 cli/map.py render my-epic.json --format html --theme default --out my-ep
 Useful CLI flags:
 - `--theme default` *(default)* | `paper` | `dark` | `/path/to/custom-theme.json`
 - `--format html` *(interactive click-to-expand, zero external dependencies)* | `svg` *(byte-identical static vector)*
-- `--no-pills` (hide `INTERACTIVE`/`DETERMINISTIC` badges)
+- `--no-pills` (hide User-facing/System badges and their legend)
 - `--no-title` (embed cleanly inside another page)
 - `python3 cli/map.py convert old-v1.yaml --out new-v3.json` (upgrades v1 YAML/JSON or v2 JSON to `epic-map-v3`)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)
@@ -267,7 +288,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
 
 1. **Present & invite targeted feedback.** Show the rendered HTML (and the JSON) to the human stakeholder and explicitly ask for targeted feedback, for example:
    - Should any slice be **split** or **merged**?
-   - Should any demo's **classification** (DETERMINISTIC / INTERACTIVE) change?
+   - Should any demo's **classification** (User-facing / System) change?
    - Are the **dependencies / edges** right (missing, wrong direction, wrong intent)?
    - Should any **value statement**, walkthrough, sample output or acceptance criteria be reworded?
    - Are the **shared contract** entries correct and complete?
@@ -304,13 +325,13 @@ Once an Epic Map is approved (`approval.state: "approved"`), it doubles as a vis
   - A demo cannot have both `completed: true` and `progress` (validation error).
 - **Optional sign-off (`demos[].sign_off`):**
   - Stored alongside `completed: true`: `{ "by": "...", "on_behalf_of"?: "...", "at": "<ISO 8601 date or date-time>", "note"?: "<what was seen>" }`.
-  - When a team uses sign-off, an `INTERACTIVE` demo records who verified it (directly or by proxy, including an agent delegate) and what was observed. In validation, `sign_off` is purely optional (a completed `INTERACTIVE` demo without `sign_off` produces no warning), while `sign_off` without `completed: true` is an error.
+  - `sign_off` is optional for every demo, User-facing or System. It records who looked at the result (directly or by proxy, including an agent delegate) and what was observed. It can be recorded when the demo is completed or later, without clearing completion. A completed demo without `sign_off` produces no warning, while `sign_off` without `completed: true` is an error.
 - **CLI commands:**
   ```bash
-  # Mark a DETERMINISTIC demo done (clears any progress; sign-off optional)
+  # Mark any demo done (clears any progress; sign-off optional)
   python3 cli/map.py complete my-map.json --demo d1
 
-  # Mark an INTERACTIVE demo done (CLI requires --signed-off-by; --at defaults to today UTC)
+  # Optionally record sign-off, now or after the demo is already done (--at defaults to today UTC)
   python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team" --note "Verified in staging"
 
   # Clear completion (also removes sign_off)
@@ -332,4 +353,4 @@ Once an Epic Map is approved (`approval.state: "approved"`), it doubles as a vis
   - Below **Intent** and above **Decisions**, a **Waiting** table lists Demo, Waiting on, Reason, and Since (longest waiting first, entries without `since` last; omitted when nothing is waiting). In HTML, clicking a Waiting row jumps to that demo card, and clicking the header's waiting count jumps to the Waiting list.
   - The HTML detail tray shows the progress state (with waiting on, reason, and fixed date `since`) and `sign_off` summary when present. Dates are always rendered as fixed dates, never relative phrases like "3 days ago".
 - **Integrating external tools:** dashboards, portals, or CI scripts should update progress either by writing `completed`, `progress`, and `sign_off` directly into the `epic-map-v3` JSON (and running `cli/map.py validate`) or by invoking `cli/map.py complete` / `cli/map.py progress`, then re-rendering HTML/SVG with `cli/map.py render`.
-- **No side effects & compatibility:** progress never changes `DETERMINISTIC` / `INTERACTIVE` classification, card geometry, layout, or edge routing. Maps without `progress` or `sign_off` render byte-for-byte identically to v0.5.0.
+- **No side effects & compatibility:** progress never changes `USER_FACING` / `SYSTEM` classification, card geometry, layout, or edge routing.

@@ -1,21 +1,71 @@
-"""Strict DETERMINISTIC vs INTERACTIVE classification for demo actions."""
+"""USER_FACING vs SYSTEM classification for demo actions.
+
+The deciding question is whether someone using the product normally would see or experience
+the result. Who drives the check, and whether a person takes part in it, does not matter.
+"""
 from __future__ import annotations
 
 import re
 
-HARNESS_RULE = (
-    "A harness-driven action is DETERMINISTIC only when it is config-only or API-driven, "
-    "executable end to end with no human intervention, and neither its input nor its output "
-    "is meant for human eyes."
+USER_FACING = "USER_FACING"
+SYSTEM = "SYSTEM"
+EXECUTION_KINDS = (USER_FACING, SYSTEM)
+
+# Values written by maps made before v0.7.0. They are still accepted and shown with the new labels.
+LEGACY_EXECUTION = {"INTERACTIVE": USER_FACING, "DETERMINISTIC": SYSTEM}
+LEGACY_ACTION_FIELDS = ("driver", "surfaces", "intervention", "ambiguous", "human_eyes")
+
+EXECUTION_LABELS = {USER_FACING: "User-facing", SYSTEM: "System"}
+
+USER_FACING_DEFINITION = (
+    "Someone using the product normally would see or experience this result."
 )
-HUMAN_RULE = "A human-driven action is INTERACTIVE."
-UI_RULE = "Any UI interaction is INTERACTIVE, even when a backend check is automatable."
-GRAY_RULE = "Any gray area between DETERMINISTIC and INTERACTIVE is INTERACTIVE."
-EYES_RULE = (
-    "Any step whose input or output is meant for human eyes, including a status badge, "
-    "a rendered refusal message, or a console display, is INTERACTIVE."
+SYSTEM_DEFINITION = (
+    "This result happens behind the scenes; people using the product normally do not see it."
 )
-CLASSIFICATION_RULES = (HARNESS_RULE, HUMAN_RULE, UI_RULE, GRAY_RULE, EYES_RULE)
+NO_PAUSE_NOTE = "Both kinds can be checked automatically, and neither label makes work wait for a person."
+
+USER_FACING_RULE = (
+    "Someone using the product normally would see or experience this result (user_facing: true)."
+)
+SYSTEM_RULE = (
+    "The result happens behind the scenes and is not seen or experienced in normal use of the product "
+    "(user_facing: false)."
+)
+DEMO_RULE = "A demo is USER_FACING when any of its actions is USER_FACING; otherwise it is SYSTEM."
+LEGACY_RULE = (
+    "Recorded with the pre-v0.7.0 classification fields; set user_facing on this action to state it explicitly."
+)
+CLASSIFICATION_RULES = (USER_FACING_RULE, SYSTEM_RULE, DEMO_RULE)
+
+
+def normalize_execution(value: object) -> str | None:
+    """Map a new or legacy execution value to USER_FACING or SYSTEM, or None when unknown."""
+    if not isinstance(value, str):
+        return None
+    if value in EXECUTION_KINDS:
+        return value
+    return LEGACY_EXECUTION.get(value)
+
+
+def execution_label(value: object) -> str:
+    """Plain display label for an execution value."""
+    kind = normalize_execution(value)
+    return EXECUTION_LABELS[kind] if kind else ""
+
+
+def is_legacy_action(action: object) -> bool:
+    """True when an action has no user_facing field and relies on the pre-v0.7.0 fields."""
+    return (
+        isinstance(action, dict)
+        and "user_facing" not in action
+        and any(k in action for k in LEGACY_ACTION_FIELDS)
+    )
+
+
+# --- Pre-v0.7.0 rules, kept only so existing maps keep the classification they were saved with. ---
+HARNESS_RULE = SYSTEM_RULE
+HUMAN_RULE = UI_RULE = GRAY_RULE = EYES_RULE = LEGACY_RULE
 
 HARNESS_SURFACES = {"api", "config"}
 UI_SURFACES = {"ui", "display"}
@@ -51,8 +101,8 @@ def _add(rules: list[str], rule: str) -> None:
         rules.append(rule)
 
 
-def classify_action(action: object) -> tuple[str, list[str]]:
-    """Return (DETERMINISTIC|INTERACTIVE, rules that forced INTERACTIVE).
+def _legacy_classify(action: object) -> tuple[str, list[str]]:
+    """Legacy classification used only for actions saved before v0.7.0.
 
     The tie-breaker is strict: a missing driver, surface, intervention, or summary, an unknown
     surface, or ambiguous=true is a gray area and classifies as INTERACTIVE.
@@ -98,58 +148,115 @@ def classify_action(action: object) -> tuple[str, list[str]]:
     return "DETERMINISTIC", []
 
 
-def demo_execution(actions: object) -> tuple[str, list[str]]:
-    """Return (DETERMINISTIC|INTERACTIVE, combined triggering rules) for a demo's actions.
 
-    A demo is DETERMINISTIC only when every action is DETERMINISTIC. Empty or invalid actions
-    are treated as a gray area (INTERACTIVE).
+def legacy_classify_action(action: object) -> str:
+    """Return the new name for the classification a pre-v0.7.0 action was saved with."""
+    return LEGACY_EXECUTION[_legacy_classify(action)[0]]
+
+
+# --- Fallback inference for an unlabeled summary (classify --summary without --user-facing). ---
+_DIAGNOSTIC_TEXT = re.compile(
+    r"\bsql\b|\b(?:browser|developer|dev)\s+console\b|\bdevtools\b|\bquer(?:y|ies)\b|\blogs?\b|\blog\s+(?:output|entr\w+|lines?)\b|\bunit\s+tests?\b|"
+    r"\btest\s+(?:output|suite|results?)\b|\btests?\s+pass\b|\bexit\s+code\b|\bdatabase\b|\bschema\b|"
+    r"\bpayload\b|\bform[\s-]?(?:data|encoded|payload)\b|\bhttp\b|\bapi\b|\bconfig(?:uration)?\b",
+    re.IGNORECASE,
+)
+_USER_TEXT = re.compile(
+    r"\bscreens?\b|\bpages?\b|\bforms?\b|\bbuttons?\b|\bdashboard\b|\bportal\b|\bbrowser\b|\bui\b|"
+    r"\bweb\s*app\b|\bmobile\b|\bmenus?\b|\bmodal\b|\bdialog\b|\bbadges?\b|\bbanners?\b|\bcharts?\b|"
+    r"\be-?mails?\b|\bnotifications?\b|\bsms\b|\btext\s+message\b|\baudio\b|\bvoice\b|\bspoken\b|"
+    r"\bsound\b|\bvideo\b|\binbox\b|\bon\s+screen\b|\bvisible\b|\bdisplayed\b|\bshows?\s+up\b|"
+    r"\bappears?\s+(?:on|in)\b|\b(?:is|are)\s+shown\b|\bopen\s+the\s+console\b|\bcommand[\s-]line\b|\bterminal\b",
+    re.IGNORECASE,
+)
+_STRONG_USER_TEXT = re.compile(
+    r"\bon\s+(?:a|the|an)\s+(?:[\w-]+\s+){0,2}(?:screen|page|form|dashboard|portal)\b|"
+    r"\bin\s+(?:a|the)\s+(?:browser|ui|app)\b|\bon\s+screen\b|\bform\s+field\b|"
+    r"\b(?:receives?|gets?|sees?|hears?)\s+(?:a|an|the)\s+(?:[\w-]+\s+){0,2}(?:e-?mail|notification|message|alert)\b",
+    re.IGNORECASE,
+)
+_USER_SURFACES = {"ui", "display", "badge", "message"}
+
+
+def infer_user_facing(summary: object, surfaces: object = None) -> bool:
+    """Guess from a summary whether the result is user-facing. Judgment words are ignored."""
+    text = summary if isinstance(summary, str) else ""
+    if isinstance(surfaces, list) and any(isinstance(s, str) and s in _USER_SURFACES for s in surfaces):
+        return True
+    if _STRONG_USER_TEXT.search(text):
+        return True
+    if _DIAGNOSTIC_TEXT.search(text):
+        return False
+    return bool(_USER_TEXT.search(text))
+
+
+def _add(rules: list[str], rule: str) -> None:
+    if rule not in rules:
+        rules.append(rule)
+
+
+def classify_action(action: object) -> tuple[str, list[str]]:
+    """Return (USER_FACING|SYSTEM, rules that made it USER_FACING).
+
+    The explicit user_facing boolean decides. driver, intervention, human_eyes and ambiguous never
+    override it. An action saved with only the pre-v0.7.0 fields keeps its recorded classification.
+    An action with neither is inferred from what its summary describes.
+    """
+    if not isinstance(action, dict):
+        return SYSTEM, []
+    if isinstance(action.get("user_facing"), bool):
+        return (USER_FACING, [USER_FACING_RULE]) if action["user_facing"] else (SYSTEM, [])
+    if is_legacy_action(action) and "execution" in action:
+        kind = legacy_classify_action(action)
+        return (kind, [LEGACY_RULE]) if kind == USER_FACING else (kind, [])
+    if infer_user_facing(action.get("summary"), action.get("surfaces")):
+        return USER_FACING, [USER_FACING_RULE]
+    return SYSTEM, []
+
+
+def demo_execution(actions: object) -> tuple[str, list[str]]:
+    """Return (USER_FACING|SYSTEM, combined reasons) for a demo's actions.
+
+    A demo is USER_FACING when any of its actions is USER_FACING.
     """
     if not isinstance(actions, list) or not actions:
-        return "INTERACTIVE", [GRAY_RULE]
+        return SYSTEM, []
     all_rules: list[str] = []
-    classes: list[str] = []
+    user_facing = False
     for action in actions:
         cls, rules = classify_action(action)
-        classes.append(cls)
-        for r in rules:
-            _add(all_rules, r)
-    if classes and all(c == "DETERMINISTIC" for c in classes):
-        return "DETERMINISTIC", []
-    return "INTERACTIVE", all_rules or [GRAY_RULE]
+        if cls == USER_FACING:
+            user_facing = True
+            for r in rules:
+                _add(all_rules, r)
+    if user_facing:
+        return USER_FACING, all_rules
+    return SYSTEM, []
 
 
-def _explicit_harness_labels(action: dict) -> bool:
-    """True when the labels explicitly say harness-driven, API/config only, no intervention."""
-    surfaces = action.get("surfaces")
-    return (
-        action.get("driver") == "harness-driven"
-        and action.get("intervention") == "none"
-        and isinstance(surfaces, list)
-        and bool(surfaces)
-        and set(surfaces) <= HARNESS_SURFACES
-        and action.get("ambiguous") is not True
-        and action.get("human_eyes") is not True
-    )
+def user_sees_of(actions: object) -> list[str]:
+    """What a person can see or experience in a USER_FACING demo, one entry per USER_FACING action."""
+    out: list[str] = []
+    for action in actions if isinstance(actions, list) else []:
+        if isinstance(action, dict) and classify_action(action)[0] == USER_FACING:
+            seen = action.get("user_sees")
+            text = seen if isinstance(seen, str) and seen.strip() else action.get("summary")
+            if isinstance(text, str) and text.strip():
+                out.append(text.strip())
+    return out
 
 
 def action_warnings(action: object) -> list[str]:
-    """Advisory warnings about an action's summary that do not change its classification.
-
-    An ambiguous keyword such as "form" in a summary whose labels explicitly say
-    harness-driven, API/config, no intervention is reported here instead of forcing INTERACTIVE.
-    """
-    if not isinstance(action, dict) or not _explicit_harness_labels(action):
+    """Advisory warnings about an action's classification that do not change it."""
+    if not isinstance(action, dict):
         return []
     summary = action.get("summary") if isinstance(action.get("summary"), str) else ""
-    found = sorted({m.group(0).lower() for m in _AMBIGUOUS_TEXT.finditer(summary)})
-    if not found:
-        return []
-    words = ", ".join(repr(w) for w in found)
-    return [
-        f"summary contains {words}, which can mean a UI form a person fills in; the labels say "
-        "harness-driven API/config with no intervention. Confirm no person interacts with a form, "
-        "or set human_eyes/ambiguous to true"
-    ]
+    if action.get("user_facing") is False and _STRONG_USER_TEXT.search(summary) and not _DIAGNOSTIC_TEXT.search(summary):
+        return [
+            "user_facing is false, but the summary describes something on a screen or sent to a person. "
+            "If someone using the product normally would see or experience this result, set user_facing to true"
+        ]
+    return []
 
 
 def demo_warnings(demo: object) -> list[str]:

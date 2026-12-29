@@ -1,0 +1,375 @@
+{
+  "kind": "epic-map",
+  "template": "epic-map-v3",
+  "version": 1,
+  "epic": {
+    "id": "epic-104-webhook-delivery",
+    "number": 104,
+    "title": "Reliable Webhook Delivery & Retry System",
+    "outcome": "A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter queue when the endpoint fails, and can replay missed events from a CLI or the delivery log."
+  },
+  "approval": {
+    "required": true,
+    "state": "proposed"
+  },
+  "lanes": [
+    {
+      "id": "slice-1",
+      "name": "Signing & Delivery Worker",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-2",
+      "name": "Dead-Letter Queue & Replay CLI",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-3",
+      "name": "Endpoint Health & Delivery Log UI",
+      "kind": "slice"
+    },
+    {
+      "id": "merge-1",
+      "name": "End-to-End Webhook Verification",
+      "kind": "merge",
+      "span": [
+        1,
+        3
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "phase": 1,
+      "working": "Events are signed and delivered, failed deliveries land in the dead-letter queue, and the delivery log records every attempt."
+    },
+    {
+      "phase": 2,
+      "working": "Operators can replay dead-lettered events, and the endpoint health page shows failing endpoints at a glance."
+    },
+    {
+      "phase": 3,
+      "working": "A full outage-and-recovery run shows delivery, retries, dead-lettering, replay, and the delivery log working together."
+    }
+  ],
+  "demos": [
+    {
+      "id": "d1",
+      "demo": 1,
+      "name": "Sign and deliver an event",
+      "lane_id": "slice-1",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Receivers can trust that every webhook really came from the platform and was not altered in transit.",
+      "demo_line": "Publish an order.paid event and watch the delivery worker POST it to the test receiver with a valid signature header.",
+      "observable": "Run the delivery worker against a local test receiver, publish an order.paid event, and observe the receiver log the POST with an X-Webhook-Signature header that verifies against the endpoint secret.",
+      "sample_output": {
+        "heading": "Receiver log for a signed delivery",
+        "body": "$ webhook-worker --once\n[worker] picked up evt_7f3a (order.paid) for endpoint ep_42\n[receiver] POST /hooks/orders 200 OK\n  X-Webhook-Id: evt_7f3a\n  X-Webhook-Timestamp: 1797696000\n  X-Webhook-Signature: v1=5f2c...9ab1\n[receiver] signature verified (HMAC-SHA256)\n[worker] delivery dlv_1001 marked delivered in 412 ms"
+      },
+      "acceptance_criteria": [
+        "Each delivery carries X-Webhook-Id, X-Webhook-Timestamp and X-Webhook-Signature headers.",
+        "The signature verifies with the endpoint's current secret.",
+        "A successful 2xx response marks the delivery as delivered."
+      ],
+      "actions": [
+        {
+          "id": "d1-a1",
+          "summary": "Publish an order.paid event and run the delivery worker once",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d1-a2",
+          "summary": "Assert the receiver got a POST whose signature verifies and the delivery is marked delivered",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "demo": 2,
+      "name": "Retry failures into dead-letter",
+      "lane_id": "slice-2",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Temporary endpoint outages never silently lose events; failed deliveries are retried and then kept for later replay.",
+      "demo_line": "Point an endpoint at a receiver that returns 500 and watch the worker retry with backoff, then move the event to the dead-letter queue.",
+      "observable": "Configure the test receiver to return HTTP 500, publish an event, and observe the retry schedule in the worker log followed by the event appearing in the dead-letter queue after the final attempt.",
+      "sample_output": {
+        "heading": "Retry schedule and dead-letter entry",
+        "body": "[worker] dlv_1002 attempt 1 -> 500 (retry in 30s)\n[worker] dlv_1002 attempt 2 -> 500 (retry in 2m)\n[worker] dlv_1002 attempt 3 -> 500 (retry in 10m)\n[worker] dlv_1002 attempt 4 -> 500 (retry in 1h)\n[worker] dlv_1002 attempt 5 -> 500 (giving up)\n[dlq] evt_8b10 moved to dead-letter: endpoint ep_43 returned 500 on 5 attempts"
+      },
+      "acceptance_criteria": [
+        "Failed deliveries retry on the documented backoff schedule.",
+        "After the final failed attempt the event is stored in the dead-letter queue with the last error.",
+        "No event is dropped without a delivery record."
+      ],
+      "actions": [
+        {
+          "id": "d2-a1",
+          "summary": "Run the worker against a receiver returning 500 and assert the retry attempts and backoff",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        },
+        {
+          "id": "d2-a2",
+          "summary": "Assert the event is present in the dead-letter queue with its failure reason",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "demo": 3,
+      "name": "Browse the delivery log",
+      "lane_id": "slice-3",
+      "phase": 1,
+      "status": "Planned",
+      "status_tone": "neutral",
+      "value_statement": "Developers can see exactly which events were delivered, retried or failed without digging through server logs.",
+      "demo_line": "Open the Delivery Log page, filter by endpoint, and inspect one delivery's attempts and response codes.",
+      "observable": "In the browser, open the Delivery Log page, choose endpoint ep_43 from the filter, and click a failed delivery to see each attempt with its timestamp, response code and next retry time.",
+      "sample_output": {
+        "heading": "Delivery Log page (endpoint ep_43)",
+        "body": "Delivery Log            Filter: ep_43  [Failed v]\n--------------------------------------------------------------\n dlv_1002  evt_8b10  order.paid     Failed     5 attempts\n dlv_0998  evt_8a02  order.paid     Delivered  1 attempt\n\n dlv_1002 attempts:\n   #1  10:02:11  500  retry 10:02:41\n   #2  10:02:41  500  retry 10:04:41\n   ...\n   #5  11:14:41  500  moved to dead-letter"
+      },
+      "acceptance_criteria": [
+        "The log lists deliveries with status, event type and attempt count.",
+        "Filtering by endpoint and status narrows the list.",
+        "Opening a delivery shows every attempt with response code and timing."
+      ],
+      "actions": [
+        {
+          "id": "d3-a1",
+          "summary": "Open the Delivery Log page in the browser and filter by endpoint and status",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d3-a2",
+          "summary": "Click a failed delivery and read its attempt history on screen",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui"
+          ],
+          "intervention": "person"
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "demo": 4,
+      "name": "Replay dead-lettered events",
+      "lane_id": "slice-2",
+      "phase": 2,
+      "status": "Waiting on Demo 2",
+      "status_tone": "neutral",
+      "value_statement": "After fixing an endpoint, developers can resend every missed event with one command instead of rebuilding payloads by hand.",
+      "demo_line": "Fix the receiver, run the replay CLI for endpoint ep_43, and confirm the dead-lettered events are delivered with fresh signatures.",
+      "observable": "Restore the test receiver to return 200, run `webhook replay --endpoint ep_43 --all`, and check the CLI's exit code and JSON replay report, then confirm through the API that the receiver accepted each replayed delivery with a valid signature.",
+      "sample_output": {
+        "heading": "Replay CLI session",
+        "body": "$ webhook replay --endpoint ep_43 --all\nReplaying 3 dead-lettered events for ep_43...\n  evt_8b10  order.paid       -> 200 delivered (dlv_1010)\n  evt_8b14  order.refunded   -> 200 delivered (dlv_1011)\n  evt_8b19  order.paid       -> 200 delivered (dlv_1012)\nDone: 3 replayed, 0 failed. Dead-letter queue for ep_43 is empty."
+      },
+      "acceptance_criteria": [
+        "Replay resends the original payload with a new timestamp and signature.",
+        "Successfully replayed events leave the dead-letter queue.",
+        "The CLI exits non-zero if any replay fails and reports which events remain."
+      ],
+      "actions": [
+        {
+          "id": "d4-a1",
+          "summary": "Run the replay CLI and assert exit code 0 and an empty dead-letter queue",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    },
+    {
+      "id": "d5",
+      "demo": 5,
+      "name": "Spot unhealthy endpoints",
+      "lane_id": "slice-3",
+      "phase": 2,
+      "status": "Waiting on Demo 3",
+      "status_tone": "neutral",
+      "value_statement": "Teams notice a broken endpoint quickly and can pause or re-enable it without contacting support.",
+      "demo_line": "Open the Endpoint Health page, see ep_43 flagged as failing, and pause deliveries to it.",
+      "observable": "In the browser, open the Endpoint Health page, see ep_43 marked Failing with its recent failure rate, click Pause, and watch the status badge change to Paused.",
+      "sample_output": {
+        "heading": "Endpoint Health page",
+        "body": "Endpoint Health\n--------------------------------------------------\n ep_42  https://shop.example.com/hooks    Healthy   0.0% failed\n ep_43  https://billing.example.net/hooks Failing  83.3% failed   [Pause]\n ep_44  https://crm.example.org/events    Healthy   1.2% failed\n\nAfter clicking Pause on ep_43:\n ep_43  https://billing.example.net/hooks Paused    deliveries held"
+      },
+      "acceptance_criteria": [
+        "Endpoints are listed with a health status and recent failure rate.",
+        "An endpoint exceeding the failure threshold is marked Failing.",
+        "Pausing an endpoint changes its badge to Paused and holds new deliveries."
+      ],
+      "actions": [
+        {
+          "id": "d5-a1",
+          "summary": "Open the Endpoint Health page and check the Failing badge on the broken endpoint",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui",
+            "badge"
+          ],
+          "intervention": "person"
+        },
+        {
+          "id": "d5-a2",
+          "summary": "Click Pause and watch the status badge change to Paused",
+          "driver": "human-driven",
+          "execution": "INTERACTIVE",
+          "surfaces": [
+            "ui",
+            "badge"
+          ],
+          "intervention": "person"
+        }
+      ]
+    },
+    {
+      "id": "d6",
+      "demo": 6,
+      "name": "Verify outage and recovery",
+      "lane_id": "merge-1",
+      "phase": 3,
+      "status": "Waiting on Demos 1, 4 and 5",
+      "status_tone": "neutral",
+      "value_statement": "Customers get every event exactly as promised, even when their endpoint goes down and comes back.",
+      "demo_line": "Run the end-to-end scenario: deliver events, fail the endpoint, watch retries and dead-lettering, recover, replay, and confirm the delivery log matches.",
+      "observable": "Run the end-to-end verification suite, which sends events to a healthy receiver, makes it fail, restores it and replays; then compare the suite's delivery records with the Delivery Log API output.",
+      "sample_output": {
+        "heading": "End-to-end verification suite",
+        "body": "$ webhook-e2e --scenario outage-recovery\n  [1/5] 10 events delivered to healthy endpoint           PASS\n  [2/5] endpoint returns 500: retries follow backoff      PASS\n  [3/5] exhausted events stored in dead-letter queue      PASS\n  [4/5] endpoint restored: replay delivers 4 events       PASS\n  [5/5] delivery log matches suite records (14 delivered) PASS\nRESULT: 5/5 checks passed, 0 events lost"
+      },
+      "acceptance_criteria": [
+        "All events are either delivered or visible in the dead-letter queue; none are lost.",
+        "Replay after recovery delivers every dead-lettered event.",
+        "The delivery log matches the verification suite's records."
+      ],
+      "actions": [
+        {
+          "id": "d6-a1",
+          "summary": "Run the end-to-end outage-and-recovery suite and assert all checks pass with exit code 0",
+          "driver": "harness-driven",
+          "execution": "DETERMINISTIC",
+          "surfaces": [
+            "api"
+          ],
+          "intervention": "none"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "d1",
+      "to": "d6",
+      "label": "Signed delivery",
+      "intent": "End-to-end verification relies on deliveries being signed and recorded exactly as Demo 1 proves."
+    },
+    {
+      "from": "d2",
+      "to": "d4",
+      "label": "Dead-letter entries",
+      "intent": "Replay reads the dead-letter records and failure reasons that Demo 2 creates."
+    },
+    {
+      "from": "d3",
+      "to": "d5",
+      "label": "Delivery records",
+      "intent": "Endpoint health is computed from the delivery attempts shown in the Delivery Log."
+    },
+    {
+      "from": "d4",
+      "to": "d6",
+      "label": "Replay after recovery",
+      "intent": "The recovery step of end-to-end verification uses the replay behavior Demo 4 proves."
+    },
+    {
+      "from": "d5",
+      "to": "d6",
+      "label": "Health status & pause",
+      "intent": "Verification checks that failing and paused endpoints are reported the way Demo 5 shows."
+    }
+  ],
+  "shared_contract": [
+    {
+      "name": "X-Webhook-Signature",
+      "kind": "header",
+      "value_or_signature": "v1=HMAC-SHA256(secret, timestamp + '.' + body)",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-1",
+        "slice-2",
+        "merge-1"
+      ]
+    },
+    {
+      "name": "delivery_attempt",
+      "kind": "schema",
+      "value_or_signature": "{ delivery_id, event_id, endpoint_id, attempt, status_code, attempted_at, next_retry_at }",
+      "owner_slice": "slice-1",
+      "consumers": [
+        "slice-1",
+        "slice-2",
+        "slice-3",
+        "merge-1"
+      ]
+    },
+    {
+      "name": "dead_letter_entry",
+      "kind": "schema",
+      "value_or_signature": "{ event_id, endpoint_id, attempts, last_error, dead_lettered_at }",
+      "owner_slice": "slice-2",
+      "consumers": [
+        "slice-2",
+        "slice-3",
+        "merge-1"
+      ]
+    },
+    {
+      "name": "endpoint_health",
+      "kind": "status",
+      "value_or_signature": "healthy | failing | paused",
+      "owner_slice": "slice-3",
+      "consumers": [
+        "slice-3",
+        "merge-1"
+      ]
+    }
+  ]
+}

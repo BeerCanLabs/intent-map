@@ -134,9 +134,9 @@ class TestNeutralBadges(unittest.TestCase):
         for t in BUILTIN_THEMES:
             c = load_theme(t)["colors"]
             svg = render_svg(_doc("webhook-delivery"), theme=t)
-            pills = re.findall(r'<g class="pill [^"]*" data-pill-kind="(DETERMINISTIC|INTERACTIVE)" style="color: ([^"]+)">(.*?)</g></g>|<g class="pill [^"]*" data-pill-kind="(DETERMINISTIC|INTERACTIVE)".*?</text></g>', svg, re.S)
-            self.assertIn('data-icon="check-box"', svg, t)
-            self.assertIn('data-icon="cursor"', svg, t)
+            pills = re.findall(r'<g class="pill [^"]*" data-pill-kind="(SYSTEM|USER_FACING)" style="color: ([^"]+)">(.*?)</g></g>|<g class="pill [^"]*" data-pill-kind="(SYSTEM|USER_FACING)".*?</text></g>', svg, re.S)
+            self.assertIn('data-icon="gear"', svg, t)
+            self.assertIn('data-icon="eye"', svg, t)
             fills = re.findall(r'<rect class="pill-bg"[^>]*fill="([^"]+)" stroke="([^"]+)"', svg)
             self.assertTrue(fills)
             for fill, stroke in fills:

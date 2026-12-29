@@ -16,10 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.classify import action_warnings, classify_action, demo_execution, demo_warnings
+from core.classify import (
+    LEGACY_RULE, SYSTEM_RULE, action_warnings, classify_action, demo_execution, demo_warnings,
+    execution_label, infer_user_facing, is_legacy_action,
+)
 from core.convert import load_map_file, normalize_epic_map
 from core.derive import derive_epic_schedule, derive_initiative_layers
-from core.classify import demo_execution
 from core.validate import check_map
 from render.html import render_html
 from render.svg import render_svg
@@ -56,11 +58,14 @@ def _cmd_classify(args: argparse.Namespace) -> int:
         rows = []
         for d in doc.get("demos", []):
             ex, rules = demo_execution(d.get("actions"))
+            if not rules and any(is_legacy_action(a) for a in d.get("actions") or []):
+                rules = [LEGACY_RULE]
             rows.append({
                 "id": d["id"],
                 "demo": d.get("demo"),
                 "name": d.get("name"),
                 "execution": ex,
+                "label": execution_label(ex),
                 "rules": rules,
                 "warnings": demo_warnings(d),
             })
@@ -68,7 +73,7 @@ def _cmd_classify(args: argparse.Namespace) -> int:
             print(json.dumps(rows, indent=2))
         else:
             for r in rows:
-                reason = "; ".join(r["rules"]) if r["rules"] else "Harness-driven config/API only"
+                reason = "; ".join(r["rules"]) if r["rules"] else SYSTEM_RULE
                 print(f'Demo {r["demo"]} ({r["id"]}): {r["execution"]} — {reason}')
                 for w in r["warnings"]:
                     print(f"  WARNING: {w}", file=sys.stderr)
@@ -77,33 +82,25 @@ def _cmd_classify(args: argparse.Namespace) -> int:
     if not args.summary:
         print("Provide either --file <map> or --summary <text>", file=sys.stderr)
         return 2
-    missing = [
-        flag for flag, value in (
-            ("--driver", args.driver),
-            ("--surfaces", args.surfaces),
-            ("--intervention", args.intervention),
-        ) if value is None
-    ]
-    if missing:
-        print(
-            "classify --summary needs explicit labels: missing " + ", ".join(missing)
-            + ". Pass --driver (harness-driven|human-driven), --surfaces (comma-separated), "
-            "and --intervention (none|person).",
-            file=sys.stderr,
-        )
-        return 2
-    action = {
-        "driver": args.driver,
-        "surfaces": [s.strip() for s in args.surfaces.split(",") if s.strip()],
-        "intervention": args.intervention,
-        "summary": args.summary,
-    }
+    surfaces = [s.strip() for s in (args.surfaces or "").split(",") if s.strip()]
+    inferred = args.user_facing is None
+    user_facing = infer_user_facing(args.summary, surfaces) if inferred else args.user_facing == "yes"
+    action = {"user_facing": user_facing, "summary": args.summary}
+    if args.user_sees is not None:
+        action["user_sees"] = args.user_sees
     ex, rules = classify_action(action)
     warns = action_warnings(action)
+    if inferred:
+        warns = [
+            "Inferred from the summary only. Pass --user-facing yes|no to state whether someone using the "
+            "product normally would see or experience this result."
+        ] + warns
+    if args.driver is not None or args.intervention is not None:
+        warns.append("--driver and --intervention are legacy flags and do not affect the classification.")
     if args.json:
-        print(json.dumps({"execution": ex, "rules": rules, "warnings": warns}, indent=2))
+        print(json.dumps({"execution": ex, "label": execution_label(ex), "user_facing": user_facing, "rules": rules, "warnings": warns}, indent=2))
     else:
-        print(f"{ex}: {'; '.join(rules) if rules else 'Harness-driven config/API only'}")
+        print(f"{ex}: {'; '.join(rules) if rules else SYSTEM_RULE}")
         for w in warns:
             print(f"WARNING: {w}", file=sys.stderr)
     return 0
@@ -250,16 +247,8 @@ def _cmd_complete(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if not clear and not args.signed_off_by:
-        for d in targets:
-            exec_kind = demo_execution(d.get("actions"))[0]
-            if exec_kind == "INTERACTIVE":
-                print(
-                    f"Error: Demo {d.get('demo')} ({d.get('id')}) is INTERACTIVE and requires --signed-off-by when marking complete.",
-                    file=sys.stderr,
-                )
-                return 1
     before = json.dumps(doc, sort_keys=True)
+    already_done = all(d.get("completed") is True for d in targets)
     for d in targets:
         if clear:
             d.pop("completed", None)
@@ -290,6 +279,8 @@ def _cmd_complete(args: argparse.Namespace) -> int:
     done_n = sum(1 for d in doc.get("demos") or [] if isinstance(d, dict) and d.get("completed") is True)
     total_n = len(doc.get("demos") or [])
     verb = "Cleared completion for" if clear else "Marked completed:"
+    if not clear and already_done and args.signed_off_by is not None:
+        verb = "Recorded sign-off for"
     names = ", ".join(f"Demo {d['demo']} ({d['id']})" for d in targets)
     dest = f" -> {out_path}" if args.out else ""
     print(f"{verb} {names} ({done_n}/{total_n} demos done){dest}")
@@ -395,9 +386,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_cls = sub.add_parser("classify", help="Classify an action or all demos in a map")
     p_cls.add_argument("--file", help="Path to epic map file")
-    p_cls.add_argument("--driver", choices=["harness-driven", "human-driven"], help="Required with --summary: harness-driven or human-driven")
-    p_cls.add_argument("--surfaces", help="Required with --summary: comma-separated surfaces (api,config,ui,display,badge,console,message)")
-    p_cls.add_argument("--intervention", choices=["none", "person"], help="Required with --summary: none or person")
+    p_cls.add_argument("--user-facing", dest="user_facing", choices=["yes", "no"], help="Would someone using the product normally see or experience this result? yes = USER_FACING, no = SYSTEM")
+    p_cls.add_argument("--user-sees", dest="user_sees", help="Optional description of what a person can see or experience")
+    p_cls.add_argument("--driver", choices=["harness-driven", "human-driven"], help="Legacy flag; ignored")
+    p_cls.add_argument("--surfaces", help="Legacy surfaces; ui, display, badge or message hint USER_FACING when --user-facing is omitted")
+    p_cls.add_argument("--intervention", choices=["none", "person"], help="Legacy flag; ignored")
     p_cls.add_argument("--summary", help="Action summary text")
     p_cls.add_argument("--json", action="store_true", help="Output JSON")
     p_cls.set_defaults(func=_cmd_classify)
@@ -416,7 +409,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("file", help="Path to map file")
     p_ren.add_argument("--format", "-f", choices=["html", "svg"], default="html")
     p_ren.add_argument("--theme", "-t", default="default", help="default | paper | dark | path/to/theme.json")
-    p_ren.add_argument("--no-pills", action="store_true", help="Hide INTERACTIVE/DETERMINISTIC pills")
+    p_ren.add_argument("--no-pills", action="store_true", help="Hide User-facing/System pills and their legend")
     p_ren.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
     p_ren.add_argument("--out", "-o", help="Output file path")
     p_ren.set_defaults(func=_cmd_render)
@@ -426,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--demo", action="append", required=True, help="Demo id (d1) or demo number (1); repeat for several demos")
     p_cmp.add_argument("--clear", action="store_true", help="Clear completion for the named demos")
     p_cmp.add_argument("--undo", action="store_true", help="Alias for --clear")
-    p_cmp.add_argument("--signed-off-by", dest="signed_off_by", help="Person, role, or delegate signing off (required for INTERACTIVE demos; optional for DETERMINISTIC)")
+    p_cmp.add_argument("--signed-off-by", dest="signed_off_by", help="Optional person, role, or delegate signing off on any demo; may be added after the demo is completed")
     p_cmp.add_argument("--on-behalf-of", dest="on_behalf_of", help="Stakeholder, team, or role represented by the sign-off")
     p_cmp.add_argument("--at", help="ISO 8601 date or date-time of sign-off (defaults to today's UTC date YYYY-MM-DD)")
     p_cmp.add_argument("--note", help="Brief note of what was observed (single --demo only)")

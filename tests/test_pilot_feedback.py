@@ -58,18 +58,20 @@ class TestStoryCoverageV3(unittest.TestCase):
         self.assertTrue(res["ok"], res["errors"])
 
 
-class TestClassifyCliRequiresLabels(unittest.TestCase):
-    def test_summary_without_labels_fails(self):
-        r = _cli("classify", "--summary", "Check the page looks right to the approver")
-        self.assertEqual(r.returncode, 2)
-        for flag in ("--driver", "--surfaces", "--intervention"):
-            self.assertIn(flag, r.stderr)
+class TestClassifyCli(unittest.TestCase):
+    def test_summary_without_user_facing_is_inferred_with_warning(self):
+        r = _cli("classify", "--summary", "Run a SQL query to confirm the schema change occurred")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("SYSTEM"), r.stdout)
+        self.assertIn("--user-facing", r.stderr)
 
-    def test_summary_missing_one_label_fails(self):
-        r = _cli("classify", "--summary", "POST a form payload and assert 201",
-                 "--driver", "harness-driven", "--surfaces", "api")
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("--intervention", r.stderr)
+    def test_explicit_user_facing(self):
+        r = _cli("classify", "--summary", "Assert the new field shows up on the form", "--user-facing", "yes", "--json")
+        out = json.loads(r.stdout)
+        self.assertEqual(out["execution"], "USER_FACING")
+        self.assertEqual(out["warnings"], [])
+        r = _cli("classify", "--summary", "Assert the new field shows up on the form", "--user-facing", "no", "--json")
+        self.assertEqual(json.loads(r.stdout)["execution"], "SYSTEM")
 
     def test_file_mode_needs_no_labels(self):
         r = _cli("classify", "--file", "examples/webhook-delivery.json")
@@ -77,56 +79,56 @@ class TestClassifyCliRequiresLabels(unittest.TestCase):
 
 
 class TestJudgmentAndKeywordCues(unittest.TestCase):
-    def test_judgment_phrase_is_not_deterministic(self):
-        action = dict(HARNESS_API, summary="Check the page looks right to the approver")
+    def test_harness_driven_form_field_is_user_facing(self):
+        action = dict(HARNESS_API, summary="Assert a new field shows up on the checkout form")
         cls, rules = classify_action(action)
-        self.assertEqual(cls, "INTERACTIVE")
+        self.assertEqual(cls, "USER_FACING")
         self.assertTrue(rules)
+        self.assertEqual(classify_action(dict(action, user_facing=True))[0], "USER_FACING")
         r = _cli("classify", "--summary", action["summary"], "--driver", "harness-driven",
                  "--surfaces", "api", "--intervention", "none")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(r.stdout.startswith("INTERACTIVE"), r.stdout)
+        self.assertTrue(r.stdout.startswith("USER_FACING"), r.stdout)
 
-    def test_review_and_decide_are_judgment(self):
-        for summary in ("Review the migration report for anomalies", "Decide whether the rollout continues"):
+    def test_judgment_words_alone_are_not_user_facing(self):
+        for summary in ("Review the migration report for anomalies", "Decide whether the rollout continues",
+                        "Store the approver id on the ledger record"):
             cls, _ = classify_action(dict(HARNESS_API, summary=summary))
-            self.assertEqual(cls, "INTERACTIVE", summary)
+            self.assertEqual(cls, "SYSTEM", summary)
+            cls, _ = classify_action({"user_facing": False, "summary": summary})
+            self.assertEqual(cls, "SYSTEM", summary)
 
-    def test_lookup_is_not_a_judgment_cue(self):
+    def test_lookup_is_system(self):
         cls, rules = classify_action(dict(HARNESS_API, summary="Lookup the order record by id and assert HTTP 200"))
-        self.assertEqual(cls, "DETERMINISTIC", rules)
+        self.assertEqual(cls, "SYSTEM", rules)
 
-    def test_form_payload_warns_instead_of_forcing_interactive(self):
+    def test_form_payload_is_system(self):
         action = dict(HARNESS_API, summary="POST a form payload and assert 201")
         cls, rules = classify_action(action)
-        self.assertEqual(cls, "DETERMINISTIC", rules)
-        warns = action_warnings(action)
-        self.assertEqual(len(warns), 1)
-        self.assertIn("'form'", warns[0])
+        self.assertEqual(cls, "SYSTEM", rules)
         r = _cli("classify", "--summary", action["summary"], "--driver", "harness-driven",
                  "--surfaces", "api", "--intervention", "none", "--json")
         out = json.loads(r.stdout)
-        self.assertEqual(out["execution"], "DETERMINISTIC")
+        self.assertEqual(out["execution"], "SYSTEM")
         self.assertTrue(out["warnings"])
 
-    def test_form_with_ui_labels_stays_interactive(self):
+    def test_form_with_ui_labels_is_user_facing(self):
         cls, _ = classify_action({"driver": "human-driven", "surfaces": ["ui"], "intervention": "person",
                                   "summary": "Fill in the sign-up form and submit it"})
-        self.assertEqual(cls, "INTERACTIVE")
+        self.assertEqual(cls, "USER_FACING")
 
-    def test_validator_reports_form_warning_without_failing(self):
+    def test_validator_reports_mismatch_warning_without_failing(self):
         doc = copy.deepcopy(load_map_file(ROOT / "examples" / "webhook-delivery.json"))
-        target = next(d for d in doc["demos"] if d["actions"][0]["execution"] == "DETERMINISTIC")
-        target["actions"][0]["summary"] = "POST a form payload and assert 201"
+        target = next(d for d in doc["demos"] if d["actions"][0]["execution"] == "SYSTEM")
+        target["actions"][0]["summary"] = "Check the new banner on the checkout page"
+        self.assertEqual(len(action_warnings(target["actions"][0])), 1)
         res = check_epic_map(doc)
         self.assertTrue(res["ok"], res["errors"])
-        self.assertTrue(any("'form'" in w for w in res["warnings"]), res["warnings"])
+        self.assertTrue(any("user_facing" in w for w in res["warnings"]), res["warnings"])
 
-    def test_strong_ui_cues_still_force_interactive(self):
-        for summary in ("Verify rendered status badge shows green on screen",
-                        "Check the browser console for warning messages"):
-            cls, _ = classify_action(dict(HARNESS_API, summary=summary))
-            self.assertEqual(cls, "INTERACTIVE", summary)
+    def test_on_screen_vs_browser_console(self):
+        self.assertEqual(classify_action(dict(HARNESS_API, summary="Verify rendered status badge shows green on screen"))[0], "USER_FACING")
+        self.assertEqual(classify_action(dict(HARNESS_API, summary="Check the browser console for warning messages"))[0], "SYSTEM")
 
 
 class TestSafeEpicMapLinks(unittest.TestCase):

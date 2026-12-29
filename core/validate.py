@@ -7,7 +7,7 @@ import re
 
 from urllib.parse import urlsplit
 
-from .classify import HARNESS_RULE, classify_action, demo_execution, demo_warnings
+from .classify import SYSTEM_RULE, classify_action, demo_execution, demo_warnings, is_legacy_action, normalize_execution
 from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
 
@@ -158,7 +158,7 @@ def _check_upfront_decisions(data: dict, errors: list[str], warnings: list[str],
 # High-precision cues that an actions[] entry is a pre-work approval gate, coordination step, or
 # human decision instead of proof that the work is done. Advisory only: they never change the
 # classification and never make a map invalid. Phrases are deliberately narrow so genuine
-# verification wording ("approve the rendered layout", "confirm the badge looks right") is not flagged.
+# verification wording ("assert the approval status is stored", "check the badge is shown") is not flagged.
 _GATE_IN_ACTION = re.compile(
     r"\b(?:get|gets|getting|obtain|obtains|seek|seeks|request|requests|await|awaits|wait\s+for|secure|secures)"
     r"\s+(?:the\s+|an?\s+)?(?:(?!(?:assert|asserts|check|checks|verify|verifies|response|result|results|status|and|then)\b)[\w'-]+(?:'s)?\s+){0,3}?(?:explicit\s+|written\s+|formal\s+|final\s+)?approvals?\b"
@@ -270,7 +270,7 @@ def is_skipped_acceptance(step: object) -> bool:
     """A skippable acceptance step does not stop the flow."""
     return isinstance(step, dict) and step.get("kind") == "acceptance" and step.get("skippable") is True
 
-_ACTION_KEYS = {"id", "summary", "driver", "execution", "surfaces", "intervention", "ambiguous", "human_eyes"}
+_ACTION_KEYS = {"id", "summary", "user_facing", "user_sees", "execution", "driver", "surfaces", "intervention", "ambiguous", "human_eyes"}
 _APPROVAL_KEYS = {"required", "state", "approver"}
 _LANE_KEYS = {"id", "kind", "name", "span", "span_label"}
 _PHASE_KEYS = {"phase", "working"}
@@ -583,9 +583,30 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             if aid in seen_actions:
                 errors.append(f"action {aid} is used twice on demo {did}")
             seen_actions.add(aid)
+            if "user_facing" in action:
+                if not isinstance(action["user_facing"], bool):
+                    errors.append(f"action {aid} on demo {did} user_facing must be true or false")
+                    continue
+                summ_a = action.get("summary")
+                if not isinstance(summ_a, str) or not 10 <= len(summ_a) <= 300:
+                    errors.append(f"action {aid} on demo {did} summary must be a string of 10 to 300 characters")
+                if "user_sees" in action:
+                    seen = action["user_sees"]
+                    if not isinstance(seen, str) or not 5 <= len(seen.strip()) or len(seen) > 300:
+                        errors.append(f"action {aid} on demo {did} user_sees must be a string of 5 to 300 characters")
+                    elif action["user_facing"] is False:
+                        errors.append(f"action {aid} on demo {did} has user_sees but user_facing is false; remove user_sees or set user_facing to true")
+            elif not is_legacy_action(action):
+                errors.append(
+                    f"action {aid} on demo {did} needs user_facing: true if someone using the product normally would "
+                    "see or experience this result, otherwise false"
+                )
+                continue
+            elif "user_sees" in action:
+                errors.append(f"action {aid} on demo {did} user_sees requires user_facing: true")
             expected, fired = classify_action(action)
-            if action.get("execution") != expected:
-                why = " ".join(fired) if fired else HARNESS_RULE
+            if normalize_execution(action.get("execution")) != expected:
+                why = " ".join(fired) if fired else SYSTEM_RULE
                 errors.append(
                     f"action {aid} on demo {did} is {expected}, not {action.get('execution')!r}. {why}"
                 )

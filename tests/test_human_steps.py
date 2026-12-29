@@ -34,7 +34,7 @@ def base_map() -> dict:
 
 def det_demo(doc: dict) -> dict:
     for d in doc["demos"]:
-        if demo_execution(d["actions"])[0] == "DETERMINISTIC":
+        if demo_execution(d["actions"])[0] == "SYSTEM":
             return d
     raise AssertionError("example has no deterministic demo")
 
@@ -151,10 +151,10 @@ class TestHumanStepsDoNotClassify(unittest.TestCase):
     def test_deterministic_demo_stays_deterministic(self):
         doc = with_steps()
         d = det_demo(doc)
-        self.assertEqual(demo_execution(d["actions"])[0], "DETERMINISTIC")
+        self.assertEqual(demo_execution(d["actions"])[0], "SYSTEM")
         view = check_map(doc)["view"]
         vd = next(x for x in view["demos"] if x["id"] == d["id"])
-        self.assertEqual(vd["execution"], "DETERMINISTIC")
+        self.assertEqual(vd["execution"], "SYSTEM")
         self.assertEqual(vd["human_steps"], ALL_STEPS)
 
     def test_human_steps_preserved_by_normalize_and_render(self):
@@ -429,7 +429,7 @@ class TestHumanStepsRendering(unittest.TestCase):
         svg = render_svg(load_map_file(EXAMPLE), theme="default")
         self.assertEqual(
             hashlib.sha256(svg.encode("utf-8")).hexdigest(),
-            "5d625b2200b1e21abe43af61c2256f16c77af37b27513b7fab7008b218dda749",
+            "ee0c6de9e795f86fb0ef13d289a572b059f66f82fc1350f8ba40c95d8f8f6ad9",
         )
 
 

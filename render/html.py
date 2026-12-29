@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 from html import escape
-from core.classify import demo_execution
+from core.classify import (
+    NO_PAUSE_NOTE, SYSTEM_DEFINITION, USER_FACING_DEFINITION, classify_action, demo_execution, user_sees_of,
+)
 from render.layout import all_decisions_of, is_skipped_acceptance as _skipped
 from render.svg import render_svg, completion_palette, progress_palette
 from render.layout import (
@@ -95,12 +97,11 @@ _INTERACTIVE_JS = r"""
     (data.demos || []).forEach(function (d) { byId[d.id] = d; });
 
     var meta = derived[demo.id] || {};
-    var execKind = demo.execution || meta.execution || "INTERACTIVE";
-    var execLower = String(execKind).toLowerCase();
-    var reasons = demo.execution_reasons || meta.execution_reasons || [];
-    var reasonText = reasons.length
-      ? reasons.join(" ")
-      : "All actions are harness-driven (config/API) with no human eyes or UI intervention.";
+    var execKind = normExec(meta.execution || demo.execution);
+    var execLower = execKind === "SYSTEM" ? "system" : "user-facing";
+    var execLabel = execName(execKind);
+    var actionKinds = meta.action_kinds || [];
+    var userSees = meta.user_sees || [];
     var statusHtml = demo.status
       ? '<span class="html-pill neutral">' + esc(demo.status) + '</span>'
       : "";
@@ -178,8 +179,8 @@ _INTERACTIVE_JS = r"""
     if (humanSteps.length) {
       var kindLabel = { "approval": "Approval", "decision": "Decision", "manual-action": "Manual action", "acceptance": "Acceptance" };
       var whenLabel = { "before": "Hard stop \u00b7 Before", "if-needed": "If needed" };
-      var verifyItems = (demo.actions || []).map(function (a) {
-        return '<li><span class="hs-badge hs-exec">' + esc(a.execution || "") + '</span> ' + esc(a.summary) + '</li>';
+      var verifyItems = (demo.actions || []).map(function (a, i) {
+        return '<li><span class="hs-badge hs-exec">' + esc(execName(normExec(actionKinds[i] || a.execution))) + '</span> ' + esc(a.summary) + '</li>';
       }).join("");
       var stepItems = humanSteps.map(function (h) {
         var k = String(h.kind || "");
@@ -211,7 +212,7 @@ _INTERACTIVE_JS = r"""
           '<h2 class="detail-title" id="detail-title">' + esc(demo.name) + '</h2>' +
         '</div>' +
         '<div class="detail-badges">' +
-          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execKind) + '</span></span>' +
+          '<span class="html-pill exec-pill ' + esc(execLower) + '">' + execIcon(execKind) + '<span>' + esc(execLabel) + '</span></span>' +
           doneHtml +
           progressPillHtml + /*v060-only*/
           statusHtml +
@@ -226,16 +227,17 @@ _INTERACTIVE_JS = r"""
           '<p>' + esc(demo.value_statement || demo.demo_line) + '</p>' +
           '<h3>What you should expect from this demo</h3>' +
           '<p>' + esc(demo.observable) + '</p>' +
-          '<h3>Execution Classification</h3>' +
-          '<p><strong>' + esc(execKind) + '</strong> — ' + esc(reasonText) + '</p>' +
-                    (execKind === "DETERMINISTIC"
-            ? '<p class="exec-note">Machine-verifiable: it passes or fails on its own, so no human approval is needed to count it as done.</p>'
-            : '<div class="exec-note"><p>Your part (interactive, needs you):</p><ul class="detail-list">' +
-              (demo.actions || []).filter(function (a) { return a.execution === "INTERACTIVE"; }).map(function (a) {
-                var s = String(a.summary || "");
-                return '<li>You will ' + esc(s.charAt(0).toLowerCase() + s.slice(1)) + '</li>';
-              }).join("") +
-              '</ul><p>The demo counts as done only after you complete these steps.</p></div>') +
+          '<h3>Demo Type</h3>' +
+          (execKind === "SYSTEM"
+            ? '<p><strong>System</strong> — This result happens behind the scenes; people using the product normally do not see it.</p>' +
+              '<p class="exec-note">It is shown through checks such as a query, a log, or a test, and can be marked done automatically.</p>'
+            : '<p><strong>User-facing</strong> — Someone using the product normally would see or experience this result.</p>' +
+              '<div class="exec-note"><p>What a person can see:</p><ul class="detail-list">' +
+              userSees.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") +
+              '</ul><p>Being User-facing does not make work wait for anyone to look at this. It can be checked and marked done automatically, and later work keeps moving.</p>' +
+              (humanSteps.some(function (h) { return h.kind === "acceptance" && h.skippable !== true; })
+                ? '<p>This demo also has a separate acceptance gate, listed under Human gates &amp; actions.</p>' : '') +
+              '</div>') +
         '</div>' +
         '<div>' + sampleHtml + criteriaHtml + humanHtml + edgesHtml + '</div>' +
       '</div>';
@@ -313,14 +315,21 @@ _INTERACTIVE_JS = r"""
       '</div>';
   }
 
+  function normExec(kind) {
+    return (kind === "SYSTEM" || kind === "DETERMINISTIC") ? "SYSTEM" : "USER_FACING";
+  }
+
+  function execName(kind) {
+    return kind === "SYSTEM" ? "System" : "User-facing";
+  }
+
   function execIcon(kind) {
-    if (kind === "DETERMINISTIC") {
-      return '<svg class="pill-icon" data-icon="check-box" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
-        '<rect x="0.8" y="0.8" width="9.4" height="9.4" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
-        '<path d="M 3.0 5.7 L 4.8 7.5 L 8.1 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    if (kind === "SYSTEM") {
+      return '<svg class="pill-icon" data-icon="gear" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+        '<circle cx="5.5" cy="5.5" r="4.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-dasharray="1.6 1.62"/><circle cx="5.5" cy="5.5" r="3.0" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5.5" cy="5.5" r="0.9" fill="currentColor"/></svg>';
     }
-    return '<svg class="pill-icon" data-icon="cursor" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
-      '<path d="M 2.2 0.8 L 2.2 9.6 L 4.5 7.4 L 6.1 10.4 L 7.7 9.6 L 6.1 6.7 L 9.2 6.5 Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/></svg>';
+    return '<svg class="pill-icon" data-icon="eye" viewBox="0 0 11 11" width="11" height="11" aria-hidden="true" focusable="false">' +
+      '<path d="M 0.6 5.5 C 1.9 3.2 3.6 2.1 5.5 2.1 C 7.4 2.1 9.1 3.2 10.4 5.5 C 9.1 7.8 7.4 8.9 5.5 8.9 C 3.6 8.9 1.9 7.8 0.6 5.5 Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="5.5" cy="5.5" r="1.6" fill="currentColor"/></svg>';
   }
 
   function selectCard(cardEl) {
@@ -467,10 +476,9 @@ def _enrich_doc(doc: dict) -> dict:
     out = json.loads(json.dumps(doc))
     if out.get("kind", "epic-map") == "epic-map":
         for d in out.get("demos") or []:
-            if "execution" not in d or "execution_reasons" not in d:
-                ex, reasons = demo_execution(d.get("actions"))
-                d["execution"] = ex
-                d["execution_reasons"] = reasons
+            ex, reasons = demo_execution(d.get("actions"))
+            d["execution"] = ex
+            d["execution_reasons"] = reasons
     return out
 
 
@@ -503,7 +511,7 @@ def render_html(
     has_v060 = has_progress or has_sign_off
     js_code = _INTERACTIVE_JS
     if not has_v060:
-        # Maps without progress or sign_off keep byte-identical v0.5.0 HTML.
+        # Maps without progress or sign_off omit the progress and sign-off lines.
         js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v060-only" not in line)
     if not (show_done or has_v060):
         # Maps with no completed demos or progress keep byte-identical HTML: drop the completion-only lines.
@@ -558,8 +566,8 @@ def render_html(
         ref = f'#{ep["number"]} ' if ep.get("number") is not None else ""
         page_title = f'Intent Map · Epic Map {ref}— {ep["title"]}'
 
-    int_b = colors["badges"]["INTERACTIVE"]
-    det_b = colors["badges"]["DETERMINISTIC"]
+    int_b = colors["badges"]["USER_FACING"]
+    det_b = colors["badges"]["SYSTEM"]
 
     from render.layout import map_heading
     heading_title, heading_sub = map_heading(enriched)
@@ -567,8 +575,9 @@ def render_html(
     if kind == "epic-map" and show_pills:
         legend_html = (
             '<ul class="legend-inline sr-only" aria-label="Demo type legend">'
-            '<li>INTERACTIVE: a person takes part or checks the result with their own eyes.</li>'
-            '<li>DETERMINISTIC: verified automatically by commands, tests or checks.</li>'
+            f'<li>User-facing: {escape(USER_FACING_DEFINITION)}</li>'
+            f'<li>System: {escape(SYSTEM_DEFINITION)}</li>'
+            f'<li>{escape(NO_PAUSE_NOTE)}</li>'
             '</ul>'
         )
 
@@ -580,6 +589,8 @@ def render_html(
                 derived_map[d["id"]] = {
                     "execution": d.get("execution"),
                     "execution_reasons": d.get("execution_reasons") or [],
+                    "action_kinds": [classify_action(a)[0] for a in d.get("actions") or []],
+                    "user_sees": user_sees_of(d.get("actions")),
                 }
     derived_json = json.dumps(derived_map, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
 
@@ -802,7 +813,7 @@ def render_html(
                 '<section class="contract-section human-steps-section" id="human-gates" aria-labelledby="human-steps-title">'
                 '<h2 id="human-steps-title">Human Gates &amp; Actions</h2>'
                 '<p class="human-steps-intro">Approvals, decisions and manual steps that people handle around a demo. '
-                'They are not part of the demo itself and do not change its DETERMINISTIC or INTERACTIVE classification.</p>'
+                'They are not part of the demo itself and do not change its User-facing or System label.</p>'
                 '<div class="table-wrap"><table class="contract-table human-steps-table">'
                 '<caption class="sr-only">Human approvals, decisions and manual actions, with the demo each belongs to, when it is needed, and who handles it.</caption>'
                 '<thead><tr><th scope="col">Demo</th><th scope="col">Kind</th><th scope="col">When</th><th scope="col">Needed</th><th scope="col">Owner</th></tr></thead>'
@@ -1033,8 +1044,8 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   letter-spacing: 0.3px;
   border: 1px solid transparent;
 }}
-.html-pill.interactive,
-.html-pill.deterministic,
+.html-pill.user-facing,
+.html-pill.system,
 .html-pill.exec-pill {{
   background: var(--surface-subtle);
   color: var(--text);

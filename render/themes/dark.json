@@ -38,7 +38,7 @@
       "mergeBarOpacity": 0.15
     },
     "badges": {
-      "INTERACTIVE": {
+      "USER_FACING": {
         "fill": "#FEF3C7",
         "ink": "#92400E",
         "border": "#F59E0B",
@@ -49,7 +49,7 @@
         "selectedDot": "#FEF3C7",
         "icon": "eye"
       },
-      "DETERMINISTIC": {
+      "SYSTEM": {
         "fill": "#DBEAFE",
         "ink": "#1E40AF",
         "border": "#3B82F6",
