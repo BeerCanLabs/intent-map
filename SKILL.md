@@ -275,6 +275,13 @@ See `references/classification.md` for the full decision table.
    - **Obstacles:** A merge line never enters another *feeding* slice's band (only its own source slice), never crosses any card (including its own source card and intermediate cards inside a multi-phase post-merge lane), and never crosses the post-merge lane's label text. In a multi-phase post-merge lane, the join dot sits just left of its target card inside the lane rather than strictly on the outer lane perimeter; lines may travel through empty lane margin to reach it without touching cards or labels.
 6. **Front-Loaded Phases (ASAP):** Every demo sits in `phase = 1` if it has no incoming edges, or `phase = 1 + max(dep.phase)` otherwise. Never leave idle gaps. Number demos `1..N` in strict phase order (`(phase, lane_index, id)`).
 
+7. **Parallel Demos Must Prove Independence (v0.9.0):** Demos that share a lane and a phase are stacked in parallel in the same cell of that lane's row. A stack with no arrows silently claims those demos are independent, so each demo in a stack of 2 or more must either have a dependency arrow to another demo in the same stack or carry a one-line `independent_because` saying why it can be shown without the others finished. On a newly authored map (`"handoff": "v1"`) `validate` refuses the map when a stacked demo has neither. Maps without the marker only get a warning that names the demos.
+   - If one demo needs another finished before it can be shown, add the dependency edge and run `derive`; the dependent demo moves to a later phase and the stack goes away.
+   - A good reason explains why the result can be shown on its own, for example: `"Reads only the branch calendar fixture; the deadline demo writes nothing this demo reads."` It may mention shared files or possible merge conflicts, which are coordination concerns, not demo dependencies.
+   - Rejected: empty or whitespace-only text, more than one line, more than 240 characters, placeholders such as `TBD`, `N/A`, `independent`, or `<reason>`, fewer than 15 characters or 3 words, and a copy of the demo's name or `demo_line`. A malformed reason is an error on every map.
+   - Demos in the same phase but in different lanes are not a stack: slices stay independent of each other through the Shared Contract. A demo alone in its cell needs no reason; one may be recorded and is shown anyway.
+   - Reviewers see the reason in the demo's detail tray under **Independent because**. Cards, layout, and routing do not change.
+
 Compute phases and demo numbers automatically:
 ```bash
 python3 cli/map.py derive my-epic.json --out my-epic.json

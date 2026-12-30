@@ -311,6 +311,12 @@
             "minLength": 10,
             "maxLength": 1200
           },
+          "independent_because": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "description": "One line saying why this demo can be shown without the other demos stacked in parallel with it (same lane and phase) finished. Required on maps with handoff: \"v1\" for every demo in a parallel stack that has no dependency arrow to another demo in that stack. Empty, whitespace-only, multi-line, and placeholder values are rejected."
+          },
           "sample_output": {
             "type": "object",
             "additionalProperties": false,

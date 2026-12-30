@@ -74,8 +74,9 @@ Another AI that reads only an approved map should know what the end result looks
 2. **Carries full shared contracts** inline in `schema` (JSON, YAML, SQL, protobuf, or other text) or by link in `schema_url`. The table keeps a short summary.
 3. **Defines terms and edge cases** in `defined_terms` and `edge_cases`, shown below **Decisions**.
 4. **Passes a cold-read check before approval.** A fresh agent reads only the map and lists what it would have to guess about the end result. The author resolves each guess in the map, turns it into a decision, or leaves it to the builder with a reason. The check is tied to the map `version` it covered. See `references/cold-read.md`.
+5. **Proves parallel demos are independent (v0.9.0).** When two or more demos are stacked in parallel in the same lane and phase, each needs a dependency arrow to another demo in that stack or a one-line `independent_because` saying why it can be shown without the others finished. A marked map missing both is refused; older maps get a warning. The reason appears in the demo's detail tray.
 
-Maps made before v0.8.0 have no marker and keep working unchanged. `examples/complete-handoff.json` shows all four.
+Maps made before v0.8.0 have no marker and keep working unchanged. `examples/complete-handoff.json` shows the handoff fields.
 
 ---
 

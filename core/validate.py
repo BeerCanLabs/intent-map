@@ -10,7 +10,8 @@ from urllib.parse import urlsplit
 from .classify import SYSTEM_RULE, classify_action, demo_execution, demo_warnings, is_legacy_action, normalize_execution
 from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
-from .handoff import HANDOFF_MARKER, check_contract_detail, check_handoff
+from .handoff import HANDOFF_MARKER, check_contract_detail, check_handoff, is_marked
+from .independence import check_independence
 
 _SLUG = re.compile(r"\A[a-z][a-z0-9-]{0,48}\Z")
 _STORY = re.compile(r"\A(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+|[A-Z][A-Z0-9]*[0-9]+(?:\.[0-9]+)*)\Z")
@@ -26,6 +27,7 @@ _DEMO_KEYS = {
     "id", "demo", "name", "lane_id", "phase", "value_statement", "demo_line",
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
     "stories", "actions", "human_steps", "completed", "progress", "sign_off",
+    "independent_because",
 }
 _HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged", "expected_input", "depends_on"}
 _PROGRESS_KEYS = {"state", "waiting_on", "reason", "since"}
@@ -815,6 +817,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                             errors.append(f"shared_contract {cname!r} consumer {c!r} is not a known lane")
 
     check_handoff(data, errors, warnings, set(demo_by_id), is_valid_iso_date_or_datetime)
+    check_independence(data, errors, warnings, is_marked(data))
 
     # Breakdown advisory: parallel slices are coupled by the Shared Contract, not by edges.
     _slice_ids = [l.get("id") for l in lanes if isinstance(l, dict) and l.get("kind") == "slice"]

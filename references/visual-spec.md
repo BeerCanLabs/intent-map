@@ -83,3 +83,7 @@ Header & below-the-map sections:
 - **Cold-read check** renders last, with the version covered, date, reader, and each guess's location, question, and resolution.
 - **Narrow standalone SVGs:** when a map is narrower than the tables below it, the canvas widens so those tables are not clipped. The map drawing itself keeps its size and position.
 - None of these change card size, layout, or arrow routing. All text from the data is escaped.
+
+## Independence Reasons (v0.9.0)
+- When a demo has `independent_because`, its HTML detail tray shows an **Independent because** block above the sample output. The text is escaped.
+- Nothing is drawn on the cards, so card size, layout, and routing are unchanged. Maps with no `independent_because` produce byte-identical HTML and SVG.

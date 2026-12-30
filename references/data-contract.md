@@ -25,6 +25,7 @@ Each action is `{ id, summary, user_facing, user_sees?, execution }`:
 ## What `epic-map-v3` Adds Over `v2`
 - `demos[].value_statement` (required plain-language user value)
 - `demos[].sample_output` (concrete example of the end result; required on maps with `"handoff": "v1"`)
+- `demos[].independent_because` (v0.9.0; optional one-line reason, 15 to 240 characters, why the demo can be shown without the other demos stacked with it in the same lane and phase finished)
 - `demos[].acceptance_criteria` (optional string list)
 - `demos[].status` & `status_tone` (optional status pill in detail panel)
 - `epic.repo` & `initiative_ref` (optional links back to repo / initiative)
@@ -154,3 +155,13 @@ Screen-walkthrough example:
 - `resolution_kind`: `resolved`, `decision` (requires `decision`, an `upfront_decisions` id or code), or `left_to_builder` (requires `resolution` giving the reason).
 - On a marked approved map, a missing or stale `cold_read` or any unresolved guess is an error. On a marked proposed map these are warnings.
 - Unknown fields are rejected. See `references/cold-read.md`.
+
+## Parallel-Demo Independence (v0.9.0)
+- `demos[].independent_because`: a one-line string of 15 to 240 characters. It says why this demo can be shown without the other demos in its parallel stack finished. It may note shared files or merge conflicts, which are not demo dependencies.
+- A parallel stack is a `(lane_id, phase)` cell holding 2 or more demos, the same grouping the layout uses to stack cards vertically.
+- Each demo in a stack is covered when it has a valid `independent_because`, or when an edge joins it to another demo in the same cell.
+- Marked maps (`"handoff": "v1"`): an uncovered demo is an error. Unmarked maps: uncovered demos are named in one warning per stack.
+- A present but malformed reason is an error on every map: not a string, empty or whitespace-only, containing a line break or control character, longer than 240 characters, a placeholder (`TBD`, `N/A`, `independent`, `<reason>`, and similar), shorter than 15 characters or 3 words, or identical to the demo's `name` or `demo_line`.
+- A reason on a demo that is not in a stack is allowed and shown.
+- The HTML detail tray shows the reason under **Independent because**. Standalone SVG, card size, layout, and routing are unchanged. Maps without any reason render byte for byte as before.
+- `derive`, `convert`, and the HTML round-trip preserve the field.

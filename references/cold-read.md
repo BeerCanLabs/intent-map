@@ -62,6 +62,7 @@ List every place where you would have to guess what the END RESULT should be. Lo
 - an acceptance criterion that only restates a decision instead of describing a checkable result
 - a shared contract that is only a summary when a builder would need the full schema
 - two parts of the map that contradict each other
+- demos stacked in parallel in the same lane and phase whose independent_because does not say why each can be shown without the others finished
 
 Do NOT list implementation choices the builder is free to make, such as libraries, internal code structure, algorithms, or storage, unless the map itself makes them part of the result.
 

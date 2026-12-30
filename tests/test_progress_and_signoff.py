@@ -49,7 +49,8 @@ class TestValidationProgressAndSignOff(unittest.TestCase):
         doc = json.loads(EXAMPLE_PROGRESS.read_text(encoding="utf-8"))
         res = check_map(doc)
         self.assertTrue(res["ok"], f"Errors: {res['errors']}")
-        self.assertEqual(res["warnings"], [], f"Unexpected warnings: {res['warnings']}")
+        # v0.9.0: Demos 5 and 6 stack in parallel in the post-merge slice, so this unmarked map gets the independence advisory.
+        self.assertEqual([w for w in res["warnings"] if "independent_because" not in w], [], f"Unexpected warnings: {res['warnings']}")
 
     def test_iso_date_validation(self):
         for good in ("2026-12-28", "2026-01-01", "2026-12-28T15:30:00Z", "2026-12-28T15:30:00-07:00", "2026-12-28T09:05"):
