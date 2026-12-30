@@ -1137,8 +1137,6 @@ button:focus-visible {{
   padding: 24px 24px 32px;
   box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
 }}
-body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
-@media (max-width: 760px) {{ body.tray-open .page-shell {{ margin-right: 0; }} }}
 .detail-panel[hidden] {{ display: none; }}
 .exec-note {{ font-weight: 600; border-left: 3px solid var(--border); padding-left: 10px; }}
 .detail-header {{
