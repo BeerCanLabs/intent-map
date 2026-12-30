@@ -142,6 +142,11 @@ _INTERACTIVE_JS = r"""
       signOffBlockHtml = '<div class="signoff-callout"><strong>Signed off by ' + esc(who) + ', ' + esc(fmtIsoDate(so.at)) + '</strong>' + (so.note ? '<div class="callout-meta">' + esc(so.note) + '</div>' : '') + '</div>'; /*v060-only*/
     } /*v060-only*/
 
+    var independentHtml = ""; /*v090-only*/
+    if (typeof demo.independent_because === "string" && demo.independent_because.trim()) { /*v090-only*/
+      independentHtml = '<div class="detail-block detail-independent"><h3>Independent because</h3>' + /*v090-only*/
+        '<p>' + esc(demo.independent_because.trim()) + '</p></div>'; /*v090-only*/
+    } /*v090-only*/
     var sampleHtml = "";
     if (demo.sample_output) {
       var sHead = typeof demo.sample_output === "object" ? (demo.sample_output.heading || "Sample Output") : "Sample Output";
@@ -149,6 +154,7 @@ _INTERACTIVE_JS = r"""
       sampleHtml = '<div class="detail-block"><h3>' + esc(sHead) + '</h3>' +
         '<pre class="sample-output">' + esc(sBody) + '</pre></div>';
     }
+    sampleHtml = independentHtml + sampleHtml; /*v090-only*/
 
     var criteriaHtml = "";
     if (demo.acceptance_criteria && demo.acceptance_criteria.length) {
@@ -623,6 +629,12 @@ def render_html(
     js_code = _INTERACTIVE_JS
     if not any(e.get("applies_to") for e in edge_cases_of(doc)):
         js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v080-only" not in line)
+    if not any(
+        isinstance(d, dict) and isinstance(d.get("independent_because"), str) and d["independent_because"].strip()
+        for d in (doc.get("demos") or [])
+    ):
+        # Maps without independence reasons keep byte-identical HTML: drop the v0.9.0-only lines.
+        js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v090-only" not in line)
     if not has_v060:
         # Maps without progress or sign_off omit the progress and sign-off lines.
         js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v060-only" not in line)

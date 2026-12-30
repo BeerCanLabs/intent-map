@@ -48,6 +48,7 @@ Example, from a fictional payment-service cutover:
 - `actions[]`: Concrete list of action objects: `{ id, summary, user_facing, user_sees?, execution }` (`user_facing`: boolean; `user_sees`: what a person sees, only when `user_facing` is true; `execution`: `USER_FACING` | `SYSTEM`). See `references/classification.md`.
 - `sample_output` (required on new maps marked `"handoff": "v1"`): a concrete example of the end result, such as example data, a record, a manifest, or a step-by-step screen walkthrough. Empty and placeholder values are rejected.
 - Recommended: `acceptance_criteria[]` that describe the checkable result rather than restate a decision.
+- `independent_because` (required on new maps marked `"handoff": "v1"` for each demo stacked in parallel with another demo in the same lane and phase, unless a dependency arrow joins them): one line, 15 to 240 characters, saying why this demo can be shown without the others in the stack finished. See section 4d.
 - Optional: `human_steps[]`, a list of `{ id, kind, when, summary, reason?, owner? }` entries for approvals, decisions and manual actions around the demo (see section 2b). `id`s must be unique within the demo.
 
 ## 4. Behavioral Edges & Shared Contracts
@@ -70,6 +71,16 @@ Example, from a fictional payment-service cutover:
 - If you are tempted to draw a waterfall / Gantt-chart staircase (Slice 1 in Phase 1 → Slice 2 in Phase 2 → Slice 3 in Phase 3 …), **stop**: either those demos belong in one slice, or define the Shared Contract so each slice can build and demo independently in Phase 1 against fixtures/stubs, then converge in a **post-merge slice**.
 - Consolidating slices must never turn independent slices into a sequence: 2–5 consolidated slices still each start in Phase 1.
 - **Merge integration rule:** While parallel slices build independently against the Shared Contract, Merge cutover/verification demos MUST carry explicit dependency edges from every slice they integrate (an orphan slice with no path to Merge is a hard validation error), and `span_label` must accurately match the actual incoming slice dependencies.
+
+## 4d. Parallel Demos in the Same Lane and Phase (v0.9.0)
+- A **parallel stack** is a `(lane, phase)` cell with 2 or more demos. They are drawn stacked vertically in that lane's row and phase column.
+- Each demo in a stack must either have a dependency arrow to or from another demo in the same stack, or declare `independent_because`: one line saying why it can be shown without the other demos in the stack finished.
+- Because phases are front-loaded from the edges, an arrow between two demos puts the dependent demo in a later phase, so after `derive` the two are no longer stacked. In practice a stack is resolved either by adding the missing dependency or by giving each demo its reason.
+- If a demo needs another demo in its stack finished before it can be shown, add the edge. Do not write a reason that hides a real dependency.
+- Shared files, shared modules, or possible merge conflicts do not make one demo depend on another; a reason may say so.
+- Demos in the same phase in different lanes are not a stack. Slices remain independent of each other and coordinate through the Shared Contract.
+- On maps with `"handoff": "v1"`, a stacked demo with neither an arrow nor a valid reason is a validation error. On maps without the marker it is a warning naming the uncovered demos.
+- A malformed `independent_because` (not a string, empty, whitespace-only, multi-line, over 240 characters, a placeholder, too short, or a copy of the demo's name or `demo_line`) is an error on every map.
 
 ## 5. Revision Loop Checklist (mandatory)
 Present every rendered map to the human stakeholder and invite targeted feedback. For each round of feedback:
@@ -128,4 +139,5 @@ A dependency edge is only for a demo that cannot be shown until another demo in 
 - [ ] The post-merge slice holds only demos that need several slices finished.
 - [ ] One cohesive outcome is one Epic Map.
 - [ ] A new Epic Map carries `"handoff": "v1"` and every demo has a concrete `sample_output`.
+- [ ] Every demo stacked in parallel with another in the same lane and phase has a dependency arrow within the stack or a one-line `independent_because`.
 - [ ] Ambiguous terms are in `defined_terms[]` and boundary, exclusion, and partial-match cases are in `edge_cases[]`.
