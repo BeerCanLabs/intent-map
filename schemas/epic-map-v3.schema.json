@@ -27,6 +27,10 @@
       "type": "integer",
       "minimum": 1
     },
+    "handoff": {
+      "const": "v1",
+      "description": "Marker for a newly authored map (v0.8.0 and later). Every new map must carry it. When present, every demo needs a concrete sample_output and an approved map needs a current, fully resolved cold_read. Maps without it are existing maps and keep the earlier rules."
+    },
     "epic": {
       "type": "object",
       "additionalProperties": false,
@@ -323,9 +327,10 @@
               "body": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 6000
+                "maxLength": 20000
               }
-            }
+            },
+            "description": "A concrete example of this demo's end result: example data, a record, a manifest, or a step-by-step walkthrough of what appears on screen. Required on maps with handoff: \"v1\", where empty, whitespace-only, and placeholder values are rejected."
           },
           "acceptance_criteria": {
             "type": "array",
@@ -333,7 +338,8 @@
               "type": "string",
               "minLength": 5,
               "maxLength": 300
-            }
+            },
+            "description": "Pass/fail conditions that describe the checkable result. Do not merely restate a decision."
           },
           "status": {
             "type": "string",
@@ -706,7 +712,8 @@
           "value_or_signature": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 300
+            "maxLength": 300,
+            "description": "Short summary shown in the Shared Contract table. Put the full contract in schema or schema_url; never shorten a contract to fit the drawing."
           },
           "owner_slice": {
             "$ref": "#/$defs/slug"
@@ -720,8 +727,44 @@
           },
           "notes": {
             "type": "string",
-            "maxLength": 300
+            "maxLength": 5000,
+            "description": "Further notes about the contract. Shown under the row on maps with handoff: \"v1\" or when schema or schema_url is present."
+          },
+          "schema": {
+            "description": "The full contract inline: a structured JSON object or array (such as JSON Schema), or text in any format (such as YAML, SQL, or protobuf). Up to 100,000 characters.",
+            "oneOf": [
+              {
+                "type": "object",
+                "minProperties": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100000
+              }
+            ]
+          },
+          "schema_format": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Optional label for the inline schema's format, such as json-schema, yaml, sql, or protobuf."
+          },
+          "schema_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Link to the full schema: an https:// URL with a host or a safe relative path. Other schemes and protocol-relative links are rejected."
           }
+        },
+        "dependentRequired": {
+          "schema_format": [
+            "schema"
+          ]
         }
       }
     },
@@ -759,6 +802,156 @@
         },
         "confirm": {
           "$ref": "#/$defs/closureAction"
+        }
+      }
+    },
+    "defined_terms": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "Terms that could be read more than one way, each with a definition precise enough to apply. Rendered below Decisions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "term",
+          "definition"
+        ],
+        "properties": {
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The term as used in the map."
+          },
+          "definition": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "A definition precise enough to decide whether something counts."
+          }
+        }
+      }
+    },
+    "edge_cases": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "Boundaries, exclusions, and partial matches and the expected behavior for each. Rendered below Decisions and Defined terms.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case",
+          "expected"
+        ],
+        "properties": {
+          "case": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000,
+            "description": "The situation."
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000,
+            "description": "What the result should be in that situation."
+          },
+          "applies_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/slug"
+            },
+            "description": "Demo ids this case applies to. Omit for the whole map."
+          }
+        }
+      }
+    },
+    "cold_read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reader",
+        "at",
+        "map_version",
+        "guesses"
+      ],
+      "description": "The cold-read check: what a reader with no other context would have to guess about the end result. Required and fully resolved before a map with handoff: \"v1\" is approved.",
+      "properties": {
+        "reader": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Who did the cold read."
+        },
+        "at": {
+          "type": "string",
+          "description": "ISO 8601 date or date-time of the read."
+        },
+        "map_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The map version this read covered. Resolutions folded into the same draft keep this version; a later revision makes the read stale."
+        },
+        "mode": {
+          "enum": [
+            "fresh_agent",
+            "fresh_session",
+            "unavailable"
+          ],
+          "description": "fresh_agent (default), fresh_session when only a separate session was possible, or unavailable when no fresh read was possible."
+        },
+        "unavailable_reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500,
+          "description": "Why no fresh read was possible. Required when mode is unavailable."
+        },
+        "guesses": {
+          "type": "array",
+          "description": "Everything the reader would have to guess. Empty when nothing needs guessing.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "question",
+              "where"
+            ],
+            "properties": {
+              "question": {
+                "type": "string",
+                "minLength": 5,
+                "maxLength": 1000,
+                "description": "What the reader would have to guess about the end result."
+              },
+              "where": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "Demo id or section name where the guess arises."
+              },
+              "resolution": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 2000,
+                "description": "How the guess was resolved in the map, or why it is left to the builder."
+              },
+              "resolution_kind": {
+                "enum": [
+                  "resolved",
+                  "decision",
+                  "left_to_builder"
+                ],
+                "description": "resolved in the map, turned into a decision, or left to the builder with a reason."
+              },
+              "decision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 49,
+                "description": "The upfront_decisions id or code that settles this guess."
+              }
+            }
+          }
         }
       }
     }
@@ -817,5 +1010,41 @@
       },
       "description": "Epic closure action. Closure keeps its original values: closure.check is DETERMINISTIC (automated final check) and closure.confirm is INTERACTIVE (human sign-off on the whole epic). These are separate from demo classification."
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "handoff"
+        ]
+      },
+      "then": {
+        "properties": {
+          "demos": {
+            "items": {
+              "required": [
+                "sample_output"
+              ]
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "approval": {
+              "properties": {
+                "state": {
+                  "const": "approved"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cold_read"
+          ]
+        }
+      }
+    }
+  ]
 }

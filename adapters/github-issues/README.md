@@ -18,3 +18,5 @@ This thin adapter describes how to use the portable **Intent Map** skill (`inten
 The labels `epic-map:proposed` and `epic-map:approved` are kept for backward compatibility with existing issue workflows.
 
 Classify each demo action with `user_facing`: `true` (User-facing) when someone using the product normally would see or experience the result, otherwise `false` (System). Neither label pauses work or requires human approval.
+
+Mark every new Epic Map with `"handoff": "v1"`, give each demo a concrete `sample_output`, and run the cold-read check (`references/cold-read.md`) before approval.

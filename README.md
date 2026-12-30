@@ -31,6 +31,7 @@ Intent Map flips the workflow: **make the intent visible first, align on observa
 - **Merge points where slices converge.** Serial dependencies create phases of work. When multiple slices converge on a demo, their lines meet at a merge point and a new slice begins, so you can see exactly which earlier demos it needs.
 - **Demos and human-required work kept apart.** **User-facing** and **System** describe whether people see a demo's result in normal use. Approvals, decisions, manual actions, and acceptance are separate work stoppages and never change that classification.
 - **Visual map first, then Intent, then Decisions.** The map always renders first, followed by the **Intent** block and one **Decisions** table listing every decision with its dependencies and expected input.
+- **Complete enough to hand off.** New maps show a concrete sample of every demo's result, full shared contracts, defined terms and edge cases, and a cold-read check before approval.
 - **Front-loaded phases, no idle gaps.** Demos schedule automatically as early as their dependencies allow.
 - **Built for alignment, not one-shot generation.** A mandatory **Revision Loop** treats the first render as a draft for discussion — split slices, reclassify demos, adjust edges, and re-render deterministically until the map matches your intent.
 
@@ -62,6 +63,19 @@ Both kinds can be fully tested and marked done automatically. A User-facing demo
 | **Acceptance** | Sign-off on completed work before moving forward | `human_steps[]`, `kind: "acceptance"` | Pauses the flow at an `ACCEPTANCE` stop-gate by default; if marked `skippable` with a recorded `risk_acknowledged`, no gate is drawn and the acknowledged risk is recorded |
 
 Approvals, in-line decisions, manual actions, and acceptance steps are also listed in the **Human Gates & Actions** table below the map.
+
+---
+
+## Complete Handoffs
+
+Another AI that reads only an approved map should know what the end result looks like without guessing. Every newly authored Epic Map carries `"handoff": "v1"` and:
+
+1. **Shows a concrete `sample_output` for every demo**: example data, a record, a manifest, or a step-by-step screen walkthrough. Empty or placeholder samples fail validation. Acceptance criteria describe the result instead of restating a decision.
+2. **Carries full shared contracts** inline in `schema` (JSON, YAML, SQL, protobuf, or other text) or by link in `schema_url`. The table keeps a short summary.
+3. **Defines terms and edge cases** in `defined_terms` and `edge_cases`, shown below **Decisions**.
+4. **Passes a cold-read check before approval.** A fresh agent reads only the map and lists what it would have to guess about the end result. The author resolves each guess in the map, turns it into a decision, or leaves it to the builder with a reason. The check is tied to the map `version` it covered. See `references/cold-read.md`.
+
+Maps made before v0.8.0 have no marker and keep working unchanged. `examples/complete-handoff.json` shows all four.
 
 ---
 
@@ -110,6 +124,11 @@ python3 cli/map.py render examples/webhook-delivery.json --format html --theme d
 # Render static SVG
 python3 cli/map.py render examples/webhook-delivery.json --format svg --theme default --out rendered/webhook-delivery.svg
 
+# Print the cold-read prompt with the map, then record and resolve the result
+python3 cli/map.py cold-read my-map.json > cold-read-prompt.md
+python3 cli/map.py cold-read my-map.json --record guesses.json --reader "Fresh reviewer agent"
+python3 cli/map.py cold-read my-map.json --resolve 1 --resolution "Added an edge case for closed days."
+
 # Mark demos completed on an approved map (clears progress; sign-off is optional for every demo)
 python3 cli/map.py complete my-map.json --demo d1
 python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team"
@@ -132,7 +151,7 @@ python3 -m unittest discover -s tests -v
 
 ## Reading a Map
 
-**Page order:** the **visual map** always comes first, followed by **Intent**, then **Decisions**, then the **Shared Contract**, then **Human Gates & Actions**.
+**Page order:** the **visual map** always comes first, followed by **Intent**, **Waiting**, **Decisions**, **Defined terms**, **Edge cases**, **Shared Contract**, **Human Gates & Actions**, and **Cold-read check**. Sections with nothing to show are left out.
 
 - **Columns are phases.** Each phase column is one demo wide, and demos are scheduled as early as their dependencies allow.
 - **Rows are slices.** Parallel demos in the same slice and phase stack vertically.
@@ -147,8 +166,10 @@ python3 -m unittest discover -s tests -v
 - **Closure criteria**, when a map defines them, appear as a dashed footer below the map.
 - **Intent** states the outcome the map is meant to deliver.
 - **Decisions** lists every decision for the map — plan-level `D`-numbered decisions and in-line decisions — with its status, dependencies, expected input, the demo it applies to, and its owner.
-- **Shared Contract** records the shared inputs between slices, with an owner and its consumers.
+- **Defined terms** and **Edge cases** pin down what terms mean and what happens at boundaries, exclusions, and partial matches.
+- **Shared Contract** records the shared inputs between slices, with an owner and its consumers. Expand **View full schema** under a row to read the whole contract.
 - **Human Gates & Actions** lists every approval, decision, manual action, and acceptance step, with its kind, when it applies, and its owner.
+- **Cold-read check** lists what a fresh reader would have had to guess and how each guess was resolved.
 
 ---
 
@@ -159,7 +180,7 @@ The first map is a draft to react to, never a final decree:
 1. **Review the rendered map** — click through demos, check the **Decisions**, **Shared Contract**, and **Human Gates & Actions** tables, and spot missing edges or slices that should split or merge.
 2. **Give targeted feedback** — e.g., *"Split Slice 2 into auth and billing, and mark Demo 4 User-facing."*
 3. **Patch only what changed** — untouched slices and stable IDs stay intact, `derive` recalculates phases if dependencies shifted, `version` increments, and HTML/SVG re-renders deterministically. Recording or clearing `completed`, `progress`, or `sign_off` is progress, not a plan change, so it neither increments `version` nor resets approval.
-4. **Repeat until aligned** — answer any open plan-level decisions before approving the map, then hand each slice to an agent (or a fleet) and let them run.
+4. **Repeat until aligned** — answer any open plan-level decisions and resolve the cold-read check before approving the map, then hand each slice to an agent (or a fleet) and let them run.
 5. **Track progress on the approved map** — record active work and external blockers with `cli/map.py progress`, mark finished demos with `cli/map.py complete` (optionally adding `--signed-off-by`), and re-render.
 
 ---
@@ -180,11 +201,11 @@ Every rendered HTML map targets **WCAG 2.1 AA**:
 ```text
 intent-map/
 ├── SKILL.md        # Portable agent skill instructions
-├── cli/map.py      # Single CLI entrypoint (validate, classify, derive, convert, complete, render, check-theme)
+├── cli/map.py      # Single CLI entrypoint (validate, classify, derive, convert, cold-read, complete, progress, render, check-theme)
 ├── core/           # Stdlib-only classifier, scheduler, converter, and validator
 ├── render/         # Deterministic SVG & interactive HTML renderer + themes (default, paper, dark)
 ├── schemas/        # JSON schemas for Epic Maps, Initiative Maps, and themes
-├── references/     # Breakdown rules, classification rubric, lanes/phases, visual spec
+├── references/     # Breakdown rules, classification rubric, lanes/phases, visual spec, cold read
 ├── adapters/       # Thin setup guides for Claude, Cursor/Grok, Gemini, and GitHub Issues
 ├── examples/       # Fictional Epic Map and Initiative Map examples
 ├── docs/           # Example screenshot and brand/logo assets (docs/logo/ SVGs & PNGs)

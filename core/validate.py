@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from .classify import SYSTEM_RULE, classify_action, demo_execution, demo_warnings, is_legacy_action, normalize_execution
 from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
+from .handoff import HANDOFF_MARKER, check_contract_detail, check_handoff
 
 _SLUG = re.compile(r"\A[a-z][a-z0-9-]{0,48}\Z")
 _STORY = re.compile(r"\A(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+|[A-Z][A-Z0-9]*[0-9]+(?:\.[0-9]+)*)\Z")
@@ -18,6 +19,7 @@ _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|
 _V3_KEYS = {
     "kind", "template", "version", "epic", "approval", "stories",
     "lanes", "phases", "demos", "edges", "shared_contract", "closure", "upfront_decisions",
+    "handoff", "defined_terms", "edge_cases", "cold_read",
 }
 _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
@@ -275,7 +277,7 @@ _APPROVAL_KEYS = {"required", "state", "approver"}
 _LANE_KEYS = {"id", "kind", "name", "span", "span_label"}
 _PHASE_KEYS = {"phase", "working"}
 _EDGE_KEYS = {"from", "to", "label", "intent"}
-_CONTRACT_KEYS = {"name", "kind", "value_or_signature", "owner_slice", "consumers", "notes"}
+_CONTRACT_KEYS = {"name", "kind", "value_or_signature", "owner_slice", "consumers", "notes", "schema", "schema_format", "schema_url"}
 _INIT_KEYS = {"kind", "template", "version", "initiative", "approval", "layers", "tracks", "epics", "edges"}
 _INIT_META_KEYS = {"id", "title", "summary"}
 _INIT_LAYER_KEYS = {"layer", "summary"}
@@ -796,6 +798,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                     if req not in item:
                         errors.append(f"shared_contract entry missing {req!r}")
                 cname = item.get("name")
+                check_contract_detail(item, errors, is_safe_link)
                 if isinstance(cname, str):
                     if cname in seen_names:
                         errors.append(f"shared_contract name {cname!r} is listed twice")
@@ -810,6 +813,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                     for c in consumers:
                         if c not in lane_by_id:
                             errors.append(f"shared_contract {cname!r} consumer {c!r} is not a known lane")
+
+    check_handoff(data, errors, warnings, set(demo_by_id), is_valid_iso_date_or_datetime)
 
     # Breakdown advisory: parallel slices are coupled by the Shared Contract, not by edges.
     _slice_ids = [l.get("id") for l in lanes if isinstance(l, dict) and l.get("kind") == "slice"]
@@ -868,6 +873,13 @@ def check_epic_map(data: dict) -> dict:
     if tpl == "epic-map-v3":
         # Every listed story must appear in at least one demo, so a dropped ticket is caught.
         res = _check_v3(data, cover_stories=True, require_value_statement=True)
+        approval = data.get("approval") if isinstance(data.get("approval"), dict) else {}
+        if "handoff" not in data and approval.get("state") == "proposed":
+            res["warnings"] = list(res.get("warnings") or []) + [
+                f'no "handoff": "{HANDOFF_MARKER}" marker: this proposed map is treated as an existing map. '
+                "Every newly authored map must carry the marker, a concrete sample_output per demo, "
+                "and a cold_read before approval"
+            ]
         res["source_template"] = "epic-map-v3"
         return res
     return _fail(["template must be 'epic-map-v1', 'epic-map-v2', or 'epic-map-v3'"])

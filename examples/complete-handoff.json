@@ -1,0 +1,323 @@
+{
+  "kind": "epic-map",
+  "template": "epic-map-v3",
+  "version": 2,
+  "handoff": "v1",
+  "approval": {
+    "required": true,
+    "state": "approved",
+    "approver": "Library services lead"
+  },
+  "epic": {
+    "id": "library-holds",
+    "title": "Library Hold Pickup Notices",
+    "outcome": "Library members are told when a reserved book is ready and can see exactly where and until when to pick it up."
+  },
+  "upfront_decisions": [
+    {
+      "id": "hold-window",
+      "code": "D1",
+      "question": "How long is a ready book held on the pickup shelf?",
+      "options": [
+        "3 days",
+        "5 days",
+        "7 days"
+      ],
+      "status": "answered",
+      "answer": "5 days, counting only days the branch is open.",
+      "expected_input": "How quickly members usually collect holds.",
+      "owner": "Library services lead",
+      "applies_to": [
+        "d1",
+        "d3"
+      ]
+    },
+    {
+      "id": "notice-channel",
+      "code": "D2",
+      "question": "Which channel sends the ready notice when a member has both email and text enabled?",
+      "options": [
+        "Email only",
+        "Text only",
+        "The member's preferred channel"
+      ],
+      "status": "answered",
+      "answer": "The member's preferred channel, falling back to email.",
+      "expected_input": "Current member contact preferences.",
+      "owner": "Library services lead",
+      "applies_to": [
+        "d2"
+      ]
+    }
+  ],
+  "defined_terms": [
+    {
+      "term": "Ready hold",
+      "definition": "A hold whose book copy has been scanned onto a pickup shelf at the member's chosen branch and has not yet been collected or expired."
+    },
+    {
+      "term": "Open day",
+      "definition": "A calendar date on which the pickup branch is scheduled to be open for at least one hour in the branch calendar."
+    },
+    {
+      "term": "Pickup deadline",
+      "definition": "The closing time of the fifth open day after the date the hold became ready."
+    }
+  ],
+  "edge_cases": [
+    {
+      "case": "The hold becomes ready on a day the branch is closed",
+      "expected": "Counting starts on the next open day; the closed day is not counted.",
+      "applies_to": [
+        "d1"
+      ]
+    },
+    {
+      "case": "A member has three holds ready at the same branch on the same day",
+      "expected": "One notice lists all three titles.",
+      "applies_to": [
+        "d2"
+      ]
+    },
+    {
+      "case": "Only one of two reserved volumes of a set is ready",
+      "expected": "The ready volume is announced and the other stays listed as waiting.",
+      "applies_to": [
+        "d2",
+        "d3"
+      ]
+    },
+    {
+      "case": "The member has opted out of all notices",
+      "expected": "No notice is sent, and the hold still appears under Ready for pickup in the member's account."
+    }
+  ],
+  "shared_contract": [
+    {
+      "name": "HoldReady",
+      "kind": "event",
+      "value_or_signature": "hold_id, member_id, title, branch_id, shelf, pickup_deadline",
+      "schema_format": "json-schema",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "required": [
+          "hold_id",
+          "member_id",
+          "title",
+          "branch_id",
+          "shelf",
+          "pickup_deadline"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hold_id": {
+            "type": "string",
+            "pattern": "^hld_[0-9]+$"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch_id": {
+            "type": "string"
+          },
+          "shelf": {
+            "type": "string",
+            "description": "Shelf label printed at the branch, such as B-4."
+          },
+          "pickup_deadline": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "owner_slice": "slice-holds",
+      "consumers": [
+        "slice-notices",
+        "merge-pickup"
+      ],
+      "notes": "Emitted once when a copy is scanned onto the pickup shelf."
+    },
+    {
+      "name": "notice_log",
+      "kind": "table",
+      "value_or_signature": "One row per notice sent: hold_id, channel, sent_at",
+      "schema_format": "sql",
+      "schema": "CREATE TABLE notice_log (\n  hold_id TEXT NOT NULL,\n  channel TEXT NOT NULL CHECK (channel IN ('email', 'text')),\n  sent_at TIMESTAMP NOT NULL,\n  PRIMARY KEY (hold_id, channel)\n);",
+      "owner_slice": "slice-notices",
+      "consumers": [
+        "merge-pickup"
+      ]
+    },
+    {
+      "name": "BranchCalendar",
+      "kind": "schema",
+      "value_or_signature": "Opening hours for each branch and date",
+      "schema_url": "https://example.com/library/branch-calendar.schema.json",
+      "owner_slice": "slice-holds",
+      "consumers": [
+        "slice-notices"
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "id": "slice-holds",
+      "name": "Hold Readiness",
+      "kind": "slice"
+    },
+    {
+      "id": "slice-notices",
+      "name": "Member Notices",
+      "kind": "slice"
+    },
+    {
+      "id": "merge-pickup",
+      "name": "Pickup Experience",
+      "kind": "merge",
+      "span": [
+        1,
+        2
+      ],
+      "span_label": "Wait for Slices 1-2 to finish"
+    }
+  ],
+  "phases": [
+    {
+      "phase": 1,
+      "working": "Ready holds get a pickup deadline and members receive a notice."
+    },
+    {
+      "phase": 2,
+      "working": "Members see ready holds in their account."
+    }
+  ],
+  "demos": [
+    {
+      "id": "d1",
+      "demo": 1,
+      "name": "Pickup deadline on ready holds",
+      "lane_id": "slice-holds",
+      "phase": 1,
+      "value_statement": "Every ready hold carries the shelf and the deadline members need.",
+      "demo_line": "Scanning a reserved copy onto a shelf records a ready hold with its pickup deadline.",
+      "observable": "A copy scanned onto shelf B-4 on Monday produces a HoldReady record whose deadline is the fifth open day after.",
+      "sample_output": {
+        "heading": "HoldReady record",
+        "body": "{\n  \"hold_id\": \"hld_2041\",\n  \"member_id\": \"mbr_118\",\n  \"title\": \"The Long Orchard\",\n  \"branch_id\": \"north\",\n  \"shelf\": \"B-4\",\n  \"pickup_deadline\": \"2027-01-09T17:00:00-07:00\"\n}"
+      },
+      "acceptance_criteria": [
+        "A hold made ready on Monday 4 Jan at a branch open Monday to Saturday has a deadline of Saturday 9 Jan at closing.",
+        "The record includes every required HoldReady field."
+      ],
+      "actions": [
+        {
+          "id": "d1-a1",
+          "summary": "Assert the stored HoldReady record has the expected shelf and deadline",
+          "user_facing": false,
+          "execution": "SYSTEM"
+        }
+      ]
+    },
+    {
+      "id": "d2",
+      "demo": 2,
+      "name": "Ready notice sent to members",
+      "lane_id": "slice-notices",
+      "phase": 1,
+      "value_statement": "Members learn their book is ready without checking their account.",
+      "demo_line": "A ready hold sends one notice with the title, branch, shelf, and deadline.",
+      "observable": "The member receives an email or text naming the book, the branch, the shelf, and the pickup deadline.",
+      "sample_output": {
+        "heading": "Ready notice email",
+        "body": "Subject: Your library hold is ready\n\nThe Long Orchard is waiting for you at North Branch.\nPickup shelf: B-4\nPick up by: Saturday 9 January, 5:00 PM"
+      },
+      "acceptance_criteria": [
+        "The notice shows the title, branch name, shelf label, and pickup deadline.",
+        "Replaying the same HoldReady event does not send a second notice."
+      ],
+      "actions": [
+        {
+          "id": "d2-a1",
+          "summary": "Assert the notice contains title, branch, shelf, and deadline",
+          "user_facing": true,
+          "user_sees": "An email or text saying the reserved book is ready for pickup",
+          "execution": "USER_FACING"
+        }
+      ]
+    },
+    {
+      "id": "d3",
+      "demo": 3,
+      "name": "Ready holds in member account",
+      "lane_id": "merge-pickup",
+      "phase": 2,
+      "value_statement": "Members can find their ready books and deadlines in one place.",
+      "demo_line": "The member account lists each ready hold with shelf and deadline.",
+      "observable": "The My holds page shows a Ready for pickup group above holds that are still waiting.",
+      "sample_output": {
+        "heading": "My holds page walkthrough",
+        "body": "1. Member opens My account > My holds.\n2. A \"Ready for pickup\" group appears first:\n   The Long Orchard | North Branch, shelf B-4 | Pick up by Sat 9 Jan, 5:00 PM\n3. Below it, a \"Waiting\" group shows:\n   Salt and Cedar | 2nd in line\n4. After the book is checked out, it leaves My holds and appears under My loans."
+      },
+      "acceptance_criteria": [
+        "Ready holds appear above waiting holds.",
+        "Each ready hold shows its branch, shelf, and pickup deadline.",
+        "A collected hold no longer appears on My holds."
+      ],
+      "actions": [
+        {
+          "id": "d3-a1",
+          "summary": "Assert ready holds are grouped first on the My holds page",
+          "user_facing": true,
+          "user_sees": "A Ready for pickup group on the My holds page",
+          "execution": "USER_FACING"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "d1",
+      "to": "d3",
+      "label": "ready holds",
+      "intent": "The account page lists the ready holds and deadlines recorded at the shelf."
+    },
+    {
+      "from": "d2",
+      "to": "d3",
+      "label": "notice content",
+      "intent": "The account page shows the same pickup details the notice sent."
+    }
+  ],
+  "cold_read": {
+    "reader": "Reviewer agent",
+    "at": "2026-12-29",
+    "map_version": 2,
+    "mode": "fresh_agent",
+    "guesses": [
+      {
+        "question": "Are days the branch is closed counted toward the pickup deadline?",
+        "where": "d1",
+        "resolution_kind": "resolved",
+        "resolution": "Defined Open day and added an edge case for closed days."
+      },
+      {
+        "question": "Which channel is used when a member has both email and text?",
+        "where": "d2",
+        "resolution_kind": "decision",
+        "decision": "D2",
+        "resolution": "Turned into a decision for the library services lead."
+      },
+      {
+        "question": "What order are titles shown in inside the Ready for pickup group?",
+        "where": "d3",
+        "resolution_kind": "left_to_builder",
+        "resolution": "Any stable order works; members only need to find each title."
+      }
+    ]
+  }
+}

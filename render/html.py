@@ -13,6 +13,11 @@ from render.layout import (
     demo_sign_off, waiting_demos_of, format_iso_date,
 )
 from render.theme import resolve_theme
+from core.handoff import (
+    cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
+    edge_cases_of, is_marked, schema_format_of, schema_text,
+)
+from core.validate import is_safe_link
 
 
 _INTERACTIVE_JS = r"""
@@ -154,6 +159,12 @@ _INTERACTIVE_JS = r"""
         '<ul class="detail-list">' + items + '</ul></div>';
     }
 
+    var edgeCases = (data.edge_cases || []).filter(function (e) { return e && e.applies_to && e.applies_to.indexOf(demo.id) !== -1; }); /*v080-only*/
+    if (edgeCases.length) { /*v080-only*/
+      criteriaHtml += '<div class="detail-block detail-edge-cases"><h3>Edge Cases</h3><ul class="detail-list">' + /*v080-only*/
+        edgeCases.map(function (e) { return '<li><strong>' + esc(e.case) + '</strong>: ' + esc(e.expected) + '</li>'; }).join("") + /*v080-only*/
+        '</ul></div>'; /*v080-only*/
+    } /*v080-only*/
     var edgesHtml = "";
     if (incoming.length || outgoing.length) {
       var parts = [];
@@ -471,6 +482,106 @@ _INTERACTIVE_JS = r"""
 """
 
 
+def _handoff_table(sid: str, title: str, intro: str, headers: tuple[str, ...], rows: list[str]) -> str:
+    table = ""
+    if rows:
+        ths = "".join(f'<th scope="col">{escape(h)}</th>' for h in headers)
+        table = (
+            f'<div class="table-wrap"><table class="contract-table handoff-table">'
+            f'<thead><tr>{ths}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        )
+    return (
+        f'<section class="contract-section handoff-section" id="{sid}" aria-labelledby="{sid}-title">'
+        f'<h2 id="{sid}-title">{escape(title)}</h2>'
+        f'<p class="human-steps-intro">{escape(intro)}</p>{table}</section>'
+    )
+
+
+def _demo_link(did: str, label: str) -> str:
+    return f'<button type="button" class="decision-demo-link" data-demo-id="{escape(did)}">{escape(label)}</button>'
+
+
+def _handoff_sections(doc: dict) -> tuple[str, str]:
+    """(Defined terms + Edge cases, Cold-read check) HTML for an Epic Map."""
+    spec = []
+    terms = defined_terms_of(doc)
+    if terms:
+        rows = [
+            f'<tr><td class="handoff-key">{escape(str(t.get("term", "")))}</td>'
+            f'<td>{escape(str(t.get("definition", "")))}</td></tr>' for t in terms
+        ]
+        spec.append(_handoff_table("defined-terms", "Defined terms", "What these terms mean everywhere in this map.",
+                                   ("Term", "Definition"), rows))
+    cases = edge_cases_of(doc)
+    if cases:
+        labels = demo_labels(doc)
+        rows = []
+        for e in cases:
+            ap = e.get("applies_to") or []
+            where = ", ".join(_demo_link(str(a), labels.get(a, str(a))) for a in ap) if ap else '<span class="hs-none">Whole map</span>'
+            rows.append(
+                f'<tr><td class="handoff-key">{escape(str(e.get("case", "")))}</td>'
+                f'<td>{escape(str(e.get("expected", "")))}</td><td class="handoff-where">{where}</td></tr>'
+            )
+        spec.append(_handoff_table("edge-cases", "Edge cases", "Boundaries, exclusions and partial matches, and what should happen.",
+                                   ("Case", "Expected behavior", "Applies to"), rows))
+    cold = ""
+    cr = cold_read_of(doc)
+    if cr is not None:
+        rows = []
+        for r in cold_read_rows(doc):
+            where = _demo_link(r["demo_id"], r["where"]) if r["demo_id"] else escape(r["where"])
+            cls = "cold-status cold-open" if r["open"] else "cold-status"
+            res = f'<span class="{cls}">{escape(r["status"])}</span>' + (
+                f'<span class="cold-resolution">{escape(r["resolution"])}</span>' if r["resolution"] else "")
+            rows.append(f'<tr><td class="handoff-key handoff-where">{where}</td><td>{escape(r["question"])}</td><td>{res}</td></tr>')
+        cold = _handoff_table("cold-read", "Cold-read check", cold_read_summary(doc, format_iso_date(cr.get("at"))),
+                              ("Where", "What a fresh reader would guess", "Resolution"), rows)
+    return "\n  ".join(spec), cold
+
+
+def _contract_detail_html(item: dict, marked: bool) -> str:
+    if not (contract_has_detail(item) or (marked and item.get("notes"))):
+        return ""
+    bits = []
+    if item.get("notes"):
+        bits.append(f'<p class="contract-notes"><strong>Notes:</strong> {escape(str(item["notes"]))}</p>')
+    url = item.get("schema_url")
+    if url:
+        shown = escape(str(url))
+        link = (f'<a class="contract-schema-link" href="{shown}" rel="noopener noreferrer">{shown}</a>'
+                if is_safe_link(url) else shown)
+        bits.append(f'<p class="contract-link"><strong>Schema link:</strong> {link}</p>')
+    if "schema" in item:
+        fmt = escape(schema_format_of(item))
+        name = escape(str(item.get("name", "")))
+        bits.append(
+            f'<details class="contract-schema"><summary>View full schema for {name} ({fmt})</summary>'
+            f'<pre class="sample-output contract-schema-body">{escape(schema_text(item.get("schema")))}</pre></details>'
+        )
+    return f'<tr class="contract-detail-row"><td colspan="5">{"".join(bits)}</td></tr>'
+
+
+_HANDOFF_CSS = (
+    ".handoff-table th:nth-child(2), .handoff-table td:nth-child(2) { min-width: 0; white-space: normal; }\n"
+    ".handoff-table td { overflow-wrap: anywhere; line-height: 1.45; }\n"
+    ".handoff-key { font-weight: 700; color: var(--text); }\n"
+    "#defined-terms .handoff-key { width: 24%; }\n"
+    "#edge-cases .handoff-key { width: 34%; }\n"
+    ".handoff-where { width: 16%; }\n"
+    ".cold-status { display: block; font-weight: 700; color: var(--text); }\n"
+    ".cold-status.cold-open { display: inline-block; padding: 0 8px; border: 1.5px dashed var(--text); border-radius: 999px; }\n"
+    ".cold-resolution { display: block; margin-top: 2px; }\n"
+    ".contract-has-detail td { border-bottom: none; }\n"
+    ".contract-detail-row td { padding-top: 0; }\n"
+    ".contract-notes, .contract-link { margin: 0 0 6px; font-size: 12.5px; overflow-wrap: anywhere; }\n"
+    ".contract-notes { color: var(--text-muted); }\n"
+    ".contract-schema-link { color: var(--text); font-family: var(--mono); font-size: 12px; text-decoration: underline; }\n"
+    ".contract-schema summary { cursor: pointer; font-weight: 700; font-size: 12.5px; color: var(--text); }\n"
+    ".contract-schema-body { margin: 8px 0 4px; max-height: 720px; overflow: auto; }\n"
+)
+
+
 def _enrich_doc(doc: dict) -> dict:
     """Ensure every epic-map demo carries computed execution & execution_reasons."""
     out = json.loads(json.dumps(doc))
@@ -510,6 +621,8 @@ def render_html(
     )
     has_v060 = has_progress or has_sign_off
     js_code = _INTERACTIVE_JS
+    if not any(e.get("applies_to") for e in edge_cases_of(doc)):
+        js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v080-only" not in line)
     if not has_v060:
         # Maps without progress or sign_off omit the progress and sign-off lines.
         js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v060-only" not in line)
@@ -557,6 +670,14 @@ def render_html(
             ".waiting-on-cell { font-weight: 700; color: var(--wait-fill); }\n"
             ".waiting-since-cell { white-space: nowrap; color: var(--text-muted); font-size: 12.5px; }\n"
         )
+    marked = doc.get("kind", "epic-map") == "epic-map" and is_marked(doc)
+    contracts = doc.get("shared_contract") if isinstance(doc.get("shared_contract"), list) else []
+    if doc.get("kind", "epic-map") == "epic-map" and (
+        marked or defined_terms_of(doc) or edge_cases_of(doc) or cold_read_of(doc) is not None
+        or any(contract_has_detail(c) for c in contracts)
+    ):
+        done_css_rules += _HANDOFF_CSS
+
     svg_markup = render_svg(enriched, theme=th, show_pills=show_pills, show_title=show_title, embedded=True)
     kind = enriched.get("kind", "epic-map")
     if kind == "initiative-map":
@@ -759,14 +880,15 @@ def render_html(
             consumer_ids = item.get("consumers") or []
             consumers = " ".join(slice_chip(c) for c in consumer_ids)
             val = item.get("value_or_signature") or item.get("value") or ""
+            detail = _contract_detail_html(item, marked)
             rows.append(
-                "<tr>"
+                ('<tr class="contract-has-detail">' if detail else "<tr>") +
                 f'<td><code>{escape(item["name"])}</code></td>'
                 f'<td>{escape(item["kind"])}</td>'
                 f'<td><code>{escape(val)}</code></td>'
                 f'<td>{slice_chip(item["owner_slice"])}</td>'
                 f'<td><span class="slice-chips">{consumers}</span></td>'
-                "</tr>"
+                "</tr>" + detail
             )
         contract_html = (
             '<section class="contract-section" aria-labelledby="shared-contract-title">'
@@ -776,6 +898,8 @@ def render_html(
             f'<tbody>{"".join(rows)}</tbody>'
             '</table></div></section>'
         )
+
+    spec_html, cold_html = _handoff_sections(enriched) if kind == "epic-map" else ("", "")
 
     human_html = ""
     if kind == "epic-map":
@@ -1421,9 +1545,9 @@ body.tray-open .page-shell {{ margin-right: min(440px, 92vw); }}
   </div>
   <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
   {intent_html}{("\n  " + waiting_html) if waiting_html else ""}
-  {decisions_html}
+  {decisions_html}{(("\n  " if decisions_html else "") + spec_html) if spec_html else ""}
   {contract_html}
-  {human_html}
+  {human_html}{("\n  " + cold_html) if cold_html else ""}
 </main>
 <script type="application/json" id="map-data">{embedded_json}</script>
 <script type="application/json" id="map-derived">{derived_json}</script>

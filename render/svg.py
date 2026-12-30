@@ -20,6 +20,11 @@ from render.layout import (
     DONE_CHECK_D, DONE_CHECK_INSET,
 )
 from render.theme import resolve_theme
+from core.handoff import (
+    cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
+    edge_cases_of, is_marked, schema_format_of, schema_text,
+)
+from core.validate import is_safe_link
 
 MARGIN_X_SVG = 24
 
@@ -163,6 +168,219 @@ def _render_kind_legend(theme: dict, width: int, start_y: int) -> tuple[list[str
     return head + body + ["</g>"], h
 
 
+def _wrap_all(text: object, max_w: float, font_size: float = 11.0, bold: bool = False) -> list[str]:
+    """Wrap without truncating, keeping paragraph breaks."""
+    out: list[str] = []
+    for para in str(text or "").split("\n"):
+        if para.strip():
+            out.extend(wrap_text(para, max_w, font_size=font_size, bold=bold, max_lines=10_000, split_long=True))
+    return out or [""]
+
+
+def _mono_lines(text: str, max_w: float, font_size: float = 10.5) -> list[str]:
+    """Split preformatted text into lines that fit, preserving indentation and never dropping text."""
+    cols = max(20, int(max_w / (font_size * 0.62)))
+    out: list[str] = []
+    for raw in text.split("\n"):
+        line = raw.expandtabs(4).rstrip()
+        if len(line) <= cols:
+            out.append(line)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        cont = " " * min(indent + 2, cols // 3)
+        rest = line
+        while len(rest) > cols:
+            cut = rest.rfind(" ", len(cont) + 1, cols + 1)
+            if cut <= len(cont):
+                cut = cols
+            out.append(rest[:cut])
+            rest = cont + rest[cut:].lstrip(" ")
+        out.append(rest)
+    return out
+
+
+def _render_svg_table(cls: str, title: str, intro: str, cols: list[tuple[str, float]], rows: list[list[list[tuple[str, str]]]],
+                      theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    """A titled table below the map. Each cell is a list of (text, style) with style bold|plain|muted."""
+    colors = theme["colors"]
+    bx = MARGIN_X_SVG
+    bw = width - 2 * MARGIN_X_SVG
+    pad = 16
+    inner_w = bw - 2 * pad
+    total = sum(f for _, f in cols)
+    widths = [inner_w * f / total for _, f in cols]
+    xs = [bx + pad]
+    for cw in widths[:-1]:
+        xs.append(xs[-1] + cw)
+    intro_lines = _wrap_all(intro, inner_w, 11.0)
+    styles = {"bold": (11.0, "700", colors["text"], True), "plain": (11.0, "400", colors["text"], False),
+              "muted": (10.5, "400", colors["textMuted"], False)}
+    laid = []
+    for row in rows:
+        cells = []
+        for ci, cell in enumerate(row):
+            lines = []
+            for text, style in cell:
+                fs, _w, _c, bold = styles[style]
+                for ln in _wrap_all(text, widths[ci] - 16, fs, bold):
+                    lines.append((ln, style))
+            cells.append(lines)
+        rh = max(32, max(len(c) for c in cells) * 15 + 16)
+        laid.append((cells, rh))
+    head_h = 34 + len(intro_lines) * 15 + 4
+    hy = start_y + head_h + (22 if rows else -4)
+    total_h = (hy - start_y) + (10 + sum(r[1] for r in laid) if rows else 0) + 12
+    parts = [f'<g class="{cls}" role="region" aria-label="{_esc(title)}">',
+             f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
+             f'fill="{colors["surface"]}" stroke="{colors["panelBorder"]}" stroke-width="1"/>',
+             f'<text x="{bx + pad}" y="{start_y + 26}" font-size="14" font-weight="800" fill="{colors["text"]}">{_esc(title)}</text>']
+    for i, ln in enumerate(intro_lines):
+        parts.append(f'<text x="{bx + pad}" y="{start_y + 44 + i * 15}" font-size="11" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+    if rows:
+        for x, (label, _) in zip(xs, cols):
+            parts.append(f'<text x="{x:.1f}" y="{hy}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">{_esc(label)}</text>')
+        parts.append(f'<line x1="{bx + pad}" y1="{hy + 8}" x2="{bx + bw - pad}" y2="{hy + 8}" stroke="{colors["panelBorder"]}" stroke-width="1"/>')
+        ry = hy + 10
+        for idx, (cells, rh) in enumerate(laid):
+            if idx:
+                parts.append(f'<line x1="{bx + pad}" y1="{ry}" x2="{bx + bw - pad}" y2="{ry}" stroke="{colors["panelBorder"]}" stroke-opacity="0.55" stroke-width="1"/>')
+            for x, lines in zip(xs, cells):
+                for i, (ln, style) in enumerate(lines):
+                    fs, fw, fc, _b = styles[style]
+                    parts.append(f'<text x="{x:.1f}" y="{ry + 18 + i * 15}" font-size="{fs:g}" font-weight="{fw}" fill="{fc}">{_esc(ln)}</text>')
+            ry += rh
+    parts.append("</g>")
+    return parts, total_h
+
+
+def _render_svg_defined_terms(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    terms = defined_terms_of(doc)
+    if not terms:
+        return [], 0
+    rows = [[[(t.get("term", ""), "bold")], [(t.get("definition", ""), "plain")]] for t in terms]
+    return _render_svg_table("defined-terms-svg", "Defined terms", "What these terms mean everywhere in this map.",
+                             [("TERM", 0.24), ("DEFINITION", 0.76)], rows, theme, width, start_y)
+
+
+def _render_svg_edge_cases(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    cases = edge_cases_of(doc)
+    if not cases:
+        return [], 0
+    labels = demo_labels(doc)
+    rows = []
+    for e in cases:
+        ap = e.get("applies_to") or []
+        where = ", ".join(labels.get(a, str(a)) for a in ap) if ap else "Whole map"
+        rows.append([[(e.get("case", ""), "bold")], [(e.get("expected", ""), "plain")], [(where, "bold" if ap else "muted")]])
+    return _render_svg_table("edge-cases-svg", "Edge cases", "Boundaries, exclusions and partial matches, and what should happen.",
+                             [("CASE", 0.34), ("EXPECTED BEHAVIOR", 0.48), ("APPLIES TO", 0.18)], rows, theme, width, start_y)
+
+
+def _render_svg_cold_read(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
+    cr = cold_read_of(doc)
+    if cr is None:
+        return [], 0
+    rows = []
+    for r in cold_read_rows(doc):
+        res = [(r["status"], "bold")] + ([(r["resolution"], "plain")] if r["resolution"] else [])
+        rows.append([[(r["where"], "bold")], [(r["question"], "plain")], res])
+    intro = cold_read_summary(doc, format_iso_date(cr.get("at")))
+    return _render_svg_table("cold-read-svg", "Cold-read check", intro,
+                             [("WHERE", 0.16), ("WHAT A FRESH READER WOULD GUESS", 0.42), ("RESOLUTION", 0.42)],
+                             rows, theme, width, start_y)
+
+
+def _contract_detail_layout(item: dict, inner_w: float, marked: bool) -> dict | None:
+    """Full-width detail block under a Shared Contract row: notes, link and the full schema."""
+    if not (contract_has_detail(item) or (marked and item.get("notes"))):
+        return None
+    notes = _wrap_all("Notes: " + str(item["notes"]), inner_w - 8, 10.5) if item.get("notes") else []
+    url = str(item.get("schema_url") or "")
+    link = _mono_lines("Schema link: " + url, inner_w - 8) if url else []
+    code = _mono_lines(schema_text(item.get("schema")), inner_w - 24) if "schema" in item else []
+    h = 4 + len(notes) * 15 + len(link) * 15
+    if code:
+        h += 20 + len(code) * 14 + 16
+    return {"notes": notes, "url": url, "link": link, "code": code, "h": h + 10}
+
+
+def _render_contract_detail(item: dict, det: dict, x: float, y: float, inner_w: float, theme: dict) -> list[str]:
+    colors = theme["colors"]
+    mono = theme["typography"]["monoFamily"]
+    parts = ['<g class="contract-detail-svg">']
+    cy = y + 12
+    for ln in det["notes"]:
+        parts.append(f'<text x="{x}" y="{cy}" font-size="10.5" fill="{colors["textMuted"]}">{_esc(ln)}</text>')
+        cy += 15
+    if det["link"]:
+        link_parts = []
+        for ln in det["link"]:
+            link_parts.append(f'<text x="{x}" y="{cy}" font-size="10.5" font-family="{mono}" fill="{colors["text"]}" '
+                              f'text-decoration="underline" xml:space="preserve">{_esc(ln)}</text>')
+            cy += 15
+        inner = "".join(link_parts)
+        if is_safe_link(det["url"]):
+            parts.append(f'<a class="contract-schema-link" href="{_esc(det["url"])}">{inner}</a>')
+        else:
+            parts.append(inner)
+    if det["code"]:
+        parts.append(f'<text x="{x}" y="{cy + 4}" font-size="10" font-weight="700" letter-spacing="0.4" fill="{colors["textMuted"]}">'
+                     f'FULL SCHEMA ({_esc(schema_format_of(item).upper())})</text>')
+        top = cy + 12
+        bh = len(det["code"]) * 14 + 16
+        parts.append(f'<rect x="{x}" y="{top}" width="{inner_w}" height="{bh}" rx="8" fill="{colors["codeBg"]}" '
+                     f'stroke="{colors["panelBorder"]}" stroke-width="1"/>')
+        parts.append(f'<g class="contract-schema-svg" font-family="{mono}" font-size="10.5" fill="{colors["text"]}">')
+        for i, ln in enumerate(det["code"]):
+            if ln:
+                parts.append(f'<text x="{x + 12}" y="{top + 20 + i * 14}" xml:space="preserve">{_esc(ln)}</text>')
+        parts.append("</g>")
+    parts.append("</g>")
+    return parts
+
+
+def _svg_table_min_width(doc: dict) -> int:
+    """Narrowest canvas on which every table below the map fits its columns."""
+    need = 0
+    frame = 2 * MARGIN_X_SVG + 32
+    if waiting_demos_of(doc):
+        need = max(need, 160 + 150 + 110 + 220 + frame)
+    if all_decisions_of(doc):
+        need = max(need, 72 + 86 + 145 + 175 + 92 + 96 + 220 + frame)
+    demos = [d for d in doc.get("demos") or [] if isinstance(d, dict)]
+    steps = [h for d in demos for h in human_steps_of(d)]
+    if steps:
+        when = 130
+        if any(is_skipped_acceptance(h) for h in steps):
+            when = max(when, int(approx_text_w("Skipped · risk acknowledged", 9.0, bold=True) + 14 + 16))
+        need = max(need, 150 + 120 + when + 120 + 220 + frame)
+    items = [i for i in doc.get("shared_contract") or [] if isinstance(i, dict)]
+    if items:
+        need = max(need, 140 + 135 + 110 + 165 + 180 + frame)
+        chips = [str(c) for i in items for c in (i.get("consumers") or [])]
+        chip_w = max([max(54, int(round(approx_text_w(c, font_size=10.5, bold=True) + 22))) for c in chips] or [0])
+        if chip_w > 165:
+            # Grow until the consumers column holds its widest chip.
+            w = need
+            while w < 4000:
+                inner = w - frame
+                used = (max(140, int(inner * 0.19)) + max(135, int(inner * 0.16)) + max(110, int(inner * 0.12)))
+                cons = max(165, int(inner * 0.19))
+                val = max(180, inner - used - cons)
+                if inner - used - val >= chip_w:
+                    break
+                w += 10
+            need = max(need, w)
+    if items and (is_marked(doc) or any(contract_has_detail(i) for i in items)):
+        hw = lambda sid: max(54, int(round(len(str(sid)) * 6.5 + 26)))
+        own = max(110, max(hw(i.get("owner_slice", "")) for i in items) + 14)
+        con = max(165, max([hw(c) for i in items for c in i.get("consumers") or []] or [0]) + 6)
+        need = max(need, int((own + con + 180) / 0.73) + frame)
+    if defined_terms_of(doc) or edge_cases_of(doc) or cold_read_of(doc) is not None:
+        need = max(need, 800)
+    return need
+
+
 def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int) -> tuple[list[str], int]:
     """Render a compact Shared Contract table for standalone SVG output."""
     items = doc.get("shared_contract") or []
@@ -180,10 +398,20 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
     c_kind = max(135, int(inner_w * 0.16))
     c_owner = max(110, int(inner_w * 0.12))
     c_cons = max(165, int(inner_w * 0.19))
+    handoff_layout = is_marked(doc) or any(contract_has_detail(i) for i in items)
+    if handoff_layout:
+        def _hw(sid: object) -> int:
+            return max(54, int(round(len(str(sid)) * 6.5 + 26)))
+        c_owner = max(c_owner, max(_hw(i.get("owner_slice", "")) for i in items) + 14)
+        c_cons = max(c_cons, max([_hw(c) for i in items for c in i.get("consumers") or []] or [0]) + 6)
+        c_name = min(c_name, max(140, int(inner_w * 0.16)))
+        c_kind = max(90, int(inner_w * 0.11))
     c_val = max(180, inner_w - c_name - c_kind - c_owner - c_cons)
     xs = [bx + pad, bx + pad + c_name, bx + pad + c_name + c_kind, bx + pad + c_name + c_kind + c_val, bx + pad + c_name + c_kind + c_val + c_owner]
 
+    marked = is_marked(doc)
     row_layouts = []
+    details = []
     for item in items:
         name_lines = wrap_text(item.get("name", ""), c_name - 12, font_size=11.0, bold=True, max_lines=3)
         kind_lines = wrap_text(item.get("kind", ""), c_kind - 12, font_size=11.0, bold=False, max_lines=3)
@@ -192,10 +420,24 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
         cons = item.get("consumers") or []
         n_lines = max(len(name_lines), len(kind_lines), len(val_lines), max(1, (len(cons) + 1) // 2))
         rh = max(30, n_lines * 16 + 14)
+        det = _contract_detail_layout(item, inner_w, marked)
+        if handoff_layout:
+            name_lines = _mono_lines(str(item.get("name", "")), c_name - 12, 11.0)
+            kind_lines = _wrap_all(item.get("kind", ""), c_kind - 12)
+            val_lines = _mono_lines(str(val_txt), c_val - 12, 11.0)
+            n_lines = max(len(name_lines), len(kind_lines), len(val_lines), max(1, len(cons)))
+            cx_t, rows_t = xs[4], 1
+            for cid in cons:
+                adv_t = _hw(cid) + 5
+                if cx_t + adv_t > bx + bw - pad + 2 and cx_t > xs[4]:
+                    cx_t, rows_t = xs[4], rows_t + 1
+                cx_t += adv_t
+            rh = max(30, n_lines * 15 + 14, rows_t * 22 + 12)
+        details.append(det)
         row_layouts.append((item, name_lines, kind_lines, val_lines, rh))
 
     header_h = 34 + 24
-    total_h = header_h + sum(r[4] for r in row_layouts) + 14
+    total_h = header_h + sum(r[4] for r in row_layouts) + sum(d["h"] for d in details if d) + 14
     parts: list[str] = [f'<g class="shared-contract-svg" aria-label="Shared Contract">']
     parts.append(
         f'<rect x="{bx}" y="{start_y}" width="{bw}" height="{total_h}" rx="12" '
@@ -217,7 +459,7 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
     def _chip_svg(cx: float, cy: float, sid: str) -> tuple[str, float]:
         accent = lane_colors.get(sid) or colors["panelBorder"]
         tw = approx_text_w(sid, font_size=10.5, bold=True)
-        cw = max(54, int(round(tw + 22)))
+        cw = _hw(sid) if handoff_layout else max(54, int(round(tw + 22)))
         ch = 19
         g = (
             f'<g class="slice-chip-svg" data-slice-id="{_esc(sid)}">'
@@ -261,6 +503,9 @@ def _render_svg_shared_contract(doc: dict, theme: dict, width: int, start_y: int
             parts.append(cg)
             cx_cur += adv
         ry += rh
+        if details[idx]:
+            parts.extend(_render_contract_detail(item, details[idx], bx + pad, ry, inner_w, theme))
+            ry += details[idx]["h"]
 
     parts.append("</g>")
     return parts, total_h
@@ -1335,6 +1580,10 @@ def render_svg(
         layout = compute_epic_layout(doc, th, show_pills=show_pills, show_title=show_title)
 
     w = layout["width"]
+    map_w = w
+    if kind == "epic-map" and not embedded:
+        # Widen a narrow standalone canvas only when a table below the map would be clipped.
+        w = max(w, _svg_table_min_width(doc))
     bottom_parts: list[str] = []
     cursor_y = layout["height"] - 8
     extra_h = 0
@@ -1361,6 +1610,12 @@ def render_svg(
                 bottom_parts.extend(dec_parts)
                 cursor_y += dec_h + 16
                 extra_h += dec_h + 16
+            for section in (_render_svg_defined_terms, _render_svg_edge_cases):
+                sec_parts, sec_h = section(doc, th, w, cursor_y)
+                if sec_h:
+                    bottom_parts.extend(sec_parts)
+                    cursor_y += sec_h + 16
+                    extra_h += sec_h + 16
             if doc.get("shared_contract"):
                 contract_parts, contract_h = _render_svg_shared_contract(doc, th, w, cursor_y)
                 if contract_h:
@@ -1372,6 +1627,11 @@ def render_svg(
                 bottom_parts.extend(human_parts)
                 cursor_y += human_h + 16
                 extra_h += human_h + 16
+            cr_parts, cr_h = _render_svg_cold_read(doc, th, w, cursor_y)
+            if cr_h:
+                bottom_parts.extend(cr_parts)
+                cursor_y += cr_h + 16
+                extra_h += cr_h + 16
     h = layout["height"] + extra_h
     out: list[str] = []
 
@@ -1428,7 +1688,7 @@ def render_svg(
 
     if kind == "epic-map" and show_pills:
         ly = 20 if show_title else 14
-        rx = w - 24
+        rx = map_w - 24
         det_badge = neutral_badge(colors)
         int_badge = neutral_badge(colors)
         out.append(_pill_svg(rx, ly, SYSTEM, det_badge, cls="legend-pill pill-system"))

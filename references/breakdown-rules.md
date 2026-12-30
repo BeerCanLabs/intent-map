@@ -46,12 +46,15 @@ Example, from a fictional payment-service cutover:
 - `demo_line`: One-sentence summary
 - `observable`: Step-by-step description of **what you should expect from this demo**. For User-facing demos, name **what a person sees or experiences** and **where**.
 - `actions[]`: Concrete list of action objects: `{ id, summary, user_facing, user_sees?, execution }` (`user_facing`: boolean; `user_sees`: what a person sees, only when `user_facing` is true; `execution`: `USER_FACING` | `SYSTEM`). See `references/classification.md`.
-- Optional but strongly recommended: `sample_output` (verbatim CLI output, API JSON, or UI state walkthrough) and `acceptance_criteria[]`.
+- `sample_output` (required on new maps marked `"handoff": "v1"`): a concrete example of the end result, such as example data, a record, a manifest, or a step-by-step screen walkthrough. Empty and placeholder values are rejected.
+- Recommended: `acceptance_criteria[]` that describe the checkable result rather than restate a decision.
 - Optional: `human_steps[]`, a list of `{ id, kind, when, summary, reason?, owner? }` entries for approvals, decisions and manual actions around the demo (see section 2b). `id`s must be unique within the demo.
 
 ## 4. Behavioral Edges & Shared Contracts
 - Every edge has `label` (short noun phrase) and `intent` (why the downstream demo depends on the upstream demo's behavior).
 - When two parallel slices share a filename, JSON schema, route, or symbol name, record it in `shared_contract[]` with `owner_slice` and `consumers[]`.
+- Keep `value_or_signature` as a short summary and put the full contract in `schema` (JSON or text such as YAML, SQL, or protobuf) or link it with `schema_url`. Never shorten a contract to fit the drawing.
+- Record terms that could be read more than one way in `defined_terms[]`, with definitions precise enough to apply. Record boundaries, exclusions, and partial matches in `edge_cases[]`.
 
 ## 4b. Slice Consolidation Rules (2–5 Parallel Slices, Never 1-Demo-Per-Story)
 - A **Slice** is an independent **parallel agent-team lane**, not a wrapper around a single story.
@@ -74,6 +77,7 @@ Present every rendered map to the human stakeholder and invite targeted feedback
 - [ ] If dependencies changed, re-run `python3 cli/map.py derive <file> --out <file>`.
 - [ ] Bump top-level `version` by 1; if `approval.state` was `approved`, set it back to `proposed`. Recording or clearing demo progress (`demos[].completed`, `demos[].progress`, `demos[].sign_off`) is progress, not a plan change: leave `version` and `approval.state` unchanged.
 - [ ] Re-run `python3 cli/map.py validate <file>` (0 errors) and re-render HTML/SVG.
+- [ ] Before approval of a new map, run a cold read of the current `version` and resolve every guess in that same draft without bumping `version` (see `references/cold-read.md`).
 - [ ] Tell the stakeholder exactly what changed, then repeat until they approve.
 
 Typical feedback and the minimal patch:
@@ -123,3 +127,5 @@ A dependency edge is only for a demo that cannot be shown until another demo in 
 - [ ] Parallel slices start in Phase 1 unless their own chain says otherwise.
 - [ ] The post-merge slice holds only demos that need several slices finished.
 - [ ] One cohesive outcome is one Epic Map.
+- [ ] A new Epic Map carries `"handoff": "v1"` and every demo has a concrete `sample_output`.
+- [ ] Ambiguous terms are in `defined_terms[]` and boundary, exclusion, and partial-match cases are in `edge_cases[]`.
