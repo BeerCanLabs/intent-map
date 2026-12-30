@@ -309,7 +309,8 @@
           "observable": {
             "type": "string",
             "minLength": 10,
-            "maxLength": 1200
+            "maxLength": 1200,
+            "description": "What you should expect from this demo: one plain sentence saying what the person sees. Put the detail in acceptance_criteria or sample_output. validate warns when it is longer than 250 characters, and refuses a map marked handoff: v1 when it is longer than 1000 characters."
           },
           "independent_because": {
             "type": "string",

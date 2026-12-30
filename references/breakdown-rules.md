@@ -44,7 +44,7 @@ Example, from a fictional payment-service cutover:
 - `title`: 3–6 words, scannable on a card
 - `value_statement`: Why this demo matters to the user/adopter
 - `demo_line`: One-sentence summary
-- `observable`: Step-by-step description of **what you should expect from this demo**. For User-facing demos, name **what a person sees or experiences** and **where**.
+- `observable`: **One plain sentence** saying what the person sees in **what you should expect from this demo**. For User-facing demos, name what a person sees or experiences and where (screen, email, notification, command-line tool, and so on). Keep it short, at most 250 characters, and put the detail (steps, data, edge cases, pass/fail conditions) in `acceptance_criteria`, or in `sample_output` when it shows the end result. `validate` warns when `observable` is longer than 250 characters. On a newly authored map (`"handoff": "v1"`) it refuses the map when `observable` is longer than 1,000 characters; maps without the marker only get a warning, so existing maps keep validating.
 - `actions[]`: Concrete list of action objects: `{ id, summary, user_facing, user_sees?, execution }` (`user_facing`: boolean; `user_sees`: what a person sees, only when `user_facing` is true; `execution`: `USER_FACING` | `SYSTEM`). See `references/classification.md`.
 - `sample_output` (required on new maps marked `"handoff": "v1"`): a concrete example of the end result, such as example data, a record, a manifest, or a step-by-step screen walkthrough. Empty and placeholder values are rejected.
 - Recommended: `acceptance_criteria[]` that describe the checkable result rather than restate a decision.

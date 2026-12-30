@@ -75,6 +75,7 @@ Another AI that reads only an approved map should know what the end result looks
 3. **Defines terms and edge cases** in `defined_terms` and `edge_cases`, shown below **Decisions**.
 4. **Passes a cold-read check before approval.** A fresh agent reads only the map and lists what it would have to guess about the end result. The author resolves each guess in the map, turns it into a decision, or leaves it to the builder with a reason. The check is tied to the map `version` it covered. See `references/cold-read.md`.
 5. **Proves parallel demos are independent (v0.9.0).** When two or more demos are stacked in parallel in the same lane and phase, each needs a dependency arrow to another demo in that stack or a one-line `independent_because` saying why it can be shown without the others finished. A marked map missing both is refused; older maps get a warning. The reason appears in the demo's detail tray.
+6. **Keeps "What you should expect" short (v0.10.0).** Each demo's `observable` is one plain sentence saying what the person sees, with the detail in `acceptance_criteria`. `validate` warns past 250 characters, and refuses a marked map past 1,000 characters; older maps only get a warning.
 
 Maps made before v0.8.0 have no marker and keep working unchanged. `examples/complete-handoff.json` shows the handoff fields.
 
@@ -122,6 +123,9 @@ python3 cli/map.py derive my-map.json --out my-map.json
 # Render self-contained interactive HTML (themes: default, paper, dark, or custom JSON)
 python3 cli/map.py render examples/webhook-delivery.json --format html --theme default --out rendered/webhook-delivery.html
 
+# Write a live HTML map to a fixed path and re-render it there whenever the map file changes
+python3 cli/map.py watch examples/webhook-delivery.json --out rendered/webhook-delivery-live.html
+
 # Render static SVG
 python3 cli/map.py render examples/webhook-delivery.json --format svg --theme default --out rendered/webhook-delivery.svg
 
@@ -147,6 +151,18 @@ python3 cli/map.py convert old-map.yaml --out new-map.json
 # Run the test suite
 python3 -m unittest discover -s tests -v
 ```
+
+---
+
+## Live Map for Review
+
+`render` writes a frozen copy of the map, so a reviewer has to open a new file after every revision. `watch` writes an optional live map to one fixed path and re-renders that same file whenever the map file changes:
+
+```bash
+python3 cli/map.py watch my-map.json --out review/live.html
+```
+
+Open the printed `file://` URL once and leave it open. The page reloads itself every 2 seconds (`--reload` changes this), which works when the file is opened directly in Chrome or Safari. Before each reload it saves the scroll position, the open demo tray, and the selected demo, and restores them afterwards, so the reviewer stays in place. If an edit leaves the map invalid or half-saved, the last good page stays up. `--once` writes the live page once and exits. Normal `render` output is unchanged.
 
 ---
 
@@ -202,7 +218,7 @@ Every rendered HTML map targets **WCAG 2.1 AA**:
 ```text
 intent-map/
 ├── SKILL.md        # Portable agent skill instructions
-├── cli/map.py      # Single CLI entrypoint (validate, classify, derive, convert, cold-read, complete, progress, render, check-theme)
+├── cli/map.py      # Single CLI entrypoint (validate, classify, derive, convert, cold-read, complete, progress, watch, render, check-theme)
 ├── core/           # Stdlib-only classifier, scheduler, converter, and validator
 ├── render/         # Deterministic SVG & interactive HTML renderer + themes (default, paper, dark)
 ├── schemas/        # JSON schemas for Epic Maps, Initiative Maps, and themes
