@@ -75,6 +75,7 @@ Before drawing anything, extract:
    - **One Cohesive Outcome per Initiative Map (Never a Whole-Backlog Dump):** When given a large repository backlog spanning multiple distinct product areas or programs (e.g., Installers, Console/UI, Agents, Platform APIs), **split each cohesive product area/program into its own separate Initiative Map**. Do NOT stuff unrelated epics into one giant backlog-dump Initiative Map where every track is just a vertical stack in Layer 1.
    - **Non-epic workstreams:** When grouping standalone issues that do not have an umbrella epic, set `"kind": "workstream"` and optional `"child_issues": ["#101", "#102"]` on the item in `epics[]` so it renders as a `Workstream` card instead of a fake `Epic #N` or raw slug.
    - **Rule:** Initiative maps are **informational only** (`approval.required: false`). Approval always happens on each individual Epic Map.
+3. **Mark every new Epic Map.** Every Epic Map you newly author **must** carry the root field `"handoff": "v1"`. It turns on the handoff rules: a concrete `sample_output` on every demo and a resolved `cold_read` before approval. Maps without the marker are treated as existing maps made before v0.8.0; they keep validating, rendering, and tracking progress as before. `validate` warns when a proposed map has no marker. Initiative Maps do not use the marker.
 
 ---
 
@@ -89,8 +90,8 @@ For every Demo, write:
 - `value_statement`: Plain-language reason this demo matters to the user/client
 - `demo_line`: One-sentence summary of the demo
 - `observable`: Concrete walkthrough of **what you should expect from this demo**. For User-facing demos, name **what a person sees or experiences** and **where** (screen, email, notification, command-line tool, and so on).
-- `sample_output` *(optional, strongly recommended)*: Concrete CLI output, API payload, or step-by-step UI state transcript shown in the detail panel
-- `acceptance_criteria` *(optional)*: Short bulleted list of pass/fail conditions
+- `sample_output` *(required on every new map)*: `{ heading, body }` showing the **actual end result**, so another AI reading only this map does not have to guess it. Use example data, a record, a manifest, CLI output, or a concrete step-by-step walkthrough of what appears on screen and where. `validate` rejects a missing, empty, whitespace-only, or placeholder sample (such as `TBD` or `<sample output>`) and names the demo. See "Concrete Sample Outputs" below.
+- `acceptance_criteria` *(optional, recommended)*: Pass/fail conditions that **describe the checkable result**. Never just restate a decision: write "A hold made ready on Monday 4 Jan has a deadline of Saturday 9 Jan at closing", not "The hold window is 5 days".
 - `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
 - Top-level `stories` *(optional)*: the epic's full story/issue list. On `epic-map-v3` maps, whenever this list is present, `validate` enforces story coverage (`cover_stories`) as an **error**: every story in it must appear in at least one demo's `stories[]`.
 - `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (`id`, `summary`, `user_facing`, and `execution` are required):
@@ -146,6 +147,10 @@ For every Demo, write:
   - The visual map always renders first, followed below by the **Intent** block and a unified **Decisions** table (never titled "Upfront Decisions") listing both upfront decisions (`D1`, `D2`, ... with `None (upfront)` dependencies) and in-line `human_steps[]` decisions (`kind: "decision"`, with their dependencies and `expected_input`), with columns `#`, `Status`, `Decision`, `Dependencies`, `Expected input`, `Applies to`, and `Owner`, plus a clickable header pill such as `1 open decision · 1 inline` or `2/2 decisions answered`.
   - On each demo named in `applies_to`, an **answered** decision shows a crisp `D1` tag on the card, with no stop-gate. An **open** decision shows a muted dashed `D1?` tag there. In HTML, clicking a tag scrolls to that decision's row and highlights it. Maps without `upfront_decisions[]` render exactly as before.
 
+- `defined_terms[]` *(root level)*: Record every term that could be read more than one way as `{ term, definition }`. Make each definition precise enough to apply, so a reader can decide whether something counts. Example: `{ "term": "Open day", "definition": "A calendar date on which the pickup branch is scheduled to be open for at least one hour." }`.
+- `edge_cases[]` *(root level)*: Record unusual cases that could be read more than one way as `{ case, expected, applies_to? }`, where `applies_to` lists demo ids (omit it for the whole map). Cover **boundaries** (exactly on a limit), **exclusions** (what is left out), and **partial matches** (only some items qualify). Example: `{ "case": "Order delivered exactly 30 days ago", "expected": "The order is eligible; the window includes day 30.", "applies_to": ["d1"] }`.
+  - **Defined terms** and **Edge cases** render below **Decisions**, and each is left out when empty. The demo tray also lists the edge cases that apply to that demo.
+
 - `completed` *(optional boolean, per demo)*: Progress tracking for an **approved** map. Set `"completed": true` on a demo once that demo has been demonstrated as done; the approved map then serves as a visual tracker, drawing a green check on that demo's card. Omit it (or set `false`) while the demo is not done. See "Tracking Demo Completion" below.
 
 **How human steps are drawn.** Every human requirement is a work stoppage, so it is never drawn as a casual badge inside a demo card. Demo cards keep their verification-only shape: `Demo N`, title, and the User-facing / System pill.
@@ -154,6 +159,25 @@ For every Demo, write:
 - An `acceptance` with `skippable: true` draws **no** stop-gate and no marker, so work flows straight through. It still appears in the demo tray and the **Human Gates & Actions** table with a `Skipped · risk acknowledged` badge and its `risk_acknowledged` note, and the header counts it separately (for example `1 skipped risk`), not as a hard stop.
 - `when: "if-needed"` steps are **conditional**. They do not block the arrow; they appear as a dashed amber marker hanging below the card (`if needed · manual`, or `if needed · N` for several), meaning work pauses only if triggered.
 - When a map has any `human_steps[]`, the header shows a stoppage count next to the legend, such as `3 hard stops · 4 if needed` (either half is omitted when zero). In HTML it links to the **Human Gates & Actions** table.
+
+### Concrete Sample Outputs
+Describe the result, not the intent. "The manifest lists the files" is not enough; show the manifest with real-looking field names and values. For a screen or diagram, say what appears, where, and what changes after each step.
+
+Data example:
+```json
+"sample_output": {
+  "heading": "HoldReady record",
+  "body": "{\n  \"hold_id\": \"hld_2041\",\n  \"member_id\": \"mbr_118\",\n  \"title\": \"The Long Orchard\",\n  \"branch_id\": \"north\",\n  \"shelf\": \"B-4\",\n  \"pickup_deadline\": \"2027-01-09T17:00:00-07:00\"\n}"
+}
+```
+
+Screen-walkthrough example:
+```json
+"sample_output": {
+  "heading": "My holds page walkthrough",
+  "body": "1. Member opens My account > My holds.\n2. A \"Ready for pickup\" group appears first:\n   The Long Orchard | North Branch, shelf B-4 | Pick up by Sat 9 Jan, 5:00 PM\n3. Below it, a \"Waiting\" group shows: Salt and Cedar | 2nd in line"
+}
+```
 
 ### The four layers of an intent map
 An intent map separates four kinds of content. Keep each one in its own place:
@@ -240,7 +264,9 @@ See `references/classification.md` for the full decision table.
 1. **Slices (Lanes) — Consolidation Rule:** A slice is a **parallel agent-team lane** (typically **2–5 slices** + 1 optional post-merge slice), NEVER 1-demo-per-story! When an epic has 10–15 stories, group sequential or tightly related stories into cohesive parallel slices so each slice represents a real team track — never create a 15-lane diagonal staircase.
 2. **Post-Merge Slice:** When 2+ slices must join for end-to-end integration or release verification, add a lane with `kind: "merge"`, which is rendered and labelled as the next numbered slice (e.g. `SLICE 6`), with `span: [1, N]` and `span_label` in the data. While slices build independently against the Shared Contract, Merge cutover/integration demos MUST carry explicit dependency edges from every slice they integrate (orphan slices with no path to Merge are rejected by `validate`), and `span_label` must match actual incoming slice dependencies.
 3. **Edges:** Connect prerequisite demos with `{ from, to, label, intent }`, where `intent` states the exact **behavioral boundary** (what the upstream demo proves or supplies that the downstream demo relies on).
-4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`).
+4. **Shared Contract *(optional)*:** When multiple slices share a filename, schema, endpoint, or type name, list it in `shared_contract[]` (`name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`, `schema`, `schema_format`, `schema_url`).
+   - `value_or_signature` is only the short summary in the table. Put the **full** contract in `schema`: a JSON object or array (such as JSON Schema) or text in any format (YAML, SQL, protobuf), up to 100,000 characters, with an optional `schema_format` label. Use `schema_url` (an `https://` URL or a safe relative path) to link to a schema that lives elsewhere. Both may be present.
+   - **Never shorten a contract to fit the drawing.** The map drawing does not change; HTML shows the full schema in an expandable block under the row, and the standalone SVG prints it in full.
 5. **Visual Axes & Per-Target Merge Points:** Every phase column is strictly 1 card wide (X = phase/time); parallel demos in the same `(lane, phase)` stack vertically (Y = parallelism). A feeding slice band extends horizontally to enclose every demo that belongs to that slice, including demos in Phase 2 or later (it does not stop at the end of Phase 1 when the slice continues). The post-merge band stays vertically centered on the feeding lanes. Lanes with `kind: "merge"` are rendered and labelled as the next numbered slice (e.g. `SLICE 6`); the merge points are the visual for merging.
    - **Direct edges:** A demo with exactly one incoming dependency gets one direct smooth cubic Bezier arrow.
    - **Merge lines:** A demo with **2+ incoming dependencies** gets its own small **merge point** (join dot) in the gutter about 26px left of that card, vertically centered on it. Each of that demo's dependency lines is a merge line: it exits straight east out of its source card when that horizontal run is clear, takes rounded elbows into a separated vertical channel in the local gutter just before that target's join dot, and curves into the dot. Channels are ordered so the lines stay parallel without bundling or crossing. Exactly one arrow then runs from the join dot to the card (e.g. if Demo X needs Demos 1, 2 and 4, lines from 1, 2 and 4 converge into one point, then one arrow goes to Demo X). This applies everywhere, including inside slices. There is no single full-height gate.
@@ -272,6 +298,7 @@ Useful CLI flags:
 - `--no-pills` (hide User-facing/System badges and their legend)
 - `--no-title` (embed cleanly inside another page)
 - `python3 cli/map.py convert old-v1.yaml --out new-v3.json` (upgrades v1 YAML/JSON or v2 JSON to `epic-map-v3`)
+- `python3 cli/map.py cold-read my-epic.json` (prints the cold-read prompt with the map; see Step 6b)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)
 
 On Initiative Maps, an `epic_map` link is valid only as an `https://` URL with a host or a safe relative path; `validate` rejects other schemes (`javascript:`, `data:`, `http:`, `file:`, ...), protocol-relative `//host` links, backslashes, and whitespace or control characters, and the HTML renderer shows an unsafe value as plain text instead of a link.
@@ -292,6 +319,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
    - Are the **dependencies / edges** right (missing, wrong direction, wrong intent)?
    - Should any **value statement**, walkthrough, sample output or acceptance criteria be reworded?
    - Are the **shared contract** entries correct and complete?
+   - Are any **defined terms** or **edge cases** missing or wrong?
    - Are **human gates & actions** (approvals, decisions, manual steps) recorded in `human_steps[]` rather than inside demo `actions[]`?
    - Are **upfront decisions** that must be answered before the map is approved (freeze windows, fallback identity policies, scope boundaries) recorded in `upfront_decisions[]` rather than as a Phase 1 stop-gate?
 2. **Patch only what changed.** Apply the feedback to the existing JSON, editing ONLY the affected slices, demos, edges, contracts or text. Preserve every untouched slice, demo and ID exactly as it was (do not renumber or rename stable `id`s).
@@ -300,7 +328,7 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
    python3 cli/map.py derive my-epic.json --out my-epic.json
    ```
    so front-loaded phases and phase-ordered demo numbers stay accurate.
-4. **Bump the revision.** Increment the top-level `version` by 1. If `approval.state` was `approved`, reset it to `proposed` — any plan change reopens review. Recording or clearing demo completion (`demos[].completed`) is progress, not a plan change: do **not** bump `version` and do **not** reset `approval.state` for it.
+4. **Bump the revision.** Increment the top-level `version` by 1. If `approval.state` was `approved`, reset it to `proposed` — any plan change reopens review. Recording or clearing demo completion (`demos[].completed`) is progress, not a plan change: do **not** bump `version` and do **not** reset `approval.state` for it. Folding cold-read resolutions into the same draft (Step 6b) does not bump `version` either. Bumping `version` makes an earlier `cold_read` stale.
 5. **Re-validate and re-render.**
    ```bash
    python3 cli/map.py validate my-epic.json
@@ -310,6 +338,32 @@ A first render is a **draft for discussion**, never the final map. Iterative hum
 6. **Repeat** steps 1–5 until the human explicitly approves the map. Summarize what changed in each revision (which slices/demos/edges/contracts) so the stakeholder can review just the delta.
 
 See `references/breakdown-rules.md` for the revision checklist.
+
+---
+
+## Step 6b: Cold-Read Check Before Approval (mandatory on new maps)
+
+Before a new map is approved, have a **fresh agent with no other context** read **only the map** and list everything it would have to guess about the **end result**, with the demo or section where each guess arises. Implementation choices the builder is free to make are not guesses.
+
+1. Print the ready-to-use prompt with the map and give only that to the reader:
+   ```bash
+   python3 cli/map.py cold-read my-epic.json > cold-read-prompt.md
+   ```
+   If no second agent is available, use a separate fresh session with no prior context (`--mode fresh_session`). If even that is truly impossible, record it honestly with `python3 cli/map.py cold-read my-epic.json --unavailable "<reason>"`. Never fake a fresh read.
+2. Record the reader's list. This stamps `cold_read.map_version` with the current `version`:
+   ```bash
+   python3 cli/map.py cold-read my-epic.json --record guesses.json --reader "Fresh reviewer agent"
+   ```
+3. Resolve every guess in the same draft, without bumping `version`:
+   - **Mechanical gaps** (the answer is known): write it into the map and record `resolution`.
+   - **Gaps that need the stakeholder's judgment:** add an `upfront_decisions[]` entry and set `resolution_kind: "decision"` with `decision`.
+   - **Left to the builder:** set `resolution_kind: "left_to_builder"` and give the reason in `resolution`.
+   ```bash
+   python3 cli/map.py cold-read my-epic.json --resolve 1 --resolution "Added an edge case for closed days."
+   ```
+4. A later revision bumps `version`, which makes the cold read stale. Run a new one before approval.
+
+On a marked map, `validate` fails an `approved` map whose `cold_read` is missing, stale, or has an unresolved guess, and lists the unresolved guesses. While `proposed`, these are warnings. The **Cold-read check** table renders at the end of the review material below the map. See `references/cold-read.md`.
 
 ---
 

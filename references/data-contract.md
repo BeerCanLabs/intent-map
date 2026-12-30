@@ -24,11 +24,11 @@ Each action is `{ id, summary, user_facing, user_sees?, execution }`:
 
 ## What `epic-map-v3` Adds Over `v2`
 - `demos[].value_statement` (required plain-language user value)
-- `demos[].sample_output` (optional monospace output / walkthrough snippet)
+- `demos[].sample_output` (concrete example of the end result; required on maps with `"handoff": "v1"`)
 - `demos[].acceptance_criteria` (optional string list)
 - `demos[].status` & `status_tone` (optional status pill in detail panel)
 - `epic.repo` & `initiative_ref` (optional links back to repo / initiative)
-- `shared_contract[]` (optional cross-slice contract table: `name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`)
+- `shared_contract[]` (optional cross-slice contract table: `name`, `kind`, `value_or_signature`, `owner_slice`, `consumers[]`, optional `notes`, `schema`, `schema_format`, `schema_url`)
 
 ## Optional Epic Closure (`closure`)
 An optional top-level `closure` object on `epic-map-v3` records the epic's exit confirmation. It is not a lane or a demo, and no edge may point at it.
@@ -106,3 +106,51 @@ Rules:
 - On a map whose `approval.state` is not `"approved"`, `completed: true` or `progress` emits a **warning** (not an error), draws nothing, and keeps the data so badges reappear if the map is approved again.
 - `completed`, `progress`, and `sign_off` are independent of the legacy free-text `status` / `status_tone` pill and never affect `USER_FACING` / `SYSTEM` classification.
 - `derive`, `convert`, and HTML round-trip preserve `completed`, `progress`, and `sign_off`.
+
+## Handoff Completeness (v0.8.0)
+
+### New vs existing maps (`handoff`)
+- Every newly authored Epic Map carries the root marker `"handoff": "v1"`. Any other value is an error.
+- Maps without `handoff` are existing maps. The new fields are optional there, and those maps keep validating, rendering byte for byte, and accepting `complete` and `progress`. A proposed `epic-map-v3` without the marker gets a non-blocking warning.
+- `derive`, `convert`, and the HTML round-trip preserve all of these fields. Initiative Maps are unaffected.
+
+### Sample outputs (`demos[].sample_output`)
+`{ heading, body }`, with `body` up to 20,000 characters. On marked maps every demo needs one. `validate` names each demo whose sample is missing, empty or whitespace, a placeholder (`TBD`, `TODO`, `<sample output>`, and similar), shorter than 20 characters, or a copy of the demo's name, `demo_line`, `observable`, or `value_statement`. `acceptance_criteria` should describe the checkable result; `validate` warns when one only repeats a decision's question or answer.
+
+Data example:
+```json
+"sample_output": {
+  "heading": "HoldReady record",
+  "body": "{\n  \"hold_id\": \"hld_2041\",\n  \"member_id\": \"mbr_118\",\n  \"title\": \"The Long Orchard\",\n  \"branch_id\": \"north\",\n  \"shelf\": \"B-4\",\n  \"pickup_deadline\": \"2027-01-09T17:00:00-07:00\"\n}"
+}
+```
+
+Screen-walkthrough example:
+```json
+"sample_output": {
+  "heading": "My holds page walkthrough",
+  "body": "1. Member opens My account > My holds.\n2. A \"Ready for pickup\" group appears first:\n   The Long Orchard | North Branch, shelf B-4 | Pick up by Sat 9 Jan, 5:00 PM\n3. Below it, a \"Waiting\" group shows: Salt and Cedar | 2nd in line"
+}
+```
+
+### Full shared contracts (`shared_contract[]`)
+- `value_or_signature`: the short summary shown in the table.
+- `schema` (optional): the full contract inline, as a JSON object or array or as text in any format (YAML, SQL, protobuf), up to 100,000 characters.
+- `schema_format` (optional, 1–40 chars): a label for the inline schema's format.
+- `schema_url` (optional, up to 300 chars): an `https://` URL with a host or a safe relative path, using the same link rules as Initiative Map `epic_map` links.
+- `notes`: up to 5,000 characters.
+- Never shorten a contract to fit the drawing.
+
+### Defined terms and edge cases
+- `defined_terms[]`: `{ term, definition }`. Record a term whenever it could be read more than one way, and define it precisely enough to apply. Terms are unique.
+- `edge_cases[]`: `{ case, expected, applies_to? }`. Record unusual cases that could be read more than one way, especially boundaries, exclusions, and partial matches. Each `applies_to` entry must be an existing demo id; omit it for the whole map.
+- Unknown fields are rejected.
+
+### Cold read (`cold_read`)
+`{ reader, at, map_version, mode?, unavailable_reason?, guesses[] }`
+- `at`: ISO 8601 date or date-time. `map_version`: the map `version` the read covered.
+- `mode`: `fresh_agent` (default), `fresh_session`, or `unavailable`. `unavailable` requires `unavailable_reason`.
+- Each guess is `{ question, where, resolution?, resolution_kind?, decision? }`. `where` is a demo id or a section name.
+- `resolution_kind`: `resolved`, `decision` (requires `decision`, an `upfront_decisions` id or code), or `left_to_builder` (requires `resolution` giving the reason).
+- On a marked approved map, a missing or stale `cold_read` or any unresolved guess is an error. On a marked proposed map these are warnings.
+- Unknown fields are rejected. See `references/cold-read.md`.

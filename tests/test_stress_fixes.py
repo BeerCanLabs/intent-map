@@ -259,7 +259,8 @@ class TestSliceIndependenceHardRule(unittest.TestCase):
             res = check_map(load_map_file(ROOT / "examples" / name))
             self.assertTrue(res["ok"], (name, res["errors"]))
             self.assertEqual(res["errors"], [])
-            self.assertEqual(res["warnings"], [], name)
+            # The unmarked proposed example only carries the v0.8.0 handoff-marker advisory.
+            self.assertEqual([w for w in res["warnings"] if '"handoff"' not in w], [], name)
 
     def test_cross_slice_edge_is_hard_error(self):
         doc = self._epic_doc()

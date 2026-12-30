@@ -2,7 +2,7 @@
 """Portable CLI for the Intent Map skill (intent-map; Python 3 standard library only).
 
 Usage: python3 cli/map.py <command> ...   (or the equivalent wrapper: python3 cli/intent-map <command> ...)
-Commands validate, derive, convert, complete, progress and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
+Commands validate, derive, convert, cold-read, complete, progress and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
 """
 from __future__ import annotations
 
@@ -375,6 +375,83 @@ def _cmd_progress(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cold_read_prompt() -> str:
+    text = (ROOT / "references" / "cold-read.md").read_text(encoding="utf-8")
+    return text.split("<!-- prompt:start -->", 1)[1].split("<!-- prompt:end -->", 1)[0].strip()
+
+
+def _cmd_cold_read(args: argparse.Namespace) -> int:
+    """Print the cold-read prompt with the map, or record and resolve a cold read on the map."""
+    path = Path(args.file)
+    doc = load_map_file(path)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
+        print("Error: cold-read applies to epic-map-v3 JSON maps.", file=sys.stderr)
+        return 1
+    actions = [a for a in (args.record, args.unavailable, args.resolve) if a is not None]
+    if len(actions) > 1:
+        print("Error: use only one of --record, --unavailable, or --resolve.", file=sys.stderr)
+        return 2
+    if not actions:
+        shown = {k: v for k, v in doc.items() if k != "cold_read"}
+        body = json.dumps(shown, indent=2, ensure_ascii=False)
+        fence = chr(96) * 3
+        print(f"{_cold_read_prompt()}\n\nMap version {doc.get('version')}:\n\n{fence}json\n{body}\n{fence}")
+        return 0
+    if args.resolve is None:
+        cr = {
+            "reader": (args.reader or ("none" if args.unavailable is not None else "Fresh reader")).strip(),
+            "at": args.at.strip() if args.at is not None else datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "map_version": doc.get("version"),
+        }
+        if args.unavailable is not None:
+            cr["mode"] = "unavailable"
+            cr["unavailable_reason"] = args.unavailable.strip()
+            cr["guesses"] = []
+        else:
+            raw = json.loads(Path(args.record).read_text(encoding="utf-8"))
+            guesses = raw.get("guesses") if isinstance(raw, dict) else raw
+            if not isinstance(guesses, list):
+                print("Error: --record expects a JSON array of guesses or an object with a guesses array.", file=sys.stderr)
+                return 1
+            cr["mode"] = args.mode or "fresh_agent"
+            cr["guesses"] = guesses
+        doc["cold_read"] = cr
+        n = len(cr["guesses"])
+        msg = f"Recorded cold read of version {cr['map_version']} ({cr['mode']}, {n} guess{'es' if n != 1 else ''})"
+    else:
+        cr = doc.get("cold_read")
+        guesses = cr.get("guesses") if isinstance(cr, dict) else None
+        if not isinstance(guesses, list) or not 1 <= args.resolve <= len(guesses) or not isinstance(guesses[args.resolve - 1], dict):
+            print(f"Error: no cold-read guess number {args.resolve} (guesses are numbered from 1).", file=sys.stderr)
+            return 1
+        kind = args.kind or ("decision" if args.decision else "resolved")
+        if kind == "decision" and not args.decision:
+            print("Error: --kind decision needs --decision.", file=sys.stderr)
+            return 2
+        if kind != "decision" and not (args.resolution or "").strip():
+            print("Error: --resolve needs --resolution (or --decision).", file=sys.stderr)
+            return 2
+        g = guesses[args.resolve - 1]
+        for k in ("resolution", "resolution_kind", "decision"):
+            g.pop(k, None)
+        g["resolution_kind"] = kind
+        if args.decision:
+            g["decision"] = args.decision.strip()
+        if args.resolution:
+            g["resolution"] = args.resolution.strip()
+        msg = f"Resolved cold-read guess {args.resolve} ({kind})"
+    res = check_map(doc)
+    if not res["ok"]:
+        print(f"Refusing to write invalid map {args.file}:", file=sys.stderr)
+        for err in res["errors"]:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+    out_path = Path(args.out) if args.out else path
+    out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(msg + (f" -> {out_path}" if args.out else ""))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=Path(sys.argv[0]).name, description="Intent Map CLI — validate, derive, convert and render Epic Maps and Initiative Maps (portable, Python 3 stdlib only)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -436,6 +513,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_prg.add_argument("--clear", action="store_true", help="Clear progress for the named demos (always allowed)")
     p_prg.add_argument("--out", "-o", help="Write the updated map to this path instead of updating the file in place")
     p_prg.set_defaults(func=_cmd_progress)
+
+    p_cr = sub.add_parser("cold-read", help="Print the cold-read prompt with the map, or record and resolve a cold read")
+    p_cr.add_argument("file", help="Path to an epic-map-v3 JSON file")
+    p_cr.add_argument("--record", metavar="GUESSES_JSON", help="Store the reader's guesses as cold_read for the current map version")
+    p_cr.add_argument("--reader", help="Who did the cold read")
+    p_cr.add_argument("--mode", choices=("fresh_agent", "fresh_session"), help="How the read was done (default fresh_agent)")
+    p_cr.add_argument("--at", help="ISO 8601 date or date-time of the read (defaults to today's UTC date)")
+    p_cr.add_argument("--unavailable", metavar="REASON", help="Record honestly that no fresh reader or session was possible")
+    p_cr.add_argument("--resolve", type=int, metavar="N", help="Resolve guess number N (from 1)")
+    p_cr.add_argument("--resolution", help="How the guess was resolved, or why it is left to the builder")
+    p_cr.add_argument("--kind", choices=("resolved", "decision", "left_to_builder"), help="Kind of resolution")
+    p_cr.add_argument("--decision", help="upfront_decisions id or code (such as D2) that settles the guess")
+    p_cr.add_argument("--out", "-o", help="Write the updated map to this path instead of updating the file in place")
+    p_cr.set_defaults(func=_cmd_cold_read)
 
     p_th = sub.add_parser("check-theme", help="Validate theme tokens and WCAG 4.5 contrast")
     p_th.add_argument("theme", help="default | paper | dark | path/to/theme.json")

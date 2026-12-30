@@ -36,6 +36,8 @@ The canonical pair:
 6. A demo is User-facing if **any part** of its demonstrated result is User-facing.
 7. If unsure, name who would see the result and where during normal use. If you can name both, it is User-facing; otherwise it is System.
 
+Both kinds need a concrete `sample_output` on new maps: a screen walkthrough or message for User-facing results, and example data, a record, or check output for System results.
+
 ## Neither Label Pauses Work
 Both kinds can be fully tested and marked done by a machine. Being User-facing never pauses later work and never requires human approval. `sign_off` is optional for both.
 

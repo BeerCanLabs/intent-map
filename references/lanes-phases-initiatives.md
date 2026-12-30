@@ -28,6 +28,7 @@ Phases are computed deterministically from the dependency graph (`core/derive.py
 | Columns | `Phase 1..N` | `Layer 1..N` |
 | Cards | Demonstrations (`Demo N`) | Epics (`Epic #N`) with optional `approval_state` |
 | Approval gate | Yes (a human approves the epic map) | **No** (`approval.required: false` — informational only) |
+| Handoff rules | New maps carry `"handoff": "v1"`, sample outputs, and a cold read | Not used; each epic's own Epic Map carries them |
 
 ## 4. One Cohesive Outcome per Initiative Map & Backlog Triage
 - **One Cohesive Outcome per Initiative Map:** An Initiative Map models **one cohesive multi-epic initiative** whose tracks converge toward a single shared outcome (with real cross-layer or cross-track dependencies).
