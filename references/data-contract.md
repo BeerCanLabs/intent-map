@@ -165,3 +165,13 @@ Screen-walkthrough example:
 - A reason on a demo that is not in a stack is allowed and shown.
 - The HTML detail tray shows the reason under **Independent because**. Standalone SVG, card size, layout, and routing are unchanged. Maps without any reason render byte for byte as before.
 - `derive`, `convert`, and the HTML round-trip preserve the field.
+
+## Short "What You Should Expect" Text (v0.10.0)
+
+`demos[].observable` is the text shown under **What you should expect from this demo** in the detail tray. Write it as one plain sentence saying what the person sees, and put the detail in `acceptance_criteria` (or in `sample_output` when it shows the end result). The schema still allows up to 1,200 characters, but:
+
+- Longer than 250 characters (after trimming surrounding whitespace): `validate` warns and names the demo and its length.
+- Longer than 1,000 characters on a map marked `"handoff": "v1"`: `validate` refuses the map.
+- Longer than 1,000 characters on a map without the marker: `validate` warns only, so existing maps keep validating.
+
+The minimum of 10 characters is unchanged.

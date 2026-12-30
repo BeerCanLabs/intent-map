@@ -89,7 +89,7 @@ For every Demo, write:
 - `title`: Short, scannable title (ideally 3–6 words)
 - `value_statement`: Plain-language reason this demo matters to the user/client
 - `demo_line`: One-sentence summary of the demo
-- `observable`: Concrete walkthrough of **what you should expect from this demo**. For User-facing demos, name **what a person sees or experiences** and **where** (screen, email, notification, command-line tool, and so on).
+- `observable`: **One plain sentence** saying what the person sees in **what you should expect from this demo**. For User-facing demos, name what a person sees or experiences and where (screen, email, notification, command-line tool, and so on). Keep it short, at most 250 characters, and put the detail (steps, data, edge cases, pass/fail conditions) in `acceptance_criteria`, or in `sample_output` when it shows the end result. `validate` warns when `observable` is longer than 250 characters. On a newly authored map (`"handoff": "v1"`) it refuses the map when `observable` is longer than 1,000 characters; maps without the marker only get a warning, so existing maps keep validating.
 - `sample_output` *(required on every new map)*: `{ heading, body }` showing the **actual end result**, so another AI reading only this map does not have to guess it. Use example data, a record, a manifest, CLI output, or a concrete step-by-step walkthrough of what appears on screen and where. `validate` rejects a missing, empty, whitespace-only, or placeholder sample (such as `TBD` or `<sample output>`) and names the demo. See "Concrete Sample Outputs" below.
 - `acceptance_criteria` *(optional, recommended)*: Pass/fail conditions that **describe the checkable result**. Never just restate a decision: write "A hold made ready on Monday 4 Jan has a deadline of Saturday 9 Jan at closing", not "The hold window is 5 days".
 - `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
@@ -307,10 +307,28 @@ Useful CLI flags:
 - `python3 cli/map.py convert old-v1.yaml --out new-v3.json` (upgrades v1 YAML/JSON or v2 JSON to `epic-map-v3`)
 - `python3 cli/map.py cold-read my-epic.json` (prints the cold-read prompt with the map; see Step 6b)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)
+- `python3 cli/map.py watch my-epic.json` (writes a live HTML map to a fixed path and re-renders it there whenever the map file changes; see "Live map for review" below)
 
 On Initiative Maps, an `epic_map` link is valid only as an `https://` URL with a host or a safe relative path; `validate` rejects other schemes (`javascript:`, `data:`, `http:`, `file:`, ...), protocol-relative `//host` links, backslashes, and whitespace or control characters, and the HTML renderer shows an unsafe value as plain text instead of a link.
 
 The rendered HTML embeds the raw map JSON unchanged in `<script id="map-data">`, so extracting that JSON and running `validate` on it succeeds. Derived per-demo `execution` and `execution_reasons` are embedded separately in `<script id="map-derived">`, which the demo tray uses.
+
+### Live map for review (v0.10.0)
+
+A normal `render` writes a frozen copy, so a reviewer has to open a new file after every revision. For review, use the optional live render instead:
+
+```bash
+python3 cli/map.py watch my-epic.json                 # writes my-epic-live.html next to the map and keeps watching
+python3 cli/map.py watch my-epic.json --out review/live.html --interval 1 --reload 2
+python3 cli/map.py watch my-epic.json --out review/live.html --once   # write the live page once and exit
+```
+
+- The live page is written to one fixed path (`--out`, default `<map name>-live.html` beside the map file). `watch` checks the map file every `--interval` seconds (default 1) and re-renders the same path when the file's modification time, size, or content changes. Writes are atomic, so the browser never reads a half-written page.
+- If an edit leaves the map invalid, half-saved, or missing, `watch` keeps the last good page and reports the problem, then picks up the next valid change.
+- Open the printed `file://` URL once in the browser and leave it open. The page reloads itself every `--reload` seconds (default 2, range 0.5 to 3600). This works from a `file://` URL in Chrome and Safari, where reading local files with fetch or XHR is usually blocked.
+- Before each reload the page saves the window scroll position, the scroll position of the map frame, the detail tray and the tables, and the open demo tray and selected demo in `sessionStorage`. The next load restores them, so the reviewer stays where they were.
+- The live page is the normal HTML render plus one small script before `</body>`. Normal `render` output is unchanged and byte-identical to earlier versions. Stop watching with Ctrl+C.
+- `--theme`, `--no-pills`, and `--no-title` work as they do for `render`.
 
 See `references/visual-spec.md` for visual standards and theme tokens.
 

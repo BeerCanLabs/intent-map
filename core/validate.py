@@ -335,6 +335,27 @@ def _fail(errors: list[str], warnings: list[str] | None = None) -> dict:
     return {"ok": False, "errors": errors, "warnings": warnings or []}
 
 
+# "What you should expect from this demo" (observable) is one plain sentence (v0.10.0).
+OBSERVABLE_WARN_CHARS = 250
+OBSERVABLE_ERROR_CHARS = 1000
+
+
+def _observable_length(did: str, text: str, errors: list[str], warnings: list[str], marked: bool) -> None:
+    """Warn past 250 characters; refuse past 1,000 on maps marked handoff: "v1"."""
+    n = len(text)
+    msg = (
+        f"demo {did} observable is {n} characters: 'What you should expect from this demo' should be one plain "
+        f"sentence (at most {OBSERVABLE_WARN_CHARS} characters) saying what the person sees; move the detail "
+        f"into acceptance_criteria or sample_output"
+    )
+    if marked and n > OBSERVABLE_ERROR_CHARS:
+        errors.append(msg + f' (over {OBSERVABLE_ERROR_CHARS} characters on a map marked handoff: "v1")')
+    elif n > OBSERVABLE_ERROR_CHARS:
+        warnings.append(msg + " (existing map without the handoff marker: warning only)")
+    else:
+        warnings.append(msg)
+
+
 def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
@@ -491,6 +512,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append(f"demo {did} demo_line must say what will be shown (at least 10 characters)")
         if not isinstance(demo.get("observable"), str) or len(demo["observable"].strip()) < 10:
             errors.append(f"demo {did} needs an observable walkthrough of what you see")
+        elif len(demo["observable"].strip()) > OBSERVABLE_WARN_CHARS:
+            _observable_length(did, demo["observable"].strip(), errors, warnings, is_marked(data))
         if "sample_output" in demo:
             so = demo["sample_output"]
             if not isinstance(so, dict) or not isinstance(so.get("heading"), str) or not isinstance(so.get("body"), str):

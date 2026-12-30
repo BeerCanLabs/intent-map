@@ -2,11 +2,15 @@
 """Portable CLI for the Intent Map skill (intent-map; Python 3 standard library only).
 
 Usage: python3 cli/map.py <command> ...   (or the equivalent wrapper: python3 cli/intent-map <command> ...)
-Commands validate, derive, convert, cold-read, complete, progress and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
+Commands validate, derive, convert, cold-read, complete, progress, watch and render Epic Maps (epic-map v1/v2/v3) and Initiative Maps.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
+import tempfile
+import time
 from datetime import datetime, timezone
 import json
 import sys
@@ -24,6 +28,7 @@ from core.convert import load_map_file, normalize_epic_map
 from core.derive import derive_epic_schedule, derive_initiative_layers
 from core.validate import check_map
 from render.html import render_html
+from render.live import DEFAULT_RELOAD_SECONDS, check_reload_seconds, make_live
 from render.svg import render_svg
 from render.theme import resolve_theme
 
@@ -168,6 +173,118 @@ def _cmd_render(args: argparse.Namespace) -> int:
     else:
         print(content)
     return 0
+
+
+def _live_output_path(src: Path, out: str | None) -> Path:
+    return Path(out) if out else src.with_name(src.stem + "-live.html")
+
+
+def _write_atomic(path: Path, content: str) -> None:
+    """Write via a temp file in the same folder and rename, so a reader never sees a half-written page."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _render_live_once(src: Path, out: Path, args: argparse.Namespace, reload_seconds: float) -> tuple[bool, str]:
+    """Render the live page. Returns (written, message). On failure nothing is written."""
+    try:
+        raw = load_map_file(src)
+    except FileNotFoundError:
+        return False, f"file not found: {src}"
+    except json.JSONDecodeError as exc:
+        return False, f"malformed JSON in {src} (line {exc.lineno}, col {exc.colno}): {exc.msg}"
+    except (UnicodeDecodeError, OSError, ValueError) as exc:
+        return False, str(exc)
+    res = check_map(raw)
+    if not res["ok"]:
+        return False, f"invalid map {src}: " + "; ".join(res["errors"])
+    try:
+        html = render_html(res["view"], theme=args.theme, show_pills=not args.no_pills, show_title=not args.no_title)
+        content = make_live(html, reload_seconds)
+    except (ValueError, FileNotFoundError) as exc:
+        return False, str(exc)
+    try:
+        if out.exists() and out.read_text(encoding="utf-8") == content:
+            return True, "unchanged"
+        _write_atomic(out, content)
+    except OSError as exc:
+        return False, str(exc)
+    for warn in res.get("warnings") or []:
+        print(f"WARNING: {warn}", file=sys.stderr)
+    return True, "written"
+
+
+def _source_digest(src: Path) -> str | None:
+    try:
+        st = src.stat()
+        return f"{st.st_mtime_ns}:{st.st_size}:" + hashlib.sha256(src.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    src = Path(args.file)
+    out = _live_output_path(src, args.out)
+    if out.resolve() == src.resolve():
+        print(f"Error: the live output {out} would overwrite the map file {src}", file=sys.stderr)
+        return 1
+    try:
+        reload_seconds = check_reload_seconds(args.reload)
+        interval = float(args.interval)
+        if not interval > 0:
+            raise ValueError(f"--interval must be greater than 0 seconds, got {args.interval}")
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    if not src.exists():
+        print(f"Error: file not found: {src}", file=sys.stderr)
+        return 1
+
+    digest = _source_digest(src)
+    ok, msg = _render_live_once(src, out, args, reload_seconds)
+    if not ok:
+        print(f"Refusing to render live map: {msg}", file=sys.stderr)
+        return 1
+    print(f"Live map -> {out.resolve()} (theme={args.theme}, reloads every {reload_seconds:g}s)", flush=True)
+    print(f"Open it in a browser: {out.resolve().as_uri()}", flush=True)
+    if args.once:
+        return 0
+    print(f"Watching {src} for changes every {interval:g}s. Press Ctrl+C to stop.", flush=True)
+    try:
+        while True:
+            time.sleep(interval)
+            now = _source_digest(src)
+            missing_output = not out.exists()
+            if now == digest and not missing_output:
+                continue
+            if now is None:
+                if now != digest:
+                    print(f"WARNING: {src} is missing; keeping the last good live map", file=sys.stderr, flush=True)
+                digest = now
+                continue
+            ok, msg = _render_live_once(src, out, args, reload_seconds)
+            stamp = datetime.now().strftime("%H:%M:%S")
+            if ok:
+                digest = now
+                if msg == "written":
+                    print(f"[{stamp}] Updated {out}", flush=True)
+            else:
+                digest = now  # wait for the next change instead of repeating the same error
+                print(f"[{stamp}] Not updated, keeping the last good live map: {msg}", file=sys.stderr, flush=True)
+    except KeyboardInterrupt:
+        print("Stopped watching.", flush=True)
+        return 0
 
 
 def _cmd_check_theme(args: argparse.Namespace) -> int:
@@ -490,6 +607,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
     p_ren.add_argument("--out", "-o", help="Output file path")
     p_ren.set_defaults(func=_cmd_render)
+
+    p_wat = sub.add_parser("watch", help="Write a live HTML map to a fixed path and re-render it there whenever the map file changes")
+    p_wat.add_argument("file", help="Path to map file")
+    p_wat.add_argument("--out", "-o", help="Fixed output path (default: <map name>-live.html next to the map file)")
+    p_wat.add_argument("--theme", "-t", default="default", help="default | paper | dark | path/to/theme.json")
+    p_wat.add_argument("--no-pills", action="store_true", help="Hide User-facing/System pills and their legend")
+    p_wat.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
+    p_wat.add_argument("--interval", type=float, default=1.0, help="Seconds between checks of the map file (default 1)")
+    p_wat.add_argument("--reload", type=float, default=DEFAULT_RELOAD_SECONDS, help="Seconds between the live page's reloads in the browser (default 2, range 0.5 to 3600)")
+    p_wat.add_argument("--once", action="store_true", help="Write the live page once and exit without watching")
+    p_wat.set_defaults(func=_cmd_watch)
 
     p_cmp = sub.add_parser("complete", help="Mark demos completed (or clear completion) on an approved Epic Map without changing version or approval")
     p_cmp.add_argument("file", help="Path to an epic-map-v3 JSON file")
