@@ -34,12 +34,12 @@ TITLE_FONT_SIZE = 12.5
 PILL_H = 18
 
 
-def approx_text_w(text: str, font_size: float = 12.5, bold: bool = False) -> float:
-    """Deterministic character-width heuristic for sans-serif UI text."""
+def approx_text_w(text: str, font_size: float = 12.5, bold: bool = False, start: float = 0.0) -> float:
+    """Deterministic character-width heuristic for sans-serif UI text, added to the width before it (start)."""
     scale = 0.56 if not bold else 0.60
     wide = set("MWQG@%")
     narrow = set("ilI1jtfr.,:;!|()[]' ")
-    total = 0.0
+    total = start
     for ch in text:
         if ch in wide:
             total += font_size * (scale + 0.22)
@@ -56,13 +56,14 @@ def _split_long_words(words: list[str], max_w: float, font_size: float, bold: bo
     """Break any single word wider than max_w into pieces that fit."""
     out: list[str] = []
     for w in words:
-        while len(w) > 1 and approx_text_w(w, font_size, bold) > max_w:
-            k = len(w) - 1
-            while k > 1 and approx_text_w(w[:k], font_size, bold) > max_w:
-                k -= 1
-            out.append(w[:k])
-            w = w[k:]
-        out.append(w)
+        start, width = 0, 0.0
+        for k, ch in enumerate(w):
+            after = approx_text_w(ch, font_size, bold, width)
+            if after > max_w and k > start:
+                out.append(w[start:k])
+                start, after = k, approx_text_w(ch, font_size, bold)
+            width = after
+        out.append(w[start:])
     return out
 
 
@@ -74,23 +75,26 @@ def wrap_text(text: str, max_w: float, font_size: float = 12.5, bold: bool = Fal
     if not words:
         return [""]
     lines: list[str] = []
-    cur = words[0]
-    for word in words[1:]:
-        candidate = f"{cur} {word}"
-        if approx_text_w(candidate, font_size, bold) <= max_w:
-            cur = candidate
+    first, cur_w = 0, approx_text_w(words[0], font_size, bold)
+    for idx, word in enumerate(words[1:], start=1):
+        candidate_w = approx_text_w(f" {word}", font_size, bold, cur_w)
+        if candidate_w <= max_w:
+            cur_w = candidate_w
         else:
-            lines.append(cur)
-            cur = word
+            lines.append(" ".join(words[first:idx]))
+            first, cur_w = idx, approx_text_w(word, font_size, bold)
             if len(lines) == max_lines - 1:
                 break
-    remaining_idx = sum(len(l.split()) for l in lines)
-    rest = " ".join(words[remaining_idx:])
+    rest = " ".join(words[first:])
     if rest:
         if approx_text_w(rest, font_size, bold) > max_w and len(lines) == max_lines - 1:
-            while len(rest) > 4 and approx_text_w(rest + "…", font_size, bold) > max_w:
-                rest = rest[:-1].rstrip()
-            rest = rest + "…"
+            widths = [0.0]
+            for ch in rest:
+                widths.append(approx_text_w(ch, font_size, bold, widths[-1]))
+            k = len(rest)
+            while k > 4 and approx_text_w("…", font_size, bold, widths[k]) > max_w:
+                k = len(rest[k - 5:k - 1].rstrip()) + k - 5
+            rest = rest[:k] + "…"
         lines.append(rest)
     return lines[:max_lines]
 

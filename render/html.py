@@ -629,6 +629,12 @@ def _enrich_doc(doc: dict) -> dict:
     return out
 
 
+def _script_json(value: object) -> str:
+    """JSON for a script element. No text in it can end the script, start a comment or look like a tag."""
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return "<\\/".join(part.replace("<", "\\u003c") for part in text.split("</"))
+
+
 def render_html(
     doc: dict,
     *,
@@ -747,7 +753,7 @@ def render_html(
             '</ul>'
         )
 
-    embedded_json = json.dumps(doc, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
+    embedded_json = _script_json(doc)
     derived_map: dict[str, dict] = {}
     if kind == "epic-map":
         for d in enriched.get("demos") or []:
@@ -758,7 +764,7 @@ def render_html(
                     "action_kinds": [classify_action(a)[0] for a in d.get("actions") or []],
                     "user_sees": user_sees_of(d.get("actions")),
                 }
-    derived_json = json.dumps(derived_map, sort_keys=True, ensure_ascii=False).replace("</", "<\\/")
+    derived_json = _script_json(derived_map)
 
     banner_html = ""
     if kind == "initiative-map":
@@ -950,6 +956,9 @@ def render_html(
     if kind == "epic-map":
         kind_labels = {"approval": "Approval", "decision": "Decision", "manual-action": "Manual action", "acceptance": "Acceptance"}
         when_labels = {"before": "Hard stop \u00b7 Before", "if-needed": "If needed"}
+        # Not inside the f-strings below: Python before 3.12 takes no backslash there.
+        skipped_label = "Skipped \u00b7 risk acknowledged"
+        no_owner = '<span class="hs-none">&mdash;</span>'
         hrows = []
         for d in sorted((d for d in enriched.get("demos") or [] if isinstance(d, dict)), key=lambda d: d.get("demo") or 0):
             steps = d.get("human_steps")
@@ -968,13 +977,13 @@ def render_html(
                     f'<span class="hs-demo-name">{escape(str(d.get("name", "")))}</span></td>'
                     f'<td><span class="hs-badge hs-kind hs-kind-{escape(k)}">{escape(kind_labels.get(k, k))}</span></td>'
                     f'<td><span class="hs-badge hs-when {"hs-skipped" if _skipped(h) else ("hs-hard" if w == "before" else "hs-cond")}">'
-                    f'{escape("Skipped \u00b7 risk acknowledged" if _skipped(h) else when_labels.get(w, w))}</span></td>'
+                    f'{escape(skipped_label if _skipped(h) else when_labels.get(w, w))}</span></td>'
                     f'<td class="hs-needed">{escape(str(h.get("summary") or ""))}'
                     + (f'<span class="hs-reason">{escape(str(h["reason"]))}</span>' if h.get("reason") else "")
                     + (f'<span class="hs-reason hs-risk"><strong>Risk acknowledged:</strong> {escape(str(h["risk_acknowledged"]))}</span>'
                        if _skipped(h) and h.get("risk_acknowledged") else "")
                     + "</td>"
-                    f'<td>{escape(str(owner)) if owner else "<span class=\"hs-none\">&mdash;</span>"}</td>'
+                    f'<td>{escape(str(owner)) if owner else no_owner}</td>'
                     "</tr>"
                 )
         if hrows:
@@ -990,6 +999,7 @@ def render_html(
                 '</table></div></section>'
             )
 
+    next_line = "\n  "
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1587,10 +1597,10 @@ button:focus-visible {{
     <span>Intent Map · Theme: <strong>{escape(th["name"])}</strong></span>
   </div>
   <section id="detail-panel" class="detail-panel" role="region" aria-live="polite" aria-labelledby="detail-title" hidden></section>
-  {intent_html}{("\n  " + waiting_html) if waiting_html else ""}
-  {decisions_html}{(("\n  " if decisions_html else "") + spec_html) if spec_html else ""}
+  {intent_html}{(next_line + waiting_html) if waiting_html else ""}
+  {decisions_html}{((next_line if decisions_html else "") + spec_html) if spec_html else ""}
   {contract_html}
-  {human_html}{("\n  " + cold_html) if cold_html else ""}
+  {human_html}{(next_line + cold_html) if cold_html else ""}
 </main>
 <script type="application/json" id="map-data">{embedded_json}</script>
 <script type="application/json" id="map-derived">{derived_json}</script>
