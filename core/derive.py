@@ -10,33 +10,28 @@ def longest_chain_depths(ids: list[str], edges: list[dict]) -> dict[str, int]:
     Raises ValueError if the dependency graph contains a cycle or references an unknown node.
     """
     id_set = set(ids)
-    deps: dict[str, list[str]] = {i: [] for i in ids}
+    after: dict[str, list[str]] = {i: [] for i in ids}
+    waiting = {i: 0 for i in ids}
     for edge in edges:
         src, dst = edge.get("from"), edge.get("to")
         if src not in id_set or dst not in id_set:
             raise ValueError(f"edge {src!r} -> {dst!r} references unknown node")
         if src == dst:
             raise ValueError(f"node {src!r} depends on itself")
-        deps[dst].append(src)
+        after[src].append(dst)
+        waiting[dst] += 1
 
-    state: dict[str, str] = {}
-    depth: dict[str, int] = {}
-
-    def visit(node: str) -> int:
-        if node in depth:
-            return depth[node]
-        if state.get(node) == "visiting":
-            raise ValueError("dependencies form a cycle")
-        state[node] = "visiting"
-        found = 1
-        for dep in deps[node]:
-            found = max(found, visit(dep) + 1)
-        state[node] = "done"
-        depth[node] = found
-        return found
-
-    for node in ids:
-        visit(node)
+    # A walk without recursion, so a chain of any length works.
+    depth = {i: 1 for i in ids}
+    ready = [i for i in depth if not waiting[i]]
+    for node in ready:  # grows while it is read
+        for nxt in after[node]:
+            depth[nxt] = max(depth[nxt], depth[node] + 1)
+            waiting[nxt] -= 1
+            if not waiting[nxt]:
+                ready.append(nxt)
+    if len(ready) != len(depth):
+        raise ValueError("dependencies form a cycle")
     return depth
 
 
