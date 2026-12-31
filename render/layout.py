@@ -136,11 +136,12 @@ def intent_block_height(n_lines: int) -> int:
 
 
 def title_block_height(doc: dict, total_w: float, show_pills: bool, show_title: bool) -> int:
-    if show_title:
-        # Compact title + legend bar only; the visual map starts immediately below,
-        # and Intent + Decisions render below the visual map.
-        return 42
-    return 28 if (show_pills and doc.get("kind", "epic-map") == "epic-map") else 0
+    # Compact title + legend bar; the visual map starts immediately below,
+    # and Intent + Decisions render below the visual map.
+    # Grows only when the title wraps or the pills need their own rows.
+    from render.header import header_layout
+
+    return header_layout(doc, total_w, show_pills, show_title)["height"]
 
 
 def lane_color_map(lanes: list[dict], theme: dict, default_kind: str = "slice") -> dict[str, str]:
