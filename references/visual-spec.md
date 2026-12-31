@@ -59,7 +59,7 @@ The outcome/intent statement sits under the title in a tinted lead block with an
 
 ## Progress Badges, Waiting List, and Sign-Off
 
-On an approved Epic Map (`approval.state: "approved"`), each demo shows at most one 18px circular badge in the bottom-right corner inside its card (inset 6px from right and bottom; shifting to bottom-left when bottom `D`-number tags reach the right corner). Badges never change card size, layout, or arrow routing:
+On an approved Epic Map (`approval.state: "approved"`), each demo shows at most one 18px circular badge in the bottom-right corner inside its card (inset 6px from right and bottom; a crowded card always reserves this corner for the badge, shows as many `D`-number tags as fit followed by a `+N` tag, and lists every decision in its detail tray). Badges never change card size, layout, or arrow routing:
 
 - **Completed (`completed: true`):** green check mark. When `sign_off` is present, the check's `<title>` and `aria-label` and the card's `aria-label` include the sign-off summary (e.g. `Signed off by Maya Chen for the stakeholder team, 22 Dec 2026`).
 - **In progress (`progress.state: "in_progress"`):** blue half-filled circle glyph (`colors.progress.inProgress`).

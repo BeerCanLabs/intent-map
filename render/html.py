@@ -221,6 +221,21 @@ _INTERACTIVE_JS = r"""
           '<ul class="detail-list hs-list hs-steps">' + stepItems + '</ul></div>';
     }
 
+    var decisionsHtml = ""; /*v0111-only*/
+    Array.prototype.slice.call(document.querySelectorAll(".decision-tag-more")).forEach(function (more) { /*v0111-only*/
+      if (more.getAttribute("data-decision-demo") !== demo.id) return; /*v0111-only*/
+      var all = Array.isArray(data.upfront_decisions) ? data.upfront_decisions.filter(function (u) { return u && typeof u === "object"; }) : []; /*v0111-only*/
+      var items = []; /*v0111-only*/
+      all.forEach(function (u, idx) { /*v0111-only*/
+        if (!Array.isArray(u.applies_to) || u.applies_to.indexOf(demo.id) === -1) return; /*v0111-only*/
+        var code = (typeof u.code === "string" && u.code) ? u.code : "D" + (idx + 1); /*v0111-only*/
+        var answered = u.status === "answered"; /*v0111-only*/
+        var text = "<strong>" + esc(code) + "</strong> (" + (answered ? "answered" : "open") + "): " + esc(u.question || ""); /*v0111-only*/
+        if (answered && u.answer) text += "<br><strong>Answer:</strong> " + esc(u.answer); /*v0111-only*/
+        items.push("<li>" + text + "</li>"); /*v0111-only*/
+      }); /*v0111-only*/
+      decisionsHtml = '<div class="detail-block detail-decisions"><h3>Decisions (' + items.length + ')</h3><ul class="detail-list">' + items.join("") + "</ul></div>"; /*v0111-only*/
+    }); /*v0111-only*/
     panel.innerHTML =
       '<div class="detail-header">' +
         '<div>' +
@@ -238,6 +253,7 @@ _INTERACTIVE_JS = r"""
       '</div>' +
       progressBlockHtml + /*v060-only*/
       signOffBlockHtml + /*v060-only*/
+      decisionsHtml + /*v0111-only*/
       '<div class="detail-grid">' +
         '<div class="detail-block">' +
           '<h3>Value Statement</h3>' +
@@ -459,6 +475,19 @@ _INTERACTIVE_JS = r"""
     });
   });
 
+  Array.prototype.slice.call(document.querySelectorAll(".decision-tag-more")).forEach(function (more) { /*v0111-only*/
+    function openDecisions(ev) { /*v0111-only*/
+      ev.stopPropagation(); /*v0111-only*/
+      var target = cardById(more.getAttribute("data-decision-demo")); /*v0111-only*/
+      if (target && selectedId !== target.getAttribute("data-card-id")) selectCard(target); /*v0111-only*/
+      var list = panel.querySelector(".detail-decisions"); /*v0111-only*/
+      if (list && list.scrollIntoView) list.scrollIntoView({ block: "nearest" }); /*v0111-only*/
+    } /*v0111-only*/
+    more.addEventListener("click", openDecisions); /*v0111-only*/
+    more.addEventListener("keydown", function (ev) { /*v0111-only*/
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); openDecisions(ev); } /*v0111-only*/
+    }); /*v0111-only*/
+  }); /*v0111-only*/
   cards.forEach(function (cardEl) {
     cardEl.addEventListener("click", function () { selectCard(cardEl); });
     cardEl.addEventListener("keydown", function (ev) {
@@ -481,6 +510,7 @@ _INTERACTIVE_JS = r"""
     if (ev.target.closest && ev.target.closest(".hs-demo-link")) return;
     if (ev.target.closest && ev.target.closest(".human-marker")) return;
     if (ev.target.closest && ev.target.closest(".upfront-demo-link")) return;
+    if (ev.target.closest && ev.target.closest(".decision-tag-more")) return; /*v0111-only*/
     if (ev.target.closest && ev.target.closest(".decision-tag-link")) return;
     clearSelection(false);
   });
@@ -691,6 +721,9 @@ def render_html(
         done_css_rules += _HANDOFF_CSS
 
     svg_markup = render_svg(enriched, theme=th, show_pills=show_pills, show_title=show_title, embedded=True)
+    if 'class="decision-tag decision-tag-more"' not in svg_markup:
+        # Pages whose decision chips all fit keep byte-identical HTML.
+        js_code = "".join(line for line in js_code.splitlines(keepends=True) if "v0111-only" not in line)
     kind = enriched.get("kind", "epic-map")
     if kind == "initiative-map":
         page_title = f'Intent Map · {enriched["initiative"]["id"]} — {enriched["initiative"]["title"]}'

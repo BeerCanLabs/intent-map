@@ -1044,9 +1044,30 @@ def _decision_tag_layout(card: dict) -> list[dict]:
     else:
         tx = cx + 12
         ty = cy + ch - 8 - DTAG_H
-        for t, tw in zip(tags, widths):
-            placed.append({**t, "x": tx, "y": ty, "w": tw})
-            tx += tw + 4
+        # Always leave the bottom-right corner free for a done, in-progress, or waiting badge.
+        limit = cx + cw - DONE_CHECK_INSET - DONE_CHECK_D - 4
+        if tx + total <= limit:
+            for t, tw in zip(tags, widths):
+                placed.append({**t, "x": tx, "y": ty, "w": tw})
+                tx += tw + 4
+        else:
+            # Show the longest prefix that fits beside a "+N" chip; the detail tray lists every decision.
+            count = len(tags) - 1
+            while count > 0:
+                used = sum(widths[:count]) + 4 * count
+                if tx + used + dtag_width(f"+{len(tags) - count}") <= limit:
+                    break
+                count -= 1
+            for t, tw in zip(tags[:count], widths[:count]):
+                placed.append({**t, "x": tx, "y": ty, "w": tw})
+                tx += tw + 4
+            hidden = tags[count:]
+            label = f"+{len(hidden)}"
+            placed.append({
+                "more": True, "code": "", "label": label, "hidden": hidden,
+                "status": "open" if any(t["status"] == "open" for t in hidden) else "answered",
+                "x": tx, "y": ty, "w": dtag_width(label),
+            })
     return placed
 
 
@@ -1055,6 +1076,26 @@ def _render_decision_tags(card: dict, cx: float, cy: float, cw: float, ch: float
     stop = _stop_palette(colors)
     out: list[str] = []
     for t in _decision_tag_layout(card):
+        if t.get("more"):
+            hidden = t["hidden"]
+            names = ", ".join(h["label"] for h in hidden)
+            opened = sum(1 for h in hidden if h["status"] == "open")
+            title = f"{len(hidden)} more decision{'s' if len(hidden) != 1 else ''}: {names}."
+            if opened:
+                title += f" {opened} open."
+            title += " Open the demo details to see all decisions."
+            dash = ' stroke-dasharray="3 2"' if opened else ""
+            stroke = stop["if_stroke"] if opened else colors["panelBorder"]
+            ink = stop["if_ink"] if opened else colors["text"]
+            out.append(
+                f'<g class="decision-tag decision-tag-more" data-decision-demo="{_esc(card["demo"]["id"])}" '
+                f'role="button" tabindex="0" aria-label="{_esc(title)}" style="cursor:pointer"><title>{_esc(title)}</title>'
+                f'<rect class="decision-tag-bg" x="{t["x"]:.1f}" y="{t["y"]:.1f}" width="{t["w"]:.1f}" height="{DTAG_H}" rx="4" '
+                f'fill="{colors["surfaceSubtle"]}" stroke="{stroke}" stroke-width="1.2"{dash}/>'
+                f'<text class="decision-tag-text" x="{t["x"] + t["w"] / 2:.1f}" y="{t["y"] + DTAG_H / 2 + 3.4:.1f}" text-anchor="middle" '
+                f'font-size="{DTAG_FONT}" font-weight="800" fill="{ink}">{_esc(t["label"])}</text></g>'
+            )
+            continue
         answered = t["status"] == "answered"
         code = _esc(t["code"])
         if answered:
