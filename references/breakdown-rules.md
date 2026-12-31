@@ -9,6 +9,9 @@ Every Epic Map starts with a single `outcome` sentence describing the observable
 **Bad (rejected by validator):**
 > "Refactor repository layout and wire up portal authority hooks."
 
+### Naming the Epic or Initiative
+Give the Epic Map a sentence-case title that names its outcome and starts with a verb, in 3–7 words and at most 50 characters: "Notify members when library holds arrive". Give an Initiative Map a short noun phrase for the bigger outcome, in 2–7 words and at most 50 characters: "Self-serve service catalog". Leave version numbers, ticket numbers or IDs, and dates out of both. Name one outcome rather than a list. See `references/data-contract.md` for which findings are errors and which are warnings.
+
 ## 2. Demonstrations, Not Tasks
 Each node on an Epic Map is a **Demonstration** — an observable proof that a slice of value works.
 

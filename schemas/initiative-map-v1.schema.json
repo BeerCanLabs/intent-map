@@ -41,7 +41,8 @@
         "title": {
           "type": "string",
           "minLength": 3,
-          "maxLength": 140
+          "maxLength": 140,
+          "description": "A short noun phrase in sentence case naming the bigger outcome: 2-7 words and at most 50 characters, for example \"Self-serve service catalog\". Do not include version numbers, ticket numbers, IDs, or dates. Initiative Maps do not use the handoff marker, so validate reports title convention findings as warnings. The 140-character schema limit remains for existing maps."
         },
         "summary": {
           "type": "string",

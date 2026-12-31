@@ -12,6 +12,7 @@ from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
 from .handoff import HANDOFF_MARKER, check_contract_detail, check_handoff, is_marked
 from .independence import check_independence
+from .titles import check_title
 
 _SLUG = re.compile(r"\A[a-z][a-z0-9-]{0,48}\Z")
 _STORY = re.compile(r"\A(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+|[A-Z][A-Z0-9]*[0-9]+(?:\.[0-9]+)*)\Z")
@@ -382,6 +383,8 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append("epic.id must be a lowercase slug")
         if not isinstance(epic.get("title"), str) or len(epic.get("title", "").strip()) < 3:
             errors.append("epic.title is missing or too short")
+        else:
+            check_title(data, errors, warnings, is_marked(data))
         op = outcome_problem(epic.get("outcome"))
         if op:
             errors.append(op)
@@ -939,8 +942,10 @@ def check_initiative_map(data: dict) -> dict:
         title = init.get("title")
         if not isinstance(title, str) or len(title.strip()) < 3:
             errors.append("initiative.title is missing")
-        elif len(title) > 140:
-            errors.append("initiative.title must be at most 140 characters")
+        else:
+            if len(title) > 140:
+                errors.append("initiative.title must be at most 140 characters")
+            check_title(data, errors, warnings, is_marked(data))
         summary = init.get("summary")
         if not isinstance(summary, str) or len(summary.strip()) < 10:
             errors.append("initiative.summary must describe the outcome")
