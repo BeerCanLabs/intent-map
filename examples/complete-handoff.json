@@ -10,7 +10,7 @@
   },
   "epic": {
     "id": "library-holds",
-    "title": "Library Hold Pickup Notices",
+    "title": "Notify members when library holds arrive",
     "outcome": "Library members are told when a reserved book is ready and can see exactly where and until when to pick it up."
   },
   "upfront_decisions": [

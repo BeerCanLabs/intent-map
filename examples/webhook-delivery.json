@@ -5,7 +5,7 @@
   "epic": {
     "id": "epic-104-webhook-delivery",
     "number": 104,
-    "title": "Reliable Webhook Delivery & Retry System",
+    "title": "Deliver webhooks reliably with retries",
     "outcome": "A developer registers a webhook endpoint, receives signed event deliveries within seconds, sees automatic retries and a dead-letter queue when the endpoint fails, and can replay missed events from a CLI or the delivery log."
   },
   "approval": {

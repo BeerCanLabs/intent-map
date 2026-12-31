@@ -4,7 +4,7 @@
   "version": 1,
   "initiative": {
     "id": "platform-modernization-200",
-    "title": "Multi-Region Platform Modernization (#200)",
+    "title": "Modern multi-region platform",
     "summary": "Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability."
   },
   "approval": { "required": false },

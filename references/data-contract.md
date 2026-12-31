@@ -13,6 +13,25 @@ Schemas live in `schemas/`:
 
 Use `python3 cli/map.py convert <input> --out <output.json>` to upgrade v1/v2 maps to v3.
 
+## Epic and Initiative Titles (v0.11.0)
+
+`validate` checks the root title: `epic.title` on an Epic Map and `initiative.title` on an Initiative Map. Surrounding whitespace is ignored, and words are separated by whitespace, so a hyphenated word such as "Self-serve" counts as one word.
+
+- **Epic:** names the outcome, in sentence case, starting with a verb; 3–7 words and at most 50 characters. Example: "Notify members when library holds arrive".
+- **Initiative:** a short noun phrase for the bigger outcome, in sentence case; 2–7 words and at most 50 characters. Example: "Self-serve service catalog".
+- **Neither:** contains version numbers, ticket numbers or IDs, or dates.
+
+| Check | `"handoff": "v1"` maps | Other maps |
+|---|---|---|
+| More than 50 characters or more than 7 words | Error | Warning |
+| Version number (`v2`, `2.0`, `version 3`), ticket or ID (`#104`, `PROJ-123`, `issue 12`), or date (`2026-12-30`, `12/30/2026`, `December`, `Q4`, `2027`) | Error | Warning |
+| Fewer than 3 words (epic) or fewer than 2 words (initiative) | Warning | Warning |
+| Not sentence case: Title Case, ALL CAPS, or a lowercase first letter | Warning | Warning |
+| Epic does not start with a recognized verb; initiative starts with a clear action verb | Warning | Warning |
+| List-like title: two or more conjunctions (`and`, `or`, `&`, `+`, `/`, `\|`), two or more commas, a comma with a conjunction, a semicolon, or the pattern "X and Y of Z" | Warning | Warning |
+
+Acronyms and proper nouns are allowed in sentence case. A word is treated as a proper noun when it is declared in `defined_terms` or appears capitalized mid-sentence in the epic's `outcome` or the initiative's `summary`. Initiative Maps do not use the `handoff` marker, so their title findings are warnings. The schemas still accept up to 140 characters so that existing maps keep validating.
+
 ## Demo Actions and Classification (`demos[].actions[]`)
 Each action is `{ id, summary, user_facing, user_sees?, execution }`:
 - `user_facing` (boolean): `true` when someone using the product normally would see or experience this result.

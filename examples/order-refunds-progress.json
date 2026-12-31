@@ -8,7 +8,7 @@
   },
   "epic": {
     "id": "order-refunds",
-    "title": "Self-Service Order Refunds",
+    "title": "Let customers refund their orders",
     "outcome": "Customers can request eligible refunds directly from their order page, with automated eligibility checks, accurate ledger reversals, and clear payout status."
   },
   "shared_contract": [
