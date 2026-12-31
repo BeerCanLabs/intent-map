@@ -24,7 +24,7 @@ The merge color must never appear in the slice or track palette, so post-merge l
 - `paper`: Merge `#78716c`; slices/tracks `#0f766e`, `#1d4ed8`, `#b45309`, `#6d28d9`.
 
 ## Header
-The outcome/intent statement sits under the title in a tinted lead block with an `INTENT` eyebrow label, larger semibold text, and a left accent bar. The title and the intent statement are shown in full. Long subtitles wrap onto more lines and the header grows to fit; they are never cut off with an ellipsis.
+The outcome/intent statement sits under the title in a tinted lead block with an `INTENT` eyebrow label, larger semibold text, and a left accent bar. The title and the intent statement are shown in full. Long subtitles wrap onto more lines and the header grows to fit; they are never cut off with an ellipsis. If the title does not fit beside the header pills (leaving a 16px gap), the title uses the full width and wraps onto as many lines as needed, and the pills move to rows below it. Pills that do not fit on one row wrap onto further rows. The header grows so that the map starts below all of them. A title that fits beside the pills keeps the original single-row header.
 
 ## Accessibility (WCAG 2.1 AA)
 - Headings: `<h1>` map title (visually hidden; the SVG shows the same title), `<h2>` detail panel title and Shared Contract, `<h3>` detail subsections.

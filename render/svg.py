@@ -19,6 +19,7 @@ from render.layout import (
     format_iso_date, format_sign_off_summary, waiting_demos_of,
     DONE_CHECK_D, DONE_CHECK_INSET,
 )
+from render.header import MAP_TITLE_LINE_H, header_layout
 from render.theme import resolve_theme
 from core.handoff import (
     cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
@@ -1552,6 +1553,51 @@ def _render_progress_summary(
     return f'<g class="completion-summary" {role_attr} aria-label="{_esc(label)}"><title>{_esc(label)}</title>{body}</g>', w
 
 
+def _render_stacked_header(doc: dict, head: dict, title_txt: str, colors: dict, embedded: bool) -> list[str]:
+    """Render a wrapped title with the header pills on separate rows below it."""
+    out: list[str] = []
+    lines = head["lines"]
+    if lines:
+        spans = []
+        for i, line in enumerate(lines):
+            y = 34 + i * MAP_TITLE_LINE_H
+            spans.append(f'<tspan x="24" y="{y}">{_esc(line)}</tspan>')
+        out.append(
+            f'<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="{colors["text"]}">'
+            + " ".join(spans) + "</text>"
+        )
+
+    for p in head["pills"]:
+        rx, ly = p["right"], p["y"]
+        key = p["key"]
+        if key in ("system", "user"):
+            if key == "system":
+                frag = [_pill_svg(rx, ly, SYSTEM, neutral_badge(colors), cls="legend-pill pill-system")]
+            else:
+                frag = [_pill_svg(rx, ly, USER_FACING, neutral_badge(colors), cls="legend-pill pill-user-facing")]
+        elif key == "stoppage":
+            hard_n, cond_n = human_step_counts(doc)
+            frag = _render_stoppage_summary(rx, ly, hard_n, cond_n, colors, embedded, skipped_acceptance_count(doc))
+        elif key == "decisions":
+            up_open, up_done, inline_n = decision_counts(doc)
+            frag, _ = _render_upfront_summary(rx, ly, up_open, up_done, colors, embedded, inline_n)
+        elif key == "progress":
+            done_n, in_prog_n, wait_n, total_n = progress_counts(doc)
+            f, _ = _render_progress_summary(rx, ly, done_n, in_prog_n, wait_n, total_n, colors, embedded)
+            frag = [f]
+        else:
+            raise ValueError(f"unknown header pill: {key}")
+        if p["scale"] < 1.0:
+            x = p["x"]
+            out.append(
+                f'<g transform="translate({x:.1f} {ly:.1f}) scale({p["scale"]:.4f}) translate({-x:.1f} {-ly:.1f})">'
+                + "".join(frag) + "</g>"
+            )
+        else:
+            out.extend(frag)
+    return out
+
+
 def render_svg(
     doc: dict,
     *,
@@ -1680,38 +1726,42 @@ def render_svg(
 
     out.append(f'<rect x="0" y="0" width="{w}" height="{h}" fill="{colors["background"]}"/>')
 
-    if show_title:
-        out.append(
-            f'<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="{colors["text"]}">'
-            f'{_esc(title_txt)}</text>'
-        )
+    head = header_layout(doc, map_w, show_pills, show_title)
+    if head["stacked"]:
+        out.extend(_render_stacked_header(doc, head, title_txt, colors, embedded))
+    else:
+        if show_title:
+            out.append(
+                f'<text class="map-title" x="24" y="34" font-size="18" font-weight="800" fill="{colors["text"]}">'
+                f'{_esc(title_txt)}</text>'
+            )
 
-    if kind == "epic-map" and show_pills:
-        ly = 20 if show_title else 14
-        rx = map_w - 24
-        det_badge = neutral_badge(colors)
-        int_badge = neutral_badge(colors)
-        out.append(_pill_svg(rx, ly, SYSTEM, det_badge, cls="legend-pill pill-system"))
-        det_w = _pill_width(SYSTEM)
-        out.append(_pill_svg(rx - det_w - 8, ly, USER_FACING, int_badge, cls="legend-pill pill-user-facing"))
-        hard_n, cond_n = human_step_counts(doc)
-        skip_n = skipped_acceptance_count(doc)
-        pill_right = rx - det_w - 8 - _pill_width(USER_FACING) - 14
-        if hard_n or cond_n or skip_n:
-            out.extend(_render_stoppage_summary(pill_right, ly, hard_n, cond_n, colors, embedded, skip_n))
-            text = stoppage_summary_text(hard_n, cond_n, skip_n)
-            icon_w = (15.0 if hard_n else 0.0) + (22.0 if cond_n else 0.0)
-            pill_right -= round(9 + icon_w + approx_text_w(text, 10.0, bold=True) + 9, 1) + 8
-        up_open, up_done, inline_n = decision_counts(doc)
-        if up_open or up_done or inline_n:
-            frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded, inline_n)
-            out.extend(frags)
-        done_n, in_prog_n, wait_n, total_n = progress_counts(doc)
-        if done_n or in_prog_n or wait_n:
+        if kind == "epic-map" and show_pills:
+            ly = 20 if show_title else 14
+            rx = map_w - 24
+            det_badge = neutral_badge(colors)
+            int_badge = neutral_badge(colors)
+            out.append(_pill_svg(rx, ly, SYSTEM, det_badge, cls="legend-pill pill-system"))
+            det_w = _pill_width(SYSTEM)
+            out.append(_pill_svg(rx - det_w - 8, ly, USER_FACING, int_badge, cls="legend-pill pill-user-facing"))
+            hard_n, cond_n = human_step_counts(doc)
+            skip_n = skipped_acceptance_count(doc)
+            pill_right = rx - det_w - 8 - _pill_width(USER_FACING) - 14
+            if hard_n or cond_n or skip_n:
+                out.extend(_render_stoppage_summary(pill_right, ly, hard_n, cond_n, colors, embedded, skip_n))
+                text = stoppage_summary_text(hard_n, cond_n, skip_n)
+                icon_w = (15.0 if hard_n else 0.0) + (22.0 if cond_n else 0.0)
+                pill_right -= round(9 + icon_w + approx_text_w(text, 10.0, bold=True) + 9, 1) + 8
+            up_open, up_done, inline_n = decision_counts(doc)
             if up_open or up_done or inline_n:
-                pill_right -= _uw + 8
-            frag, _cw = _render_progress_summary(pill_right, ly, done_n, in_prog_n, wait_n, total_n, colors, embedded)
-            out.append(frag)
+                frags, _uw = _render_upfront_summary(pill_right, ly, up_open, up_done, colors, embedded, inline_n)
+                out.extend(frags)
+            done_n, in_prog_n, wait_n, total_n = progress_counts(doc)
+            if done_n or in_prog_n or wait_n:
+                if up_open or up_done or inline_n:
+                    pill_right -= _uw + 8
+                frag, _cw = _render_progress_summary(pill_right, ly, done_n, in_prog_n, wait_n, total_n, colors, embedded)
+                out.append(frag)
 
     out.append('<g class="column-guides">')
     for ph in layout["phase_headers"]:
