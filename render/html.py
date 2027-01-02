@@ -13,6 +13,7 @@ from render.layout import (
     demo_sign_off, waiting_demos_of, format_iso_date,
 )
 from render.theme import resolve_theme
+from core.version import version_footer_text
 from core.outputs import OUTPUT_KIND_LABELS, resolve_output_link
 from core.handoff import (
     cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
@@ -659,6 +660,7 @@ def render_html(
     theme=None,
     show_pills: bool = True,
     show_title: bool = True,
+    show_footer: bool = True,
 ) -> str:
     """Render a validated epic-map-v3 view or initiative-map-v1 document to self-contained HTML."""
     resolved = resolve_theme(theme)
@@ -1044,6 +1046,9 @@ def render_html(
             )
 
     next_line = "\n  "
+    footer_html = (
+        f'<footer class="map-version-footer">{escape(version_footer_text())}</footer>\n' if show_footer else ""
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1207,6 +1212,12 @@ button:focus-visible {{
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}}
+.map-version-footer {{
+  margin: 14px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
 }}
 .detail-panel {{
   position: fixed;
@@ -1646,7 +1657,7 @@ button:focus-visible {{
   {contract_html}
   {human_html}{(next_line + cold_html) if cold_html else ""}
 </main>
-<script type="application/json" id="map-data">{embedded_json}</script>
+{footer_html}<script type="application/json" id="map-data">{embedded_json}</script>
 <script type="application/json" id="map-derived">{derived_json}</script>
 <script>{js_code}</script>
 </body>

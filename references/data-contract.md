@@ -61,7 +61,7 @@ Plain outcomes only: each item is `{ "given": "...", "expect": "..." }` ("given 
 | Epic does not start with a recognized verb; initiative starts with a clear action verb | Warning | Warning |
 | List-like title: two or more conjunctions (`and`, `or`, `&`, `+`, `/`, `\|`), two or more commas, a comma with a conjunction, a semicolon, or the pattern "X and Y of Z" | Warning | Warning |
 
-Acronyms and proper nouns are allowed in sentence case. A word is treated as a proper noun when it is declared in `defined_terms` or appears capitalized mid-sentence in the epic's `outcome` or the initiative's `summary`. Initiative Maps do not use the `handoff` marker, so their title findings are warnings. The schemas still accept up to 140 characters so that existing maps keep validating.
+Acronyms and proper nouns are allowed in sentence case. A word is treated as a proper noun when it is declared in `defined_terms` or appears capitalized mid-sentence in the epic's `outcome` or the initiative's `summary`. Initiative Maps do not use the `handoff` marker, so their title findings are warnings. An epic title has no schema maximum: a longer title is reported under the 50-character rule (an error on maps marked `handoff: "v1"`, otherwise a warning), and the renderer wraps it. An initiative title is still refused above 140 characters.
 
 ## Demo Actions and Classification (`demos[].actions[]`)
 Each action is `{ id, summary, user_facing, user_sees?, execution }`:
@@ -225,3 +225,12 @@ Screen-walkthrough example:
 - Longer than 1,000 characters on a map without the marker: `validate` warns only, so existing maps keep validating.
 
 The minimum of 10 characters is unchanged.
+
+
+## Schema Checks in `validate` (v0.14.0)
+
+`validate` checks each `epic-map-v3`, `epic-map-v4`, and `initiative-map-v1` map against its own file in `schemas/`, using only the Python standard library. Length limits, patterns, types, required fields, and unknown fields in those files are enforced, and a problem already reported by the validator is not repeated. Legacy `epic-map-v1` and `epic-map-v2` maps are checked by the existing rules only.
+
+## Version Footer (v0.14.0)
+
+Every rendered HTML page and standalone SVG ends with the footer `Rendered with Intent Map v<version>`. The version comes from `core/version.py`. The footer has no date or timestamp. `--no-footer` on `render` and `watch` hides it. The SVG embedded in an HTML page does not repeat the footer.

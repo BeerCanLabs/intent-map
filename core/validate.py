@@ -1144,13 +1144,24 @@ def check_initiative_map(data: dict) -> dict:
     return {"ok": not errors, "errors": errors, "warnings": warnings, "view": json.loads(json.dumps(data))}
 
 
+def _add_schema_errors(data: dict, res: dict) -> dict:
+    """Add problems from the map's own schema file (length limits, patterns, types) not already reported."""
+    from .schema_check import schema_errors
+
+    extra = [e for e in schema_errors(data, data.get("template")) if e not in res["errors"]]
+    if extra:
+        res["errors"] = list(res["errors"]) + extra
+        res["ok"] = False
+    return res
+
+
 def check_map(data: dict) -> dict:
     """Dispatch validation for either an epic-map or an initiative-map."""
     if not isinstance(data, dict):
         return _fail(["map file is not an object"])
     kind = data.get("kind")
     if kind == "epic-map":
-        return check_epic_map(data)
+        return _add_schema_errors(data, check_epic_map(data))
     if kind == "initiative-map":
-        return check_initiative_map(data)
+        return _add_schema_errors(data, check_initiative_map(data))
     return _fail([f"kind must be 'epic-map' or 'initiative-map', got {kind!r}"])

@@ -32,6 +32,7 @@ CARD_HEADER_H = 22
 TITLE_LINE_H = 16
 TITLE_FONT_SIZE = 12.5
 PILL_H = 18
+FOOTER_H = 28
 
 
 def approx_text_w(text: str, font_size: float = 12.5, bold: bool = False, start: float = 0.0) -> float:

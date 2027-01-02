@@ -7,6 +7,7 @@ from core.classify import (
     demo_execution, execution_label, normalize_execution,
 )
 from render.layout import (
+    FOOTER_H,
     compute_epic_layout, compute_initiative_layout, approx_text_w, wrap_text, lane_color_map, PILL_H,
     map_heading, SUB_LINE_H, SUB_FONT_SIZE, intent_text_x, intent_block_height,
     human_steps_of, human_step_counts, stoppage_summary_text, skipped_acceptance_count, is_skipped_acceptance, STOP_GATE_FONT, IF_MARKER_FONT, STOP_ICON_W,
@@ -22,6 +23,7 @@ from render.layout import (
 from render.header import MAP_TITLE_LINE_H, header_layout
 from render.theme import resolve_theme
 from core.outputs import OUTPUT_KIND_LABELS, resolve_output_link
+from core.version import version_footer_text
 from core.handoff import (
     cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
     edge_cases_of, is_marked, schema_format_of, schema_text,
@@ -1665,6 +1667,7 @@ def render_svg(
     show_pills: bool = True,
     show_title: bool = True,
     embedded: bool = False,
+    show_footer: bool = True,
 ) -> str:
     """Render a validated epic-map-v3 view or initiative-map-v1 dict to deterministic SVG.
 
@@ -1739,6 +1742,9 @@ def render_svg(
                 cursor_y += cr_h + 16
                 extra_h += cr_h + 16
     h = layout["height"] + extra_h
+    draw_footer = show_footer and not embedded
+    if draw_footer:
+        h += FOOTER_H
     out: list[str] = []
 
     title_txt, sub_txt = map_heading(doc)
@@ -2114,5 +2120,10 @@ def render_svg(
 
     if bottom_parts:
         out.extend(bottom_parts)
+    if draw_footer:
+        out.append(
+            f'<text class="map-version-footer" x="{w - 24}" y="{h - 12}" text-anchor="end" '
+            f'font-size="12" fill="{colors["textMuted"]}">{_esc(version_footer_text())}</text>'
+        )
     out.append("</svg>")
     return "\n".join(out)

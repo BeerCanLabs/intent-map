@@ -235,7 +235,7 @@ class TestUpfrontRendering(unittest.TestCase):
         svg = render_svg(load_map_file(EXAMPLE), theme="default")
         self.assertEqual(
             hashlib.sha256(svg.encode("utf-8")).hexdigest(),
-            "d616574f90d717bd87b9bc487e3732112d0fb8a0f235c905a1a00ca661c44c96",
+            "690f445be4fe3be21c2d2f9c35b136fd36b865e15f7ae46fe2600c7c7b06eb4e",
         )
 
 

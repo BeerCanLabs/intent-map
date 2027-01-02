@@ -162,6 +162,12 @@ button:focus-visible {
   flex-wrap: wrap;
   gap: 8px;
 }
+.map-version-footer {
+  margin: 14px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
 .detail-panel {
   position: fixed;
   top: 0;
@@ -709,6 +715,7 @@ button:focus-visible {
   
   
 </main>
+<footer class="map-version-footer">Rendered with Intent Map v0.14.0</footer>
 <script type="application/json" id="map-data">{"approval": {"required": false}, "edges": [{"from": "data-replication", "intent": "Failover depends on data already being replicated between regions.", "label": "replicated data", "to": "regional-failover"}, {"from": "unified-telemetry", "intent": "Regional deploys use unified telemetry to decide whether to continue a rollout.", "label": "health signals", "to": "zero-downtime-deploys"}, {"from": "regional-routing", "intent": "Launch readiness relies on traffic reaching the nearest healthy region.", "label": "routing", "to": "launch-readiness"}, {"from": "regional-failover", "intent": "The game-day exercise verifies failover within the promised recovery time.", "label": "failover", "to": "launch-readiness"}, {"from": "zero-downtime-deploys", "intent": "Launch readiness requires releases that do not interrupt regional traffic.", "label": "deploys", "to": "launch-readiness"}], "epics": [{"approval_state": "approved", "epic_map": "epic-maps/regional-routing.json", "id": "regional-routing", "layer": 1, "number": 201, "summary": "Requests are routed to the nearest healthy region with automatic health checks.", "title": "Route users to nearest region", "track_id": "traffic"}, {"approval_state": "approved", "epic_map": "epic-maps/data-replication.json", "id": "data-replication", "layer": 1, "number": 202, "summary": "Customer data replicates between regions with measured lag.", "title": "Replicate data across regions", "track_id": "data"}, {"approval_state": "proposed", "epic_map": "epic-maps/unified-telemetry.json", "id": "unified-telemetry", "layer": 1, "number": 203, "summary": "Metrics, logs and traces from every region appear in one dashboard.", "title": "Unified regional telemetry", "track_id": "operations"}, {"approval_state": "proposed", "epic_map": "epic-maps/regional-failover.json", "id": "regional-failover", "layer": 2, "number": 204, "summary": "A region outage fails over reads and writes with bounded data loss.", "title": "Fail over between regions", "track_id": "data"}, {"approval_state": "proposed", "epic_map": "epic-maps/zero-downtime-deploys.json", "id": "zero-downtime-deploys", "layer": 2, "number": 205, "summary": "Releases roll out region by region without dropping requests.", "title": "Zero-downtime regional deploys", "track_id": "operations"}, {"approval_state": "proposed", "epic_map": "epic-maps/launch-readiness.json", "id": "launch-readiness", "layer": 3, "number": 206, "summary": "A game-day exercise proves routing, failover and deploys work together across regions.", "title": "Multi-region launch readiness", "track_id": "launch"}], "initiative": {"id": "platform-modernization-200", "summary": "Six epics that move the platform to active-active regions, with regional data replication, zero-downtime deploys, and unified observability.", "title": "Modern multi-region platform"}, "kind": "initiative-map", "layers": [{"layer": 1, "summary": "Traffic routing, data replication, and telemetry foundations start in parallel."}, {"layer": 2, "summary": "Failover builds on replication, and zero-downtime deploys build on telemetry."}, {"layer": 3, "summary": "All tracks converge on the multi-region launch readiness review."}], "template": "initiative-map-v1", "tracks": [{"id": "traffic", "kind": "track", "name": "Traffic & Routing"}, {"id": "data", "kind": "track", "name": "Data & Replication"}, {"id": "operations", "kind": "track", "name": "Operations"}, {"id": "launch", "kind": "merge", "name": "Launch Readiness", "span": [1, 3]}], "version": 1}</script>
 <script type="application/json" id="map-derived">{}</script>
 <script>

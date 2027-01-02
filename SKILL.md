@@ -315,6 +315,7 @@ Useful CLI flags:
 - `--format html` *(interactive click-to-expand, zero external dependencies)* | `svg` *(byte-identical static vector)*
 - `--no-pills` (hide User-facing/System badges and their legend)
 - `--no-title` (embed cleanly inside another page)
+- `--no-footer` (hide the `Rendered with Intent Map v<version>` footer)
 - `python3 cli/map.py convert old-v3.json --to v4 --out new-v4.json` (upgrades v1/v2/v3 to `epic-map-v4`)
 - `python3 cli/map.py cold-read my-epic.json` (prints the cold-read prompt with the map; see Step 6b)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)

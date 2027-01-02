@@ -158,13 +158,14 @@ def _cmd_render(args: argparse.Namespace) -> int:
     doc = res["view"]
     show_pills = not args.no_pills
     show_title = not args.no_title
+    show_footer = not args.no_footer
     theme = args.theme
 
     try:
         if args.format == "svg":
-            content = render_svg(doc, theme=theme, show_pills=show_pills, show_title=show_title)
+            content = render_svg(doc, theme=theme, show_pills=show_pills, show_title=show_title, show_footer=show_footer)
         else:
-            content = render_html(doc, theme=theme, show_pills=show_pills, show_title=show_title)
+            content = render_html(doc, theme=theme, show_pills=show_pills, show_title=show_title, show_footer=show_footer)
     except (ValueError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -214,7 +215,7 @@ def _render_live_once(src: Path, out: Path, args: argparse.Namespace, reload_sec
     if not res["ok"]:
         return False, f"invalid map {src}: " + "; ".join(res["errors"])
     try:
-        html = render_html(res["view"], theme=args.theme, show_pills=not args.no_pills, show_title=not args.no_title)
+        html = render_html(res["view"], theme=args.theme, show_pills=not args.no_pills, show_title=not args.no_title, show_footer=not args.no_footer)
         content = make_live(html, reload_seconds)
     except (ValueError, FileNotFoundError) as exc:
         return False, str(exc)
@@ -618,6 +619,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--theme", "-t", default="default", help="default | paper | dark | path/to/theme.json")
     p_ren.add_argument("--no-pills", action="store_true", help="Hide User-facing/System pills and their legend")
     p_ren.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
+    p_ren.add_argument("--no-footer", action="store_true", help="Hide the skill version footer")
     p_ren.add_argument("--out", "-o", help="Output file path")
     p_ren.set_defaults(func=_cmd_render)
 
@@ -627,6 +629,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_wat.add_argument("--theme", "-t", default="default", help="default | paper | dark | path/to/theme.json")
     p_wat.add_argument("--no-pills", action="store_true", help="Hide User-facing/System pills and their legend")
     p_wat.add_argument("--no-title", action="store_true", help="Hide top title and subtitle")
+    p_wat.add_argument("--no-footer", action="store_true", help="Hide the skill version footer")
     p_wat.add_argument("--interval", type=float, default=1.0, help="Seconds between checks of the map file (default 1)")
     p_wat.add_argument("--reload", type=float, default=DEFAULT_RELOAD_SECONDS, help="Seconds between the live page's reloads in the browser (default 2, range 0.5 to 3600)")
     p_wat.add_argument("--once", action="store_true", help="Write the live page once and exit without watching")
