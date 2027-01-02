@@ -1,4 +1,4 @@
-"""Portable epic map and initiative map core library (Python 3 stdlib only)."""
+"""Portable epic map and initiative map core library (Python 3.10+ stdlib only)."""
 from __future__ import annotations
 
 from .classify import (

@@ -17,7 +17,7 @@ Turn a PRD, design doc, or freeform verbal/text conversation into a clear, stake
 - **When** each demo lands (**Phases**, computed by front-loaded ASAP longest-chain scheduling)
 - **Whether** each demo's result is something people see in normal use (**User-facing**) or happens behind the scenes (**System**)
 
-This skill is **100% portable** across Claude, Gemini, Grok, and Cursor. All validation, derivation, conversion, and rendering run locally via Python 3 standard library only (`python3 cli/map.py ...`, zero external dependencies).
+This skill is **100% portable** across Claude, Gemini, Grok, and Cursor. All validation, derivation, conversion, and rendering run locally via Python 3.10 or newer, using the standard library only (`python3 cli/map.py ...`, zero external dependencies).
 
 ---
 

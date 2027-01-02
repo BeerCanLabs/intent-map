@@ -84,7 +84,7 @@ Maps made before v0.8.0 have no marker and keep working unchanged. `examples/com
 
 ## Quick Start (Claude / Claude Code)
 
-Install the skill into your Claude skills directory:
+Requires **Python 3.10 or newer**. Install the skill into your Claude skills directory:
 
 ```bash
 git clone https://github.com/BeerCanLabs/intent-map.git ~/.claude/skills/intent-map
@@ -109,7 +109,7 @@ Claude reads `SKILL.md`, extracts the outcome and demos, classifies each demo, d
 
 ## CLI Reference
 
-Everything runs locally with **Python 3 standard library only** — zero external packages, zero API keys, byte-identical deterministic output.
+Everything runs locally with **Python 3.10 or newer, standard library only** — zero external packages, zero API keys, byte-identical deterministic output.
 
 ```bash
 # Validate a map against the schema and rules
@@ -152,6 +152,8 @@ python3 cli/map.py convert old-map.yaml --out new-map.json
 # Run the test suite
 python3 -m unittest discover -s tests -v
 ```
+
+Install `jsonschema` (`python3 -m pip install jsonschema`) to run every test; without it, the JSON Schema checks are skipped. Continuous integration runs the full suite with `jsonschema` on Python 3.10 and 3.13.
 
 ---
 

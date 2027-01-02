@@ -1,5 +1,7 @@
 # Gemini CLI Adapter
 
+Requires Python 3.10 or newer.
+
 Unpack the **Intent Map** package `intent-map.tar.gz` into your Gemini extensions/skills folder (or any project directory):
 ```bash
 mkdir -p ~/.gemini/skills/intent-map
