@@ -7,7 +7,7 @@ This thin adapter describes how to use the portable **Intent Map** skill (`inten
    ```bash
    mkdir -p skills/intent-map && tar -xzf intent-map.tar.gz -C skills/intent-map --strip-components=1
    ```
-2. Verify it works with Python 3 (zero external dependencies):
+2. Verify it works with Python 3.10 or newer (zero external dependencies):
    ```bash
    python3 skills/intent-map/cli/map.py validate skills/intent-map/examples/webhook-delivery.json
    ```

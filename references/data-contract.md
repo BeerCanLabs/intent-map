@@ -187,7 +187,7 @@ Screen-walkthrough example:
 
 ## Short "What You Should Expect" Text (v0.10.0)
 
-`demos[].observable` is the text shown under **What you should expect from this demo** in the detail tray. Write it as one plain sentence saying what the person sees, and put the detail in `acceptance_criteria` (or in `sample_output` when it shows the end result). The schema still allows up to 1,200 characters, but:
+`demos[].observable` is the text shown under **What you should expect from this demo** in the detail tray. Write it as one plain sentence saying what the person sees, and put the detail in `acceptance_criteria` (or in `sample_output` when it shows the end result). The schema sets no maximum length, but `validate` applies these rules:
 
 - Longer than 250 characters (after trimming surrounding whitespace): `validate` warns and names the demo and its length.
 - Longer than 1,000 characters on a map marked `"handoff": "v1"`: `validate` refuses the map.

@@ -1,5 +1,7 @@
 # Claude / Claude Code Adapter
 
+Requires Python 3.10 or newer.
+
 Install the **Intent Map** skill (`intent-map`, from `BeerCanLabs/intent-map`) into your Claude skills directory:
 ```bash
 mkdir -p ~/.claude/skills/intent-map
