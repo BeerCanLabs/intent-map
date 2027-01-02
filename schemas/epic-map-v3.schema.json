@@ -46,7 +46,8 @@
         "title": {
           "type": "string",
           "minLength": 3,
-          "description": "Name the outcome in sentence case, starting with a verb: 3-7 words and at most 50 characters, for example \"Notify members when library holds arrive\". Do not include version numbers, ticket numbers, IDs, or dates. validate reports more than 50 characters, more than 7 words, and version, ticket, or date patterns as errors on maps marked handoff: \"v1\" and as warnings otherwise; sentence case, verb-first, list-like, and too-few-words findings are warnings only. There is no schema maximum: validate reports a longer title under the 50-character rule, and the renderer wraps long titles."
+          "maxLength": 140,
+          "description": "Name the outcome in sentence case, starting with a verb: 3-7 words and at most 50 characters, for example \"Notify members when library holds arrive\". Do not include version numbers, ticket numbers, IDs, or dates. validate reports more than 50 characters, more than 7 words, and version, ticket, or date patterns as errors on maps marked handoff: \"v1\" and as warnings otherwise; sentence case, verb-first, list-like, and too-few-words findings are warnings only. Every epic title is limited to 140 characters; validate refuses a longer title on every map."
         },
         "outcome": {
           "type": "string",

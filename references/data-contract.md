@@ -55,13 +55,14 @@ Plain outcomes only: each item is `{ "given": "...", "expect": "..." }` ("given 
 | Check | `"handoff": "v1"` maps | Other maps |
 |---|---|---|
 | More than 50 characters or more than 7 words | Error | Warning |
+| More than 140 characters | Error | Error |
 | Version number (`v2`, `2.0`, `version 3`), ticket or ID (`#104`, `PROJ-123`, `issue 12`), or date (`2026-12-30`, `12/30/2026`, `December`, `Q4`, `2027`) | Error | Warning |
 | Fewer than 3 words (epic) or fewer than 2 words (initiative) | Warning | Warning |
 | Not sentence case: Title Case, ALL CAPS, or a lowercase first letter | Warning | Warning |
 | Epic does not start with a recognized verb; initiative starts with a clear action verb | Warning | Warning |
 | List-like title: two or more conjunctions (`and`, `or`, `&`, `+`, `/`, `\|`), two or more commas, a comma with a conjunction, a semicolon, or the pattern "X and Y of Z" | Warning | Warning |
 
-Acronyms and proper nouns are allowed in sentence case. A word is treated as a proper noun when it is declared in `defined_terms` or appears capitalized mid-sentence in the epic's `outcome` or the initiative's `summary`. Initiative Maps do not use the `handoff` marker, so their title findings are warnings. An epic title has no schema maximum: a longer title is reported under the 50-character rule (an error on maps marked `handoff: "v1"`, otherwise a warning), and the renderer wraps it. An initiative title is still refused above 140 characters.
+Acronyms and proper nouns are allowed in sentence case. A word is treated as a proper noun when it is declared in `defined_terms` or appears capitalized mid-sentence in the epic's `outcome` or the initiative's `summary`. Initiative Maps do not use the `handoff` marker, so their title findings are warnings. An epic title is at most 140 characters in every schema version, and `validate` refuses a longer title on every map. Between 51 and 140 characters, the 50-character rule still applies: an error on maps marked `handoff: "v1"`, otherwise a warning. An initiative title is also refused above 140 characters.
 
 ## Demo Actions and Classification (`demos[].actions[]`)
 Each action is `{ id, summary, user_facing, user_sees?, execution }`:
@@ -229,7 +230,9 @@ The minimum of 10 characters is unchanged.
 
 ## Schema Checks in `validate` (v0.14.0)
 
-`validate` checks each `epic-map-v3`, `epic-map-v4`, and `initiative-map-v1` map against its own file in `schemas/`, using only the Python standard library. Length limits, patterns, types, required fields, and unknown fields in those files are enforced, and a problem already reported by the validator is not repeated. Legacy `epic-map-v1` and `epic-map-v2` maps are checked by the existing rules only.
+`validate` checks each `epic-map-v3`, `epic-map-v4`, and `initiative-map-v1` map against its own file in `schemas/`, using only the Python standard library. Length limits, patterns, types, required fields, and unknown fields in those files are enforced, and a problem already reported by the validator is not repeated. Legacy `epic-map-v1` and `epic-map-v2` maps keep their existing rules, and their epic title is still refused above 140 characters.
+
+`validate` now enforces every limit in the schema. Older maps that break one of these limits will now fail validation; shorten the offending field or otherwise correct the map. For example, an `epic.title` longer than 140 characters now fails validation.
 
 ## Version Footer (v0.14.0)
 

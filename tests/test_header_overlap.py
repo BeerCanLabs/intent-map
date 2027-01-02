@@ -68,6 +68,25 @@ def _view(d: dict) -> dict:
     return res["view"]
 
 
+def _render_view(d: dict, title: str) -> dict:
+    """A valid render view; over-limit titles must be rejected by the validator.
+
+    The renderer is still tested directly with an over-limit title, because it must
+    wrap and escape huge or hostile text defensively.
+    """
+    changed = _set_title(d, title)
+    if len(title) <= 140:
+        return _view(changed)
+    res = check_map(changed)
+    key = "initiative" if changed.get("kind") == "initiative-map" else "epic"
+    expected = f"{key}.title must be at most 140 characters, got {len(title)}"
+    if res["ok"] or expected not in res["errors"]:
+        raise AssertionError(f"expected rejection with {expected!r}, got {res['errors']}")
+    v = copy.deepcopy(_view(d))
+    v[key]["title"] = title
+    return v
+
+
 def _svg(markup: str) -> ET.Element:
     start = markup.index("<svg")
     end = markup.index("</svg>", start) + len("</svg>")
@@ -165,9 +184,7 @@ class HeaderOverlapTests(unittest.TestCase):
             "initiative": _load("platform-modernization.json"),
         }
         for (name, base), title in itertools.product(bases.items(), ("Holds", LONG, EXTREME)):
-            if name == "initiative" and len(title) > 140:
-                title = "W" * 69 + " " + "M" * 70
-            v = _view(_set_title(base, title))
+            v = _render_view(base, title)
             for pills, show_title in itertools.product((True, False), repeat=2):
                 with self.subTest(map=name, title=title[:30], pills=pills, show_title=show_title):
                     svg = render_svg(v, show_pills=pills, show_title=show_title)
@@ -178,12 +195,32 @@ class HeaderOverlapTests(unittest.TestCase):
                     self.assert_clean(make_live(html), v, pills, show_title)
 
     def test_extreme_title_wraps_and_is_escaped(self):
-        v = _view(_set_title(narrow_epic(), EXTREME))
+        self.assertEqual(len(EXTREME), 488)
+        v = _render_view(narrow_epic(), EXTREME)
         svg = render_svg(v)
         lines, _ = self.assert_clean(svg, v)
         self.assertGreater(len(lines), 3)
         self.assertNotIn("<end>", svg)
         self.assertIn("&lt;end&gt; &amp; final", svg)
+        html = render_html(v)
+        self.assertNotIn("<end>", html)
+        self.assertIn("&lt;end&gt; &amp; final", html)
+
+    def test_validator_rejects_every_title_over_140_characters(self):
+        d = narrow_epic()
+        for length in (141, 150, 488, 5000):
+            title = ("Notify members " + "W" * length)[:length]
+            for marked in (False, True):
+                with self.subTest(length=length, marked=marked):
+                    changed = _set_title(d, title)
+                    if marked:
+                        changed["handoff"] = "v1"
+                    res = check_map(changed)
+                    self.assertFalse(res["ok"])
+                    self.assertIn(f"epic.title must be at most 140 characters, got {length}", res["errors"])
+        res = check_map(_set_title(d, ("Notify members " + "W" * 140)[:140]))
+        self.assertTrue(res["ok"], res["errors"])
+        self.assertTrue(any(w.startswith("epic.title is 140 characters") for w in res["warnings"]), res["warnings"])
 
     def test_all_pill_combinations_across_widths(self):
         plain = narrow_epic()
@@ -202,7 +239,7 @@ class HeaderOverlapTests(unittest.TestCase):
 
         for base in (plain, decisions, stops, narrow_epic(), progress, completed_only):
             for title in ("Holds", LONG, EXTREME):
-                v = _view(_set_title(base, title))
+                v = _render_view(base, title)
                 for width, show_pills, show_title in itertools.product(
                     (380, 462, 804, 1195, 2400), (True, False), (True, False)
                 ):
@@ -229,7 +266,7 @@ class HeaderOverlapTests(unittest.TestCase):
             short = _view(_set_title(base, "Holds"))
             original = _header(ET.fromstring(render_svg(short)))[2]
             measured = header_pills(short, True)
-            long = _view(_set_title(base, EXTREME))
+            long = _render_view(base, EXTREME)
             _, stacked = self.assert_clean(render_svg(long), long)
             expected = sorted(round(p["width"], 1) for p in measured)
             self.assertEqual(sorted(round(p[2] - p[0], 1) for p in stacked), expected)

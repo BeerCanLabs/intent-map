@@ -1149,6 +1149,16 @@ def _add_schema_errors(data: dict, res: dict) -> dict:
     from .schema_check import schema_errors
 
     extra = [e for e in schema_errors(data, data.get("template")) if e not in res["errors"]]
+    # Legacy v1 and v2 maps have no schema file; they still cannot exceed the epic title limit.
+    if data.get("kind") == "epic-map" and data.get("template") in ("epic-map-v1", "epic-map-v2"):
+        epic = data.get("epic")
+        title = epic.get("title") if isinstance(epic, dict) else None
+        if isinstance(title, str):
+            from .schema_check import _load
+            limit = _load("epic-map-v4")["properties"]["epic"]["properties"]["title"]["maxLength"]
+            e = f"epic.title must be at most {limit} characters, got {len(title)}"
+            if len(title) > limit and e not in res["errors"]:
+                extra.append(e)
     if extra:
         res["errors"] = list(res["errors"]) + extra
         res["ok"] = False

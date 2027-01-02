@@ -67,22 +67,55 @@ class SchemaCheckTests(unittest.TestCase):
     def test_legacy_templates_are_not_schema_checked(self):
         self.assertEqual(schema_errors({"template": "epic-map-v1"}, "epic-map-v1"), [])
 
-    def test_epic_title_has_no_schema_maximum(self):
+    def test_epic_title_is_limited_to_140_characters(self):
         self.assertEqual(len(EXTREME_TITLE), 488)
         for name in ("epic-map-v3", "epic-map-v4"):
             title = _load(ROOT / "schemas" / f"{name}.schema.json")["properties"]["epic"]["properties"]["title"]
-            self.assertNotIn("maxLength", title, name)
+            self.assertEqual(title["maxLength"], 140, name)
+            v3 = _load(WEBHOOK)
+            v3["template"] = name
+            if name == "epic-map-v3":
+                v3.pop("output_home", None)
+                for demo in v3["demos"]:
+                    demo.pop("output", None)
+                    demo.pop("test_cases", None)
+            v3["epic"]["title"] = EXTREME_TITLE
+            expected = "epic.title must be at most 140 characters, got 488"
+            self.assertIn(expected, schema_errors(v3, name))
+            res = check_map(v3)
+            self.assertFalse(res["ok"], name)
+            self.assertIn(expected, res["errors"], name)
         for marked, path in ((False, WEBHOOK), (True, ROOT / "examples" / "complete-handoff.json")):
-            doc = _load(path)
-            self.assertEqual(doc.get("handoff") == "v1", marked, path.name)
-            doc["epic"]["title"] = EXTREME_TITLE
-            res = check_map(doc)
-            # A title over 50 characters is an error only on maps marked handoff: "v1".
-            self.assertEqual(res["ok"], not marked, res["errors"])
-            self.assertFalse(any("140" in e and "epic.title" in e for e in res["errors"]), res["errors"])
-            found = [m for m in res["errors"] + res["warnings"] if m.startswith("epic.title is 488 characters")]
-            self.assertEqual(len(found), 1)
-            self.assertEqual(any(m.startswith("epic.title") for m in res["errors"]), marked)
+            base = _load(path)
+            self.assertEqual(base.get("handoff") == "v1", marked, path.name)
+            for length in (51, 140, 141, 488):
+                with self.subTest(marked=marked, length=length):
+                    doc = copy.deepcopy(base)
+                    doc["epic"]["title"] = ("Notify members " + "x" * length)[:length]
+                    res = check_map(doc)
+                    convention = f"epic.title is {length} characters; keep it to 50 or fewer"
+                    hard = f"epic.title must be at most 140 characters, got {length}"
+                    if marked:
+                        self.assertIn(convention, res["errors"])
+                    else:
+                        self.assertIn(convention, res["warnings"])
+                    if length > 140:
+                        self.assertIn(hard, res["errors"])
+                    else:
+                        self.assertNotIn(hard, res["errors"])
+                    self.assertEqual(res["ok"], not marked and length <= 140, res["errors"])
+
+    def test_legacy_epic_titles_are_limited_to_140_characters(self):
+        doc = _load(WEBHOOK)
+        doc["template"] = "epic-map-v2"
+        doc.pop("output_home", None)
+        for demo in doc["demos"]:
+            demo.pop("output", None)
+            demo.pop("test_cases", None)
+        doc["epic"]["title"] = EXTREME_TITLE
+        res = check_map(doc)
+        self.assertFalse(res["ok"])
+        self.assertIn("epic.title must be at most 140 characters, got 488", res["errors"])
 
     def test_initiative_title_keeps_140_limit(self):
         doc = _load(INITIATIVE)
