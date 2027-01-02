@@ -367,7 +367,7 @@ class TestRenderingAndCompatibility(unittest.TestCase):
         self.assertEqual(float(ET.fromstring(render_svg(v, embedded=True)).get("width")), map_w)
 
     def test_schema_and_docs(self):
-        schema = _load(ROOT / "schemas" / "epic-map-v3.schema.json")
+        schema = _load(ROOT / "schemas" / "epic-map-v4.schema.json")
         for k in ("handoff", "defined_terms", "edge_cases", "cold_read"):
             self.assertIn(k, schema["properties"])
         cp = schema["properties"]["shared_contract"]["items"]["properties"]

@@ -56,7 +56,7 @@ def with_upfront(items=None, state=None) -> dict:
 
 
 def schema_errors(doc: dict) -> list:
-    schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+    schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
     return list(jsonschema.Draft202012Validator(schema).iter_errors(doc))
 
 
@@ -96,7 +96,7 @@ class TestUpfrontValidator(unittest.TestCase):
         self.assertTrue(res["ok"], res["errors"])
         self.assertEqual(res["view"]["upfront_decisions"], doc["upfront_decisions"])
         out, tpl = normalize_epic_map(doc)
-        self.assertEqual(tpl, "epic-map-v3")
+        self.assertEqual(tpl, "epic-map-v4")
         self.assertEqual(out["upfront_decisions"], doc["upfront_decisions"])
         html = render_html(doc)
         m = re.search(r'<script type="application/json" id="map-data">(.*?)</script>', html, re.S)

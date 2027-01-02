@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover
     jsonschema = None
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "webhook-delivery.json"
-SCHEMA = EXAMPLE.parent.parent / "schemas" / "epic-map-v3.schema.json"
+SCHEMA = EXAMPLE.parent.parent / "schemas" / "epic-map-v4.schema.json"
 
 
 class SchemaAndLimitsTest(unittest.TestCase):

@@ -1,6 +1,6 @@
 {
   "kind": "epic-map",
-  "template": "epic-map-v3",
+  "template": "epic-map-v4",
   "version": 2,
   "handoff": "v1",
   "approval": {
@@ -221,6 +221,17 @@
           "user_facing": false,
           "execution": "SYSTEM"
         }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Check-in scan records a ready hold with shelf code and pickup deadline calculated across closed days."
+      },
+      "test_cases": [
+        {
+          "given": "a reserved book is scanned onto shelf B-14 before a Sunday closure",
+          "expect": "the hold is saved as ready with shelf B-14 and a deadline that skips the closed day"
+        }
       ]
     },
     {
@@ -247,6 +258,17 @@
           "user_facing": true,
           "user_sees": "An email or text saying the reserved book is ready for pickup",
           "execution": "USER_FACING"
+        }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Ready-hold notification sends one notice per ready hold containing title, branch, shelf code, and pickup deadline."
+      },
+      "test_cases": [
+        {
+          "given": "a hold transitions to ready for a member with notifications enabled",
+          "expect": "exactly one notice is sent naming the title, branch, shelf, and deadline"
         }
       ]
     },
@@ -275,6 +297,17 @@
           "user_facing": true,
           "user_sees": "A Ready for pickup group on the My holds page",
           "execution": "USER_FACING"
+        }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Member account Ready for pickup section lists every ready hold with its shelf code and deadline."
+      },
+      "test_cases": [
+        {
+          "given": "a member with two ready holds opens their account page",
+          "expect": "both ready holds appear with shelf codes and pickup deadlines"
         }
       ]
     }
@@ -319,5 +352,6 @@
         "resolution": "Any stable order works; members only need to find each title."
       }
     ]
-  }
+  },
+  "output_home": "docs/library-holds/"
 }

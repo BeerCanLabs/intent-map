@@ -6,10 +6,10 @@ description: Turn a PRD or conversation into a validated, visual Epic Map (or In
 # Intent Map Skill
 
 **Intent Map** (skill slug `intent-map`, canonical repo `BeerCanLabs/intent-map`) turns intended outcomes into maps. An Intent Map represents one of two map types:
-- an **Epic Map** (`epic-map-v3`) for a single epic, or
+- an **Epic Map** (`epic-map-v4`) for a single epic, or
 - an **Initiative Map** (`initiative-map-v1`) for work spanning 2+ epics.
 
-The map-type names `epic-map` and `initiative-map` stay unchanged, and legacy `epic-map` v1 YAML, v2 JSON, and the GitHub issue labels `epic-map:proposed` / `epic-map:approved` remain fully supported.
+Legacy `epic-map` v1/v2/v3 maps and `epic-map:proposed` / `epic-map:approved` labels remain supported.
 
 Turn a PRD, design doc, or freeform verbal/text conversation into a clear, stakeholder-ready **Epic Map** (or **Initiative Map** when work spans 2+ epics) that shows:
 - **What** demonstrable chunks prove each outcome as done (**Demos**)
@@ -23,7 +23,7 @@ This skill is **100% portable** across Claude, Gemini, Grok, and Cursor. All val
 
 ## 0. Who Owns the Breakdown
 
-**The agent that picks up this skill owns generating the work breakdown.** Nobody hands you a finished map: you read the PRD, issue, or conversation and decide the outcome, the demonstrations, their value statements, the dependencies, the slices, and the phases. This skill tells you **how to document that breakdown** — the structured data contract (`epic-map-v3` / `initiative-map-v1`) — so that the breakdown renders consistently for users no matter which agent produced it. The renderer only draws the structured data you wrote; it never invents or fixes the breakdown. Two agents given the same input and following the rules below should produce very similar maps.
+**The agent that picks up this skill owns generating the work breakdown.** Nobody hands you a finished map: you read the PRD, issue, or conversation and decide the outcome, the demonstrations, their value statements, the dependencies, the slices, and the phases. This skill tells you **how to document that breakdown** — the structured data contract (`epic-map-v4` / `initiative-map-v1`) — so that the breakdown renders consistently for users no matter which agent produced it. The renderer only draws the structured data you wrote; it never invents or fixes the breakdown. Two agents given the same input and following the rules below should produce very similar maps.
 
 ## 0b. Breakdown Decision Procedure (run in this order)
 
@@ -70,7 +70,7 @@ Accept either:
 Before drawing anything, extract:
 1. **The Client-Facing Outcome** — one plain sentence naming *who* gets *what* observable capability when the epic ships. Never write internal engineering jargon ("refactor module X", "wire up hooks").
 2. **Scope Check: Single Epic vs. Initiative Map (and Backlog Triage)**
-   - **1 cohesive client-facing outcome** → build an **Epic Map** (`epic-map-v3`).
+   - **1 cohesive client-facing outcome** → build an **Epic Map** (`epic-map-v4`).
    - **2 or more independently shippable epics** converging toward **one cohesive shared outcome** (with real cross-layer or cross-track dependencies) → build an **Initiative Map** (`initiative-map-v1`), plus individual Epic Maps for each epic.
    - **One Cohesive Outcome per Initiative Map (Never a Whole-Backlog Dump):** When given a large repository backlog spanning multiple distinct product areas or programs (e.g., Installers, Console/UI, Agents, Platform APIs), **split each cohesive product area/program into its own separate Initiative Map**. Do NOT stuff unrelated epics into one giant backlog-dump Initiative Map where every track is just a vertical stack in Layer 1.
    - **Non-epic workstreams:** When grouping standalone issues that do not have an umbrella epic, set `"kind": "workstream"` and optional `"child_issues": ["#101", "#102"]` on the item in `epics[]` so it renders as a `Workstream` card instead of a fake `Epic #N` or raw slug.
@@ -94,12 +94,18 @@ For every Demo, write:
 - `title`: Short, scannable title (ideally 3–6 words)
 - `value_statement`: Plain-language reason this demo matters to the user/client
 - `demo_line`: One-sentence summary of the demo
-- `observable`: **One plain sentence** saying what the person sees in **what you should expect from this demo**. For User-facing demos, name what a person sees or experiences and where (screen, email, notification, command-line tool, and so on). Keep it short, at most 250 characters, and put the detail (steps, data, edge cases, pass/fail conditions) in `acceptance_criteria`, or in `sample_output` when it shows the end result. `validate` warns when `observable` is longer than 250 characters. On a newly authored map (`"handoff": "v1"`) it refuses the map when `observable` is longer than 1,000 characters; maps without the marker only get a warning, so existing maps keep validating.
-- `sample_output` *(required on every new map)*: `{ heading, body }` showing the **actual end result**, so another AI reading only this map does not have to guess it. Use example data, a record, a manifest, CLI output, or a concrete step-by-step walkthrough of what appears on screen and where. `validate` rejects a missing, empty, whitespace-only, or placeholder sample (such as `TBD` or `<sample output>`) and names the demo. See "Concrete Sample Outputs" below.
-- `acceptance_criteria` *(optional, recommended)*: Pass/fail conditions that **describe the checkable result**. Never just restate a decision: write "A hold made ready on Monday 4 Jan has a deadline of Saturday 9 Jan at closing", not "The hold window is 5 days".
-- `stories[]` *(optional)*: Story or issue refs — accepts `#123`, `PROJ-12`, or unfiled/local story IDs like `S1`, `S1.1`, `S12`, `US-4`.
-- Top-level `stories` *(optional)*: the epic's full story/issue list. On `epic-map-v3` maps, whenever this list is present, `validate` enforces story coverage (`cover_stories`) as an **error**: every story in it must appear in at least one demo's `stories[]`.
-- `actions[]`: Ordered list of action objects matching `schemas/epic-map-v3.schema.json` (`id`, `summary`, `user_facing`, and `execution` are required):
+- `observable`: One plain sentence (≤ 250 chars; > 1,000 rejected on handoff maps) naming what a person sees and where. Put detail in `acceptance_criteria` or `sample_output`.
+- `sample_output` *(required on new maps)*: `{ heading, body }` showing the real end result (no placeholders).
+- `output` *(required on `epic-map-v4`)*: `{ kind, location, done_test }`:
+  - `kind`: `code` | `decision-record` | `report` | `dataset` | `document`.
+  - `location`: `https://` URL or relative path; a placeholder (e.g. `"TBD"`) is allowed until the demo is done. Non-code relative paths resolve under optional top-level `output_home` (default `docs/outputs/`).
+  - `done_test`: what the output must contain to count as done.
+  - **Defaults by kind of work:** a **spike** ends in a `decision-record` (question, options tried, findings, recommendation); **research** ends in a `report` with sources; **analysis** ends in a `dataset` (or `report`) with the data plus a written finding.
+- `test_cases[]` *(optional)*: plain outcomes only (`{ given, expect }` — "given X, expect Y"). Never add a test `kind` or method field.
+- **Guardrail:** maps set intent, outcomes, done tests, and where results land. Agents own the plan, steps, tools, and test methods — never add fields telling an agent how to work.
+- `acceptance_criteria` *(optional, recommended)*: Checkable pass/fail conditions (do not merely restate a decision).
+- `stories[]` *(optional)*: Story/issue refs (`#123`, `PROJ-12`, `S1`). When top-level `stories` is present, every listed story must appear in at least one demo's `stories[]`.
+- `actions[]`: Ordered list matching `schemas/epic-map-v4.schema.json` (`id`, `summary`, `user_facing`, `execution` required):
   ```json
   {
     "id": "d1-a1",
@@ -309,7 +315,7 @@ Useful CLI flags:
 - `--format html` *(interactive click-to-expand, zero external dependencies)* | `svg` *(byte-identical static vector)*
 - `--no-pills` (hide User-facing/System badges and their legend)
 - `--no-title` (embed cleanly inside another page)
-- `python3 cli/map.py convert old-v1.yaml --out new-v3.json` (upgrades v1 YAML/JSON or v2 JSON to `epic-map-v3`)
+- `python3 cli/map.py convert old-v3.json --to v4 --out new-v4.json` (upgrades v1/v2/v3 to `epic-map-v4`)
 - `python3 cli/map.py cold-read my-epic.json` (prints the cold-read prompt with the map; see Step 6b)
 - `python3 cli/map.py check-theme default` (verifies theme tokens & WCAG ≥ 4.5 badge contrast)
 - `python3 cli/map.py watch my-epic.json` (writes a live HTML map to a fixed path and re-renders it there whenever the map file changes; see "Live map for review" below)
@@ -319,21 +325,7 @@ On Initiative Maps, an `epic_map` link is valid only as an `https://` URL with a
 The rendered HTML embeds the raw map JSON unchanged in `<script id="map-data">`, so extracting that JSON and running `validate` on it succeeds. Derived per-demo `execution` and `execution_reasons` are embedded separately in `<script id="map-derived">`, which the demo tray uses.
 
 ### Live map for review (v0.10.0)
-
-A normal `render` writes a frozen copy, so a reviewer has to open a new file after every revision. For review, use the optional live render instead:
-
-```bash
-python3 cli/map.py watch my-epic.json                 # writes my-epic-live.html next to the map and keeps watching
-python3 cli/map.py watch my-epic.json --out review/live.html --interval 1 --reload 2
-python3 cli/map.py watch my-epic.json --out review/live.html --once   # write the live page once and exit
-```
-
-- The live page is written to one fixed path (`--out`, default `<map name>-live.html` beside the map file). `watch` checks the map file every `--interval` seconds (default 1) and re-renders the same path when the file's modification time, size, or content changes. Writes are atomic, so the browser never reads a half-written page.
-- If an edit leaves the map invalid, half-saved, or missing, `watch` keeps the last good page and reports the problem, then picks up the next valid change.
-- Open the printed `file://` URL once in the browser and leave it open. The page reloads itself every `--reload` seconds (default 2, range 0.5 to 3600). This works from a `file://` URL in Chrome and Safari, where reading local files with fetch or XHR is usually blocked.
-- Before each reload the page saves the window scroll position, the scroll position of the map frame, the detail tray and the tables, and the open demo tray and selected demo in `sessionStorage`. The next load restores them, so the reviewer stays where they were.
-- The live page is the normal HTML render plus one small script before `</body>`. Normal `render` output is unchanged and byte-identical to earlier versions. Stop watching with Ctrl+C.
-- `--theme`, `--no-pills`, and `--no-title` work as they do for `render`.
+For iterative review, `python3 cli/map.py watch my-epic.json` (flags: `--out`, `--interval`, `--reload`, `--once`, `--theme`, `--no-pills`, `--no-title`) atomically re-renders a fixed `file://` HTML page on change, preserves scroll/selected demo across reloads in `sessionStorage`, and keeps the last good page if an edit is invalid.
 
 See `references/visual-spec.md` for visual standards and theme tokens.
 
@@ -413,7 +405,7 @@ Once an Epic Map is approved (`approval.state: "approved"`), it doubles as a vis
 - **CLI commands:**
   ```bash
   # Mark any demo done (clears any progress; sign-off optional)
-  python3 cli/map.py complete my-map.json --demo d1
+  python3 cli/map.py complete my-map.json --demo d1 --output-location https://example.com/pr/42
 
   # Optionally record sign-off, now or after the demo is already done (--at defaults to today UTC)
   python3 cli/map.py complete my-map.json --demo 2 --signed-off-by "Maya Chen" --on-behalf-of "the stakeholder team" --note "Verified in staging"
@@ -431,10 +423,5 @@ Once an Epic Map is approved (`approval.state: "approved"`), it doubles as a vis
   `complete` automatically removes `progress` from demos it marks done, and rejects `--note` when multiple `--demo` flags are passed. `progress` refuses to set state on a completed demo (clear completion first) or on an unapproved map.
 - **Progress, not a plan change:** recording or clearing `completed`, `progress`, or `sign_off` never changes `version` and never resets `approval.state`. `derive`, `convert`, and HTML round-trip all preserve them.
 - **Approved maps only:** badges and the Waiting list are drawn only when `approval.state` is `"approved"`. On any other map, `validate` emits a warning, draws nothing, and preserves the data so badges reappear if the map is approved again.
-- **What is drawn (HTML and standalone SVG):**
-  - Each card carries at most one 18px badge in the bottom-right corner (a crowded card reserves this corner and shows the `D`-number tags that fit plus `+N`): **completed** = green check, **in progress** = blue half-filled circle, **waiting** = purple hourglass (distinct from amber stop-gates and dashed if-needed markers), **not started** = no badge.
-  - Header count omits zeros, e.g. `9/18 demos done · 3 in progress · 2 waiting` (or `3/8 demos done` when only completions are recorded).
-  - Below **Intent** and above **Decisions**, a **Waiting** table lists Demo, Waiting on, Reason, and Since (longest waiting first, entries without `since` last; omitted when nothing is waiting). In HTML, clicking a Waiting row jumps to that demo card, and clicking the header's waiting count jumps to the Waiting list.
-  - The HTML detail tray shows the progress state (with waiting on, reason, and fixed date `since`) and `sign_off` summary when present. Dates are always rendered as fixed dates, never relative phrases like "3 days ago".
-- **Integrating external tools:** dashboards, portals, or CI scripts should update progress either by writing `completed`, `progress`, and `sign_off` directly into the `epic-map-v3` JSON (and running `cli/map.py validate`) or by invoking `cli/map.py complete` / `cli/map.py progress`, then re-rendering HTML/SVG with `cli/map.py render`.
-- **No side effects & compatibility:** progress never changes `USER_FACING` / `SYSTEM` classification, card geometry, layout, or edge routing.
+- **What is drawn (HTML & SVG):** one 18px bottom-right badge per card (**completed** = green check linking to the resolved `output`, **in progress** = blue half-circle, **waiting** = purple hourglass), header summary omitting zeros, clickable **Waiting** table (longest waiting first), and fixed dates in the detail tray.
+- **External tools & compatibility:** update `completed`/`progress`/`sign_off` in `epic-map-v4` JSON or via `cli/map.py complete`/`progress`, then validate and re-render. Progress never alters classification, geometry, or edge routing.

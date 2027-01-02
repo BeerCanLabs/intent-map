@@ -24,7 +24,7 @@ from core.classify import (
     LEGACY_RULE, SYSTEM_RULE, action_warnings, classify_action, demo_execution, demo_warnings,
     execution_label, infer_user_facing, is_legacy_action,
 )
-from core.convert import load_map_file, normalize_epic_map
+from core.convert import load_map_file, normalize_epic_map, v3_to_v4
 from core.derive import derive_epic_schedule, derive_initiative_layers
 from core.validate import check_map
 from render.html import render_html
@@ -133,10 +133,14 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print("Input is an initiative-map; conversion applies to epic-map v1/v2.", file=sys.stderr)
         return 1
     out, src_tpl = normalize_epic_map(raw)
+    target = getattr(args, "to", None)
+    if target == "v4":
+        out = v3_to_v4(out)
+    dst_tpl = out.get("template", "epic-map-v3")
     rendered = json.dumps(out, indent=2) + "\n"
     if args.out:
         Path(args.out).write_text(rendered, encoding="utf-8")
-        print(f"Converted {args.file} ({src_tpl}) -> {args.out} (epic-map-v3)")
+        print(f"Converted {args.file} ({src_tpl}) -> {args.out} ({dst_tpl})")
     else:
         print(rendered, end="")
     return 0
@@ -324,8 +328,8 @@ def _cmd_complete(args: argparse.Namespace) -> int:
         print("Error: complete edits epic-map-v3 JSON files; convert legacy maps first with 'convert'.", file=sys.stderr)
         return 1
     doc = json.loads(text)
-    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
-        print("Error: complete applies to epic-map-v3 JSON maps (completion is tracked per demo on an Epic Map).", file=sys.stderr)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") not in ("epic-map-v3", "epic-map-v4"):
+        print("Error: complete applies to epic-map-v3/v4 JSON maps (completion is tracked per demo on an Epic Map).", file=sys.stderr)
         return 1
     if args.clear and args.undo:
         print("Error: use either --clear or --undo, not both.", file=sys.stderr)
@@ -364,6 +368,12 @@ def _cmd_complete(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if not clear and getattr(args, "output_location", None) is not None and len(targets) > 1:
+        print(
+            "Error: --output-location cannot be used with multiple --demo flags so one link is not stamped across multiple demos.",
+            file=sys.stderr,
+        )
+        return 2
     before = json.dumps(doc, sort_keys=True)
     already_done = all(d.get("completed") is True for d in targets)
     for d in targets:
@@ -373,6 +383,8 @@ def _cmd_complete(args: argparse.Namespace) -> int:
         else:
             d.pop("progress", None)
             d["completed"] = True
+            if getattr(args, "output_location", None) is not None and isinstance(d.get("output"), dict):
+                d["output"]["location"] = args.output_location.strip()
             if args.signed_off_by is not None:
                 so = {
                     "by": args.signed_off_by.strip(),
@@ -412,8 +424,8 @@ def _cmd_progress(args: argparse.Namespace) -> int:
         print("Error: progress edits epic-map-v3 JSON files; convert legacy maps first with 'convert'.", file=sys.stderr)
         return 1
     doc = json.loads(text)
-    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
-        print("Error: progress applies to epic-map-v3 JSON maps (progress is tracked per demo on an Epic Map).", file=sys.stderr)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") not in ("epic-map-v3", "epic-map-v4"):
+        print("Error: progress applies to epic-map-v3/v4 JSON maps (progress is tracked per demo on an Epic Map).", file=sys.stderr)
         return 1
     if args.clear and args.state:
         print("Error: use either --state or --clear, not both.", file=sys.stderr)
@@ -501,8 +513,8 @@ def _cmd_cold_read(args: argparse.Namespace) -> int:
     """Print the cold-read prompt with the map, or record and resolve a cold read on the map."""
     path = Path(args.file)
     doc = load_map_file(path)
-    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") != "epic-map-v3":
-        print("Error: cold-read applies to epic-map-v3 JSON maps.", file=sys.stderr)
+    if not isinstance(doc, dict) or doc.get("kind") != "epic-map" or doc.get("template") not in ("epic-map-v3", "epic-map-v4"):
+        print("Error: cold-read applies to epic-map-v3/v4 JSON maps.", file=sys.stderr)
         return 1
     actions = [a for a in (args.record, args.unavailable, args.resolve) if a is not None]
     if len(actions) > 1:
@@ -594,8 +606,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_der.add_argument("--out", "-o", help="Write derived JSON to file")
     p_der.set_defaults(func=_cmd_derive)
 
-    p_conv = sub.add_parser("convert", help="Convert epic-map v1/v2 to epic-map-v3 JSON")
-    p_conv.add_argument("file", help="Path to v1 YAML/JSON or v2 JSON file")
+    p_conv = sub.add_parser("convert", help="Convert epic-map v1/v2/v3 to v3 or v4 JSON")
+    p_conv.add_argument("file", help="Path to v1 YAML/JSON, v2 JSON, or v3 JSON file")
+    p_conv.add_argument("--to", choices=("v3", "v4"), help="Target schema version (default: keep v3; pass --to v4 to upgrade to epic-map-v4)")
     p_conv.add_argument("--out", "-o", help="Output path")
     p_conv.set_defaults(func=_cmd_convert)
 
@@ -623,6 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("file", help="Path to an epic-map-v3 JSON file")
     p_cmp.add_argument("--demo", action="append", required=True, help="Demo id (d1) or demo number (1); repeat for several demos")
     p_cmp.add_argument("--clear", action="store_true", help="Clear completion for the named demos")
+    p_cmp.add_argument("--output-location", help="Record the final output link or path when marking a single demo completed")
     p_cmp.add_argument("--undo", action="store_true", help="Alias for --clear")
     p_cmp.add_argument("--signed-off-by", dest="signed_off_by", help="Optional person, role, or delegate signing off on any demo; may be added after the demo is completed")
     p_cmp.add_argument("--on-behalf-of", dest="on_behalf_of", help="Stakeholder, team, or role represented by the sign-off")

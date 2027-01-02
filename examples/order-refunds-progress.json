@@ -1,6 +1,6 @@
 {
   "kind": "epic-map",
-  "template": "epic-map-v3",
+  "template": "epic-map-v4",
   "version": 1,
   "approval": {
     "required": true,
@@ -117,7 +117,18 @@
           "execution": "SYSTEM"
         }
       ],
-      "demo_line": "Eligible and ineligible orders are classified automatically against the 30-day return window without manual ticket triage."
+      "demo_line": "Eligible and ineligible orders are classified automatically against the 30-day return window without manual ticket triage.",
+      "output": {
+        "kind": "code",
+        "location": "https://example.com/shop/refunds/pull/101",
+        "done_test": "Eligibility rule engine classifies orders inside and outside the 30-day return window with clear reason codes."
+      },
+      "test_cases": [
+        {
+          "given": "an order delivered 12 days ago and one delivered 45 days ago",
+          "expect": "the 12-day order is marked eligible and the 45-day order is rejected with an expired-window reason"
+        }
+      ]
     },
     {
       "id": "d2",
@@ -156,7 +167,18 @@
           "execution": "USER_FACING"
         }
       ],
-      "demo_line": "Finance reviewers can inspect balanced debit/credit entries for every refund before real customer payouts are enabled."
+      "demo_line": "Finance reviewers can inspect balanced debit/credit entries for every refund before real customer payouts are enabled.",
+      "output": {
+        "kind": "report",
+        "location": "staging-ledger-reversal-walkthrough.md",
+        "done_test": "Walkthrough report shows balanced debit and credit ledger entries for full and partial staging refunds with query sources."
+      },
+      "test_cases": [
+        {
+          "given": "a staging refund is posted for an order with tax",
+          "expect": "debit and credit ledger lines balance to zero and reference the original order id"
+        }
+      ]
     },
     {
       "id": "d3",
@@ -185,7 +207,18 @@
           "execution": "SYSTEM"
         }
       ],
-      "demo_line": "Partial-item refunds return the exact prorated tax and coupon share so customers are never over- or under-refunded."
+      "demo_line": "Partial-item refunds return the exact prorated tax and coupon share so customers are never over- or under-refunded.",
+      "output": {
+        "kind": "dataset",
+        "location": "TBD — prorated-tax-cases.csv",
+        "done_test": "Verified dataset of partial-item refund scenarios plus written finding confirming penny-accurate tax and coupon proration."
+      },
+      "test_cases": [
+        {
+          "given": "a two-item order with a 10% coupon and 8.25% tax has one item refunded",
+          "expect": "refunded item subtotal, coupon share, and tax match the prorated total to the cent"
+        }
+      ]
     },
     {
       "id": "d4",
@@ -217,7 +250,18 @@
           "execution": "USER_FACING"
         }
       ],
-      "demo_line": "Automated payouts stay within Finance's daily exposure limit while routing larger refunds for review."
+      "demo_line": "Automated payouts stay within Finance's daily exposure limit while routing larger refunds for review.",
+      "output": {
+        "kind": "decision-record",
+        "location": "TBD",
+        "done_test": "Decision record documents the daily payout cap question, threshold options evaluated, exposure findings, and Finance's chosen cap."
+      },
+      "test_cases": [
+        {
+          "given": "cumulative daily instant payouts reach the configured cap",
+          "expect": "subsequent refund requests route to manual review instead of paying out automatically"
+        }
+      ]
     },
     {
       "id": "d5",
@@ -247,7 +291,18 @@
           "execution": "SYSTEM"
         }
       ],
-      "demo_line": "Combined eligibility and payout flows automatically hold suspicious high-value refund requests before funds leave."
+      "demo_line": "Combined eligibility and payout flows automatically hold suspicious high-value refund requests before funds leave.",
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "High-value refund requests matching fraud-hold signals pause before payout and appear in the review queue."
+      },
+      "test_cases": [
+        {
+          "given": "a high-value refund triggers a fraud-hold signal",
+          "expect": "payout is held and the request is queued for review with the hold reason"
+        }
+      ]
     },
     {
       "id": "d6",
@@ -283,7 +338,18 @@
           "execution": "USER_FACING"
         }
       ],
-      "demo_line": "Customers can submit a refund request and see clear confirmation and payout timeline without contacting support."
+      "demo_line": "Customers can submit a refund request and see clear confirmation and payout timeline without contacting support.",
+      "output": {
+        "kind": "document",
+        "location": "customer-refund-status-guide.md",
+        "done_test": "Customer-facing status copy and screen specification show confirmation details and payout timeline for instant and reviewed refunds."
+      },
+      "test_cases": [
+        {
+          "given": "a customer submits an eligible refund request",
+          "expect": "the confirmation screen displays the refund amount and expected payout timeline"
+        }
+      ]
     }
   ],
   "edges": [
@@ -323,5 +389,6 @@
       "label": "payout status",
       "intent": "Customer confirmation surfaces the live payout or review-queue status."
     }
-  ]
+  ],
+  "output_home": "docs/refunds/"
 }

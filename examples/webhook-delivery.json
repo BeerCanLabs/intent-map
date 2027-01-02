@@ -1,6 +1,6 @@
 {
   "kind": "epic-map",
-  "template": "epic-map-v3",
+  "template": "epic-map-v4",
   "version": 1,
   "epic": {
     "id": "epic-104-webhook-delivery",
@@ -86,6 +86,17 @@
           "user_facing": false,
           "execution": "SYSTEM"
         }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Signed POST delivery worker sends order.paid events with a valid X-Webhook-Signature header and logs the attempt."
+      },
+      "test_cases": [
+        {
+          "given": "an order.paid event is published for an active endpoint",
+          "expect": "the receiver gets a POST with a valid HMAC-SHA256 signature and a 200 attempt row is recorded"
+        }
       ]
     },
     {
@@ -120,6 +131,17 @@
           "summary": "Assert the event is present in the dead-letter queue with its failure reason",
           "user_facing": false,
           "execution": "SYSTEM"
+        }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Failed 5xx deliveries retry with exponential backoff and move to the dead-letter queue after the retry limit."
+      },
+      "test_cases": [
+        {
+          "given": "the test receiver returns HTTP 500 on every attempt",
+          "expect": "the worker retries with increasing delays and moves the event into the dead-letter queue"
         }
       ]
     },
@@ -158,6 +180,17 @@
           "user_sees": "A failed delivery's attempt history, with each attempt's time and response code",
           "execution": "USER_FACING"
         }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Delivery Log UI lists attempts filtered by endpoint with status codes, timestamps, and response excerpts."
+      },
+      "test_cases": [
+        {
+          "given": "an operator filters the Delivery Log by endpoint ep_43",
+          "expect": "only ep_43 attempts appear, ordered newest first, with status code and attempt count"
+        }
       ]
     },
     {
@@ -187,6 +220,17 @@
           "user_facing": true,
           "user_sees": "The webhook replay command and the report it prints for the developer who runs it",
           "execution": "USER_FACING"
+        }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Replay CLI redelivers dead-lettered events for a chosen endpoint with fresh signatures and marks them replayed."
+      },
+      "test_cases": [
+        {
+          "given": "endpoint ep_43 recovers and the operator runs the replay CLI",
+          "expect": "all dead-lettered events for ep_43 are delivered with fresh signatures and cleared from dead-letter"
         }
       ]
     },
@@ -225,6 +269,17 @@
           "user_sees": "The Pause button and the status badge changing to Paused",
           "execution": "USER_FACING"
         }
+      ],
+      "output": {
+        "kind": "code",
+        "location": "TBD",
+        "done_test": "Endpoint Health page flags failing endpoints and lets an operator pause further deliveries."
+      },
+      "test_cases": [
+        {
+          "given": "endpoint ep_43 crosses the consecutive failure threshold",
+          "expect": "Endpoint Health flags ep_43 as unhealthy and pausing stops new delivery attempts"
+        }
       ]
     },
     {
@@ -253,6 +308,17 @@
           "summary": "Run the end-to-end outage-and-recovery suite and assert all checks pass with exit code 0",
           "user_facing": false,
           "execution": "SYSTEM"
+        }
+      ],
+      "output": {
+        "kind": "report",
+        "location": "outage-recovery-verification.md",
+        "done_test": "Verification report records the end-to-end outage, dead-letter, recovery, and replay run with matching delivery log counts and sources."
+      },
+      "test_cases": [
+        {
+          "given": "a full outage-and-recovery drill runs against ep_43",
+          "expect": "zero events are lost and the delivery log matches the receiver ledger"
         }
       ]
     }
@@ -334,5 +400,6 @@
         "merge-1"
       ]
     }
-  ]
+  ],
+  "output_home": "docs/webhooks/"
 }

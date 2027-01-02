@@ -1,0 +1,1123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:epic-map:schema:epic-map-v4",
+  "title": "Epic Map v4",
+  "description": "Portable, agent-agnostic epic map data contract. Lanes are parallel slices or convergence merge rows. Phases are front-loaded dependency layers. Each demo carries a value statement, visible demo line, observable walkthrough, required output (kind, location, done_test), optional plain-outcome test_cases, and classified actions (USER_FACING or SYSTEM).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "template",
+    "version",
+    "epic",
+    "approval",
+    "lanes",
+    "phases",
+    "demos",
+    "edges"
+  ],
+  "properties": {
+    "kind": {
+      "const": "epic-map"
+    },
+    "template": {
+      "const": "epic-map-v4"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "handoff": {
+      "const": "v1",
+      "description": "Marker for a newly authored map (v0.8.0 and later). Every new map must carry it. When present, every demo needs a concrete sample_output and an approved map needs a current, fully resolved cold_read. Maps without it are existing maps and keep the earlier rules."
+    },
+    "epic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "outcome"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Name the outcome in sentence case, starting with a verb: 3-7 words and at most 50 characters, for example \"Notify members when library holds arrive\". Do not include version numbers, ticket numbers, IDs, or dates. validate reports more than 50 characters, more than 7 words, and version, ticket, or date patterns as errors on maps marked handoff: \"v1\" and as warnings otherwise; sentence case, verb-first, list-like, and too-few-words findings are warnings only. The 140-character schema limit remains for existing maps."
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "initiative_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/slug"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            },
+            "map": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "state"
+      ],
+      "properties": {
+        "required": {
+          "const": true
+        },
+        "state": {
+          "enum": [
+            "proposed",
+            "approved"
+          ]
+        },
+        "approver": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      }
+    },
+    "upfront_decisions": {
+      "type": "array",
+      "description": "Optional decisions that must be answered before the map itself is approved, such as a freeze window, a fallback identity policy, or a scope boundary. These are plan-level decisions, not demo work and not execution gates (demos[].human_steps[]).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "question"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 300
+          },
+          "why_needed": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300,
+            "description": "Why this decision must be settled before the map is approved."
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Optional choices the decision maker can pick from."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Role label of the person who answers the decision."
+          },
+          "status": {
+            "enum": [
+              "open",
+              "answered"
+            ],
+            "description": "Defaults to 'open' when omitted."
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The recorded answer once the decision is answered."
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^D[1-9][0-9]{0,2}$",
+            "description": "Optional display code. Defaults to D1, D2, ... in array order."
+          },
+          "applies_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/slug"
+            },
+            "description": "Demo ids where this decision is carried out. Each must match a demos[].id."
+          },
+          "expected_input": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300,
+            "description": "Concrete input, artifact, or evidence expected to make this decision."
+          }
+        }
+      }
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/storyRef"
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "kind": {
+            "enum": [
+              "slice",
+              "merge"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "span": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "span_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phase",
+          "working"
+        ],
+        "properties": {
+          "phase": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "working": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 320
+          }
+        }
+      }
+    },
+    "demos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "demo",
+          "name",
+          "lane_id",
+          "phase",
+          "value_statement",
+          "demo_line",
+          "observable",
+          "actions",
+          "output"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slug"
+          },
+          "demo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64
+          },
+          "lane_id": {
+            "$ref": "#/$defs/slug"
+          },
+          "phase": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "value_statement": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 400
+          },
+          "demo_line": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 240
+          },
+          "observable": {
+            "type": "string",
+            "minLength": 10,
+            "description": "What you should expect from this demo: one plain sentence saying what the person sees. Put the detail in acceptance_criteria or sample_output. validate warns when it is longer than 250 characters, and refuses a map marked handoff: v1 when it is longer than 1000 characters."
+          },
+          "independent_because": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "description": "One line saying why this demo can be shown without the other demos stacked in parallel with it (same lane and phase) finished. Required on maps with handoff: \"v1\" for every demo in a parallel stack that has no dependency arrow to another demo in that stack. Empty, whitespace-only, multi-line, and placeholder values are rejected."
+          },
+          "sample_output": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "heading",
+              "body"
+            ],
+            "properties": {
+              "heading": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 120
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20000
+              }
+            },
+            "description": "A concrete example of this demo's end result: example data, a record, a manifest, or a step-by-step walkthrough of what appears on screen. Required on maps with handoff: \"v1\", where empty, whitespace-only, and placeholder values are rejected."
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 300
+            },
+            "description": "Pass/fail conditions that describe the checkable result. Do not merely restate a decision."
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "status_tone": {
+            "enum": [
+              "success",
+              "warning",
+              "danger",
+              "accent",
+              "neutral"
+            ]
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Optional completion flag for progress tracking on an approved map. true means this demo has been demonstrated as done and draws a green check on its card. Recording or clearing it is progress, not a plan change: it does not change version or approval.state. On a map that is not approved, completed: true is a validation warning and no check is drawn."
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/storyRef"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "summary",
+                "execution"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/slug"
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 300
+                },
+                "user_facing": {
+                  "type": "boolean",
+                  "description": "true when someone using the product normally would see or experience this result (for example a new field on a form, an email, a notification, audio, or a command-line tool people use); false when the result happens behind the scenes and is only shown by a diagnostic query, log, or test. Required on new actions. It never pauses work or requires human approval."
+                },
+                "user_sees": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Optional plain description of what a person can see or experience. Only allowed with user_facing: true; shown in the demo detail tray."
+                },
+                "execution": {
+                  "enum": [
+                    "USER_FACING",
+                    "SYSTEM",
+                    "INTERACTIVE",
+                    "DETERMINISTIC"
+                  ],
+                  "description": "USER_FACING when user_facing is true, otherwise SYSTEM. INTERACTIVE and DETERMINISTIC are legacy aliases accepted from maps saved before v0.7.0."
+                },
+                "driver": {
+                  "enum": [
+                    "harness-driven",
+                    "human-driven"
+                  ],
+                  "description": "Legacy pre-v0.7.0 classification field, accepted for compatibility. Ignored when user_facing is set."
+                },
+                "surfaces": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "enum": [
+                      "api",
+                      "config",
+                      "ui",
+                      "console",
+                      "badge",
+                      "message",
+                      "display"
+                    ]
+                  },
+                  "description": "Legacy pre-v0.7.0 classification field, accepted for compatibility. Ignored when user_facing is set."
+                },
+                "intervention": {
+                  "type": "string",
+                  "description": "Legacy pre-v0.7.0 classification field, accepted for compatibility. Ignored when user_facing is set."
+                },
+                "ambiguous": {
+                  "type": "boolean",
+                  "description": "Legacy pre-v0.7.0 classification field, accepted for compatibility. Ignored when user_facing is set."
+                },
+                "human_eyes": {
+                  "type": "boolean",
+                  "description": "Legacy pre-v0.7.0 classification field, accepted for compatibility. Ignored when user_facing is set."
+                }
+              },
+              "description": "One check that demonstrates the finished result. State whether someone using the product normally would see or experience that result with user_facing. Actions saved before v0.7.0 may instead carry the legacy driver, surfaces and intervention fields.",
+              "anyOf": [
+                {
+                  "required": [
+                    "user_facing"
+                  ]
+                },
+                {
+                  "required": [
+                    "driver",
+                    "surfaces",
+                    "intervention"
+                  ]
+                }
+              ]
+            }
+          },
+          "human_steps": {
+            "type": "array",
+            "description": "Optional human gates and actions around this demo that are not proof that the work is done: approvals to start work, human decisions or coordination, and manual actions an agent cannot perform. These never change the demo's USER_FACING/SYSTEM classification, which is derived from actions[] only. Do not add an acceptance step just because a demo is USER_FACING.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "when",
+                "summary"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/slug"
+                },
+                "kind": {
+                  "enum": [
+                    "approval",
+                    "decision",
+                    "manual-action",
+                    "acceptance"
+                  ],
+                  "description": "approval: a person gives the go-ahead before risky or irreversible work runs. decision: a person chooses or coordinates something (for example a maintenance window or which identity to use). manual-action: a person must do work an agent cannot do (for example a UI-only or elevated confirmation, a missing permission scope, or a step in an external system). acceptance: a person signs off that a result is acceptable before work moves on."
+                },
+                "when": {
+                  "enum": [
+                    "before",
+                    "if-needed"
+                  ],
+                  "description": "before: a precondition or gate for this demo's work. if-needed: a conditional fallback or escalation."
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 300
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Why a person is needed (for example why an agent cannot do it) or what triggers an if-needed step."
+                },
+                "owner": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "Role label, such as 'Repository admin', 'Release approver' or 'Stakeholder'."
+                },
+                "skippable": {
+                  "type": "boolean",
+                  "description": "Meaningful on kind 'acceptance'. When true, the acceptance is skipped with a documented risk and does not stop the flow. Defaults to false."
+                },
+                "risk_acknowledged": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "The risk accepted when an acceptance is skipped. Required when skippable is true."
+                },
+                "expected_input": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Concrete input, artifact, or evidence expected to make this decision or complete this step."
+                },
+                "depends_on": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "description": "Optional explicit prerequisites (demo ids or short labels) whose output this step depends on. For inline decisions, omitted depends_on is derived from the demo's incoming dependencies."
+                }
+              }
+            }
+          },
+          "progress": {
+            "type": "object",
+            "description": "Optional live progress state for a demo on an approved map. Only in_progress and waiting are stored here; completed: true remains the only way to mark a demo done, and omitting both progress and completed means not started. A demo cannot have both completed: true and progress. Waiting on another demo is not waiting (dependency edges show that); use waiting only when someone or something outside the map must act. Distinct from human_steps (planned gates vs. what is stuck right now). Recording or clearing progress never changes version or approval.state.",
+            "additionalProperties": false,
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "in_progress",
+                  "waiting"
+                ],
+                "description": "Live execution state: in_progress (actively being built) or waiting (blocked on someone or something outside the map)."
+              },
+              "waiting_on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Required when state is waiting; disallowed when state is in_progress. Person, role, or team that must act."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Required when state is waiting; disallowed when state is in_progress. One short sentence explaining what is needed."
+              },
+              "since": {
+                "type": "string",
+                "minLength": 10,
+                "description": "Optional ISO 8601 date (YYYY-MM-DD) or date-time when the demo entered this state. Rendered as a fixed date, never relative."
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "waiting"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "waiting_on",
+                    "reason"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "state": {
+                      "const": "in_progress"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "waiting_on"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "reason"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sign_off": {
+            "type": "object",
+            "description": "Optional sign-off recorded alongside completed: true on any demo, by a stakeholder or their delegate (including an agent). Never required for either classification and may be added after the demo is completed; sign_off without completed: true is an error.",
+            "additionalProperties": false,
+            "required": [
+              "by",
+              "at"
+            ],
+            "properties": {
+              "by": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Person, role, or delegate who verified and signed off on the demo."
+              },
+              "on_behalf_of": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Optional stakeholder, team, or role on whose behalf the sign-off was given."
+              },
+              "at": {
+                "type": "string",
+                "minLength": 10,
+                "description": "ISO 8601 date (YYYY-MM-DD) or date-time when sign-off occurred."
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Optional brief note describing what was observed during verification."
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "location",
+              "done_test"
+            ],
+            "description": "Required deliverable produced by this demo. Sets what the output is, where it lives (a link or path, or a placeholder such as 'TBD' until the demo is completed), and what it must contain to count as done.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "code",
+                  "decision-record",
+                  "report",
+                  "dataset",
+                  "document"
+                ],
+                "description": "What kind of deliverable this demo produces."
+              },
+              "location": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Where the output lives: an https:// URL or relative path, or a placeholder (e.g. 'TBD') until the demo is completed. Non-code relative paths resolve under output_home (default docs/outputs/)."
+              },
+              "done_test": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 500,
+                "description": "What the output must contain to count as done (plain outcome, not steps or tools)."
+              }
+            }
+          },
+          "test_cases": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Optional plain-outcome test cases ('given X, expect Y'). Do not include a test kind or method field; agents choose how to verify each outcome.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "given",
+                "expect"
+              ],
+              "properties": {
+                "given": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 300,
+                  "description": "Starting condition or input."
+                },
+                "expect": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 300,
+                  "description": "Observable result expected."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "label",
+          "intent"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/$defs/slug"
+          },
+          "to": {
+            "$ref": "#/$defs/slug"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "intent": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 400
+          }
+        }
+      }
+    },
+    "shared_contract": {
+      "type": "array",
+      "description": "Cross-slice shared names (env vars, config keys, API endpoints, schema fields, infrastructure outputs) pinned before parallel fan-out.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "value_or_signature",
+          "owner_slice",
+          "consumers"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "value_or_signature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Short summary shown in the Shared Contract table. Put the full contract in schema or schema_url; never shorten a contract to fit the drawing."
+          },
+          "owner_slice": {
+            "$ref": "#/$defs/slug"
+          },
+          "consumers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/slug"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 5000,
+            "description": "Further notes about the contract. Shown under the row on maps with handoff: \"v1\" or when schema or schema_url is present."
+          },
+          "schema": {
+            "description": "The full contract inline: a structured JSON object or array (such as JSON Schema), or text in any format (such as YAML, SQL, or protobuf). Up to 100,000 characters.",
+            "oneOf": [
+              {
+                "type": "object",
+                "minProperties": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100000
+              }
+            ]
+          },
+          "schema_format": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Optional label for the inline schema's format, such as json-schema, yaml, sql, or protobuf."
+          },
+          "schema_url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Link to the full schema: an https:// URL with a host or a safe relative path. Other schemes and protocol-relative links are rejected."
+          }
+        },
+        "dependentRequired": {
+          "schema_format": [
+            "schema"
+          ]
+        }
+      }
+    },
+    "closure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "criteria",
+        "check",
+        "confirm"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300
+          }
+        },
+        "check": {
+          "$ref": "#/$defs/closureAction"
+        },
+        "confirm": {
+          "$ref": "#/$defs/closureAction"
+        }
+      }
+    },
+    "defined_terms": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "Terms that could be read more than one way, each with a definition precise enough to apply. Rendered below Decisions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "term",
+          "definition"
+        ],
+        "properties": {
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The term as used in the map."
+          },
+          "definition": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "A definition precise enough to decide whether something counts."
+          }
+        }
+      }
+    },
+    "edge_cases": {
+      "type": "array",
+      "maxItems": 100,
+      "description": "Boundaries, exclusions, and partial matches and the expected behavior for each. Rendered below Decisions and Defined terms.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case",
+          "expected"
+        ],
+        "properties": {
+          "case": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000,
+            "description": "The situation."
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000,
+            "description": "What the result should be in that situation."
+          },
+          "applies_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/slug"
+            },
+            "description": "Demo ids this case applies to. Omit for the whole map."
+          }
+        }
+      }
+    },
+    "cold_read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reader",
+        "at",
+        "map_version",
+        "guesses"
+      ],
+      "description": "The cold-read check: what a reader with no other context would have to guess about the end result. Required and fully resolved before a map with handoff: \"v1\" is approved.",
+      "properties": {
+        "reader": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Who did the cold read."
+        },
+        "at": {
+          "type": "string",
+          "description": "ISO 8601 date or date-time of the read."
+        },
+        "map_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The map version this read covered. Resolutions folded into the same draft keep this version; a later revision makes the read stale."
+        },
+        "mode": {
+          "enum": [
+            "fresh_agent",
+            "fresh_session",
+            "unavailable"
+          ],
+          "description": "fresh_agent (default), fresh_session when only a separate session was possible, or unavailable when no fresh read was possible."
+        },
+        "unavailable_reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500,
+          "description": "Why no fresh read was possible. Required when mode is unavailable."
+        },
+        "guesses": {
+          "type": "array",
+          "description": "Everything the reader would have to guess. Empty when nothing needs guessing.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "question",
+              "where"
+            ],
+            "properties": {
+              "question": {
+                "type": "string",
+                "minLength": 5,
+                "maxLength": 1000,
+                "description": "What the reader would have to guess about the end result."
+              },
+              "where": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "description": "Demo id or section name where the guess arises."
+              },
+              "resolution": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 2000,
+                "description": "How the guess was resolved in the map, or why it is left to the builder."
+              },
+              "resolution_kind": {
+                "enum": [
+                  "resolved",
+                  "decision",
+                  "left_to_builder"
+                ],
+                "description": "resolved in the map, turned into a decision, or left to the builder with a reason."
+              },
+              "decision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 49,
+                "description": "The upfront_decisions id or code that settles this guess."
+              }
+            }
+          }
+        }
+      }
+    },
+    "output_home": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "Optional default base URL (https://) or relative directory path for non-code demo outputs (decision records, reports, datasets, documents). When omitted, non-code outputs default to docs/outputs/."
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,48}$"
+    },
+    "storyRef": {
+      "type": "string",
+      "pattern": "^(#[0-9]+|[A-Z][A-Z0-9]*-[0-9]+|[A-Z][A-Z0-9]*[0-9]+(\\.[0-9]+)*)$"
+    },
+    "closureAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "driver",
+        "execution",
+        "surfaces",
+        "summary"
+      ],
+      "properties": {
+        "driver": {
+          "enum": [
+            "harness-driven",
+            "human-driven"
+          ]
+        },
+        "execution": {
+          "enum": [
+            "DETERMINISTIC",
+            "INTERACTIVE"
+          ]
+        },
+        "surfaces": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "api",
+              "config",
+              "ui",
+              "display",
+              "badge",
+              "console",
+              "message"
+            ]
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300
+        }
+      },
+      "description": "Epic closure action. Closure keeps its original values: closure.check is DETERMINISTIC (automated final check) and closure.confirm is INTERACTIVE (human sign-off on the whole epic). These are separate from demo classification."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "handoff"
+        ]
+      },
+      "then": {
+        "properties": {
+          "demos": {
+            "items": {
+              "required": [
+                "sample_output"
+              ]
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "approval": {
+              "properties": {
+                "state": {
+                  "const": "approved"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cold_read"
+          ]
+        }
+      }
+    }
+  ]
+}

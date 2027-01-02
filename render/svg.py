@@ -21,6 +21,7 @@ from render.layout import (
 )
 from render.header import MAP_TITLE_LINE_H, header_layout
 from render.theme import resolve_theme
+from core.outputs import OUTPUT_KIND_LABELS, resolve_output_link
 from core.handoff import (
     cold_read_of, cold_read_rows, cold_read_summary, contract_has_detail, defined_terms_of, demo_labels,
     edge_cases_of, is_marked, schema_format_of, schema_text,
@@ -1408,7 +1409,14 @@ def progress_palette(colors: dict) -> dict:
     return base
 
 
-def _render_done_check(card: dict, colors: dict, demo_no, sign_off: dict | None = None) -> str:
+def _render_done_check(
+    card: dict,
+    colors: dict,
+    demo_no,
+    sign_off: dict | None = None,
+    output_href: str | None = None,
+    output_kind: str | None = None,
+) -> str:
     pal = completion_palette(colors)
     x, y, d = _done_check_box(card)
     r = d / 2.0
@@ -1416,18 +1424,29 @@ def _render_done_check(card: dict, colors: dict, demo_no, sign_off: dict | None 
     label = f"Demo {demo_no} completed"
     if sign_off:
         label = f"{label}. {format_sign_off_summary(sign_off)}."
+    if output_href:
+        kind_lbl = OUTPUT_KIND_LABELS.get(output_kind or "", "output").lower()
+        label = f"{label} Open {kind_lbl} output: {output_href}."
     # Check glyph drawn as a shape (not color alone).
     path = (
         f"M {mx - 4.2:.1f} {my + 0.2:.1f} L {mx - 1.3:.1f} {my + 3.1:.1f} L {mx + 4.4:.1f} {my - 3.2:.1f}"
     )
-    return (
-        f'<g class="demo-done-check" role="img" aria-label="{_esc(label)}" data-completed="true">'
-        f'<title>{_esc(label)}</title>'
+    body = (
         f'<circle class="demo-done-check-bg" cx="{mx:.1f}" cy="{my:.1f}" r="{r:.1f}" '
         f'fill="{pal["fill"]}" stroke="{pal["border"]}" stroke-width="1.5"/>'
         f'<path class="demo-done-check-mark" d="{path}" fill="none" stroke="{pal["ink"]}" stroke-width="2.2" '
         f'stroke-linecap="round" stroke-linejoin="round"/>'
-        f'</g>'
+    )
+    if output_href:
+        return (
+            f'<a class="demo-done-check-link" href="{_esc(output_href)}" rel="noopener noreferrer" '
+            f'aria-label="{_esc(label)}">'
+            f'<g class="demo-done-check" data-completed="true" data-output-href="{_esc(output_href)}">'
+            f'<title>{_esc(label)}</title>{body}</g></a>'
+        )
+    return (
+        f'<g class="demo-done-check" role="img" aria-label="{_esc(label)}" data-completed="true">'
+        f'<title>{_esc(label)}</title>{body}</g>'
     )
 
 
@@ -2024,14 +2043,22 @@ def render_svg(
                     f'<text class="card-title" x="{cx + 12}" y="{cy + 44 + i * 16}" font-size="12.5" '
                     f'font-weight="600" fill="{colors["text"]}">{_esc(line)}</text>'
                 )
+            linked_done = None
             if completion_tracking_active(doc):
                 if demo_is_completed(d):
-                    out.append(_render_done_check(card, colors, d["demo"], demo_sign_off(d)))
+                    href = resolve_output_link(doc, d)
+                    okind = (d.get("output") or {}).get("kind") if isinstance(d.get("output"), dict) else None
+                    if href:
+                        linked_done = _render_done_check(card, colors, d["demo"], demo_sign_off(d), href, okind)
+                    else:
+                        out.append(_render_done_check(card, colors, d["demo"], demo_sign_off(d)))
                 else:
                     prog = demo_progress(d)
                     if prog:
                         out.append(_render_progress_badge(card, colors, d["demo"], prog))
             out.append("</g>")
+            if linked_done:
+                out.append(linked_done)
             if card.get("dtags"):
                 out.extend(_render_decision_tags(card, cx, cy, cw, ch, colors, embedded))
         else:

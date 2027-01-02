@@ -335,8 +335,24 @@ def v2_to_v3(data: dict) -> dict:
     return out
 
 
+def v3_to_v4(data: dict) -> dict:
+    """Upgrade an epic-map-v3 object to epic-map-v4, adding placeholder outputs where missing."""
+    out = json.loads(json.dumps(data))
+    out["template"] = "epic-map-v4"
+    for demo in out.get("demos") or []:
+        if isinstance(demo, dict) and not isinstance(demo.get("output"), dict):
+            basis = str(demo.get("observable") or demo.get("demo_line") or demo.get("name") or "Demonstrable output").strip()
+            done_test = basis if len(basis) >= 10 else f"Contains the completed deliverable for {basis}."
+            demo["output"] = {
+                "kind": "code",
+                "location": "TBD",
+                "done_test": done_test[:500],
+            }
+    return out
+
+
 def normalize_epic_map(data: dict) -> tuple[dict, str]:
-    """Normalize epic-map v1, v2, or v3 into v3. Returns (v3_dict, source_template)."""
+    """Normalize epic-map v1, v2, v3, or v4. Returns (normalized_dict, source_template)."""
     if not isinstance(data, dict):
         raise ValueError("epic map must be an object")
     tpl = data.get("template")
@@ -346,4 +362,6 @@ def normalize_epic_map(data: dict) -> tuple[dict, str]:
         return v2_to_v3(data), "epic-map-v2"
     if tpl == "epic-map-v3":
         return json.loads(json.dumps(data)), "epic-map-v3"
+    if tpl == "epic-map-v4":
+        return json.loads(json.dumps(data)), "epic-map-v4"
     raise ValueError(f"unsupported epic map template: {tpl!r}")

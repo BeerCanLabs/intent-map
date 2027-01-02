@@ -127,10 +127,11 @@ class TestValidation(unittest.TestCase):
 
     @unittest.skipIf(jsonschema is None, "jsonschema not installed")
     def test_schema(self):
-        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
+        schema_v3 = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
         v = jsonschema.Draft202012Validator(schema)
         v.validate(_doc())
-        v.validate(_doc(LEGACY))
+        jsonschema.Draft202012Validator(schema_v3).validate(_doc(LEGACY))
         bad = _doc()
         del bad["demos"][0]["actions"][0]["user_facing"]
         self.assertTrue(list(v.iter_errors(bad)))

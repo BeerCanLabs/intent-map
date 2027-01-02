@@ -12,6 +12,7 @@ from .convert import v1_to_v3, v2_to_v3
 from .derive import longest_chain_depths
 from .handoff import HANDOFF_MARKER, check_contract_detail, check_handoff, is_marked
 from .independence import check_independence
+from .outputs import check_demo_output, check_demo_test_cases, check_output_home
 from .titles import check_title
 
 _SLUG = re.compile(r"\A[a-z][a-z0-9-]{0,48}\Z")
@@ -21,14 +22,14 @@ _NO_USER_FACING = re.compile(r"no\s+(user|client)[\s-]*facing\s+(change|outcome|
 _V3_KEYS = {
     "kind", "template", "version", "epic", "approval", "stories",
     "lanes", "phases", "demos", "edges", "shared_contract", "closure", "upfront_decisions",
-    "handoff", "defined_terms", "edge_cases", "cold_read",
+    "handoff", "defined_terms", "edge_cases", "cold_read", "output_home",
 }
 _EPIC_KEYS = {"id", "title", "outcome", "number", "repo", "initiative_ref"}
 _DEMO_KEYS = {
     "id", "demo", "name", "lane_id", "phase", "value_statement", "demo_line",
     "observable", "sample_output", "acceptance_criteria", "status", "status_tone",
     "stories", "actions", "human_steps", "completed", "progress", "sign_off",
-    "independent_because",
+    "independent_because", "output", "test_cases",
 }
 _HUMAN_STEP_KEYS = {"id", "kind", "when", "summary", "reason", "owner", "skippable", "risk_acknowledged", "expected_input", "depends_on"}
 _PROGRESS_KEYS = {"state", "waiting_on", "reason", "since"}
@@ -357,7 +358,7 @@ def _observable_length(did: str, text: str, errors: list[str], warnings: list[st
         warnings.append(msg)
 
 
-def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool) -> dict:
+def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool, require_output: bool = False) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(data, dict):
@@ -368,8 +369,9 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
         errors.append(f"unknown top-level fields: {', '.join(sorted(extra))}")
     if data.get("kind") != "epic-map":
         errors.append("kind must be 'epic-map'")
-    if data.get("template") != "epic-map-v3":
-        errors.append("template must be 'epic-map-v3'")
+    if data.get("template") not in ("epic-map-v3", "epic-map-v4"):
+        errors.append("template must be 'epic-map-v3' or 'epic-map-v4'")
+    check_output_home(data, errors)
     if not _is_int(data.get("version")) or data.get("version", 0) < 1:
         errors.append("version must be an integer of 1 or more")
 
@@ -492,6 +494,7 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
         return _fail(errors, warnings)
 
     demo_by_id: dict[str, dict] = {}
+    missing_output_ids: list[str] = []
     for demo in demos:
         if not isinstance(demo, dict) or not _SLUG.fullmatch(str(demo.get("id") or "")):
             errors.append("each demo needs a lowercase slug id")
@@ -517,6 +520,9 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
             errors.append(f"demo {did} needs an observable walkthrough of what you see")
         elif len(demo["observable"].strip()) > OBSERVABLE_WARN_CHARS:
             _observable_length(did, demo["observable"].strip(), errors, warnings, is_marked(data))
+        if check_demo_output(data, demo, did, errors, warnings, require_output=require_output):
+            missing_output_ids.append(did)
+        check_demo_test_cases(demo, did, errors)
         if "sample_output" in demo:
             so = demo["sample_output"]
             if not isinstance(so, dict) or not isinstance(so.get("heading"), str) or not isinstance(so.get("body"), str):
@@ -640,6 +646,11 @@ def _check_v3(data: dict, *, cover_stories: bool, require_value_statement: bool)
                 errors.append(
                     f"action {aid} on demo {did} is {expected}, not {action.get('execution')!r}. {why}"
                 )
+    if missing_output_ids:
+        warnings.append(
+            f"epic-map-v3 compatibility: demo(s) {', '.join(missing_output_ids)} have no output "
+            "(required in epic-map-v4; upgrade with 'cli/map.py convert --to v4')"
+        )
     if errors:
         return _fail(errors, warnings)
 
@@ -899,9 +910,14 @@ def check_epic_map(data: dict) -> dict:
         res = _check_v3(converted, cover_stories=False, require_value_statement=False)
         res["source_template"] = "epic-map-v2"
         return res
-    if tpl == "epic-map-v3":
+    if tpl in ("epic-map-v3", "epic-map-v4"):
         # Every listed story must appear in at least one demo, so a dropped ticket is caught.
-        res = _check_v3(data, cover_stories=True, require_value_statement=True)
+        res = _check_v3(
+            data,
+            cover_stories=True,
+            require_value_statement=True,
+            require_output=(tpl == "epic-map-v4"),
+        )
         approval = data.get("approval") if isinstance(data.get("approval"), dict) else {}
         if "handoff" not in data and approval.get("state") == "proposed":
             res["warnings"] = list(res.get("warnings") or []) + [
@@ -909,9 +925,9 @@ def check_epic_map(data: dict) -> dict:
                 "Every newly authored map must carry the marker, a concrete sample_output per demo, "
                 "and a cold_read before approval"
             ]
-        res["source_template"] = "epic-map-v3"
+        res["source_template"] = tpl
         return res
-    return _fail(["template must be 'epic-map-v1', 'epic-map-v2', or 'epic-map-v3'"])
+    return _fail(["template must be 'epic-map-v1', 'epic-map-v2', 'epic-map-v3', or 'epic-map-v4'"])
 
 
 def check_initiative_map(data: dict) -> dict:
