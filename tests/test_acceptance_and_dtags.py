@@ -95,7 +95,7 @@ def acceptance_map(skippable=None, risk=None, did="d6", when="before"):
 class TestAcceptance(unittest.TestCase):
     @unittest.skipIf(jsonschema is None, "jsonschema not installed")
     def test_schema_accepts_acceptance_and_legacy_kinds(self):
-        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
         v = jsonschema.Draft202012Validator(schema)
         self.assertEqual(list(v.iter_errors(acceptance_map())), [])
         self.assertEqual(list(v.iter_errors(acceptance_map(True, "Risk accepted by the stakeholder."))), [])

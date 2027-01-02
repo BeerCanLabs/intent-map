@@ -90,7 +90,7 @@ class TestCompletionValidation(unittest.TestCase):
         self.assertIn("Shipped", render_html(_view(doc)))
 
     def test_schema_allows_completed(self):
-        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
         props = schema["properties"]["demos"]["items"]["properties"]
         self.assertEqual(props["completed"]["type"], "boolean")
         try:

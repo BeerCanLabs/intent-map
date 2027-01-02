@@ -1,17 +1,48 @@
-# Data Contract (`epic-map-v3` & `initiative-map-v1`)
+# Data Contract (`epic-map-v4` & `initiative-map-v1`)
 
 Schemas live in `schemas/`:
-- `schemas/epic-map-v3.schema.json`
+- `schemas/epic-map-v4.schema.json` (current Epic Map schema, v0.13.0+)
+- `schemas/epic-map-v3.schema.json` (previous Epic Map schema, still supported)
 - `schemas/initiative-map-v1.schema.json`
 - `schemas/map-theme-v1.schema.json`
 
 ## Backward Compatibility
-`core/convert.py` automatically accepts and normalizes:
-- **`epic-map-v1`** (YAML or JSON — parsed using a built-in stdlib YAML subset parser, zero PyYAML required)
+`core/convert.py` and `core/validate.py` accept:
+- **`epic-map-v1`** (YAML or JSON — stdlib parser, zero PyYAML required)
 - **`epic-map-v2`** (JSON)
-- **`epic-map-v3`** (JSON)
+- **`epic-map-v3`** (JSON — validates cleanly; missing `demos[].output` produces a compatibility warning)
+- **`epic-map-v4`** (JSON — current format; `demos[].output` is required)
 
-Use `python3 cli/map.py convert <input> --out <output.json>` to upgrade v1/v2 maps to v3.
+Use `python3 cli/map.py convert <input> --to v4 --out <output.json>` to upgrade any v1/v2/v3 map to v4.
+
+## Outputs, Default Home, and Plain-Outcome Test Cases (v0.13.0)
+
+Maps set **intent, outcomes, done tests, and where results land**. Agents own the plan, steps, tools, and test methods — do not add fields that tell an agent how to work.
+
+### Per-demo `output` (required in `epic-map-v4`)
+Every demo carries an `output` object with three required fields:
+- `kind`: one of `code`, `decision-record`, `report`, `dataset`, `document`.
+- `location`: an `https://` URL or relative path, or a placeholder (such as `"TBD"`, `"TBD — file.md"`, or `"<link>"`) until the demo is completed. Unsafe links (`javascript:`, `data:`, `http:`, `file:`, `//`) are always rejected. Once a demo is completed with a real link/path, its green check in both SVG and HTML links directly to the resolved output.
+- `done_test` (10–500 chars, non-placeholder): what the output must contain to count as done.
+
+### Optional map-level `output_home`
+Top-level `output_home` (optional, `https://` base URL or relative directory path) sets a single default home for non-code outputs (`decision-record`, `report`, `dataset`, `document`).
+- When `output_home` is set, relative non-code `output.location` paths resolve beneath it.
+- When `output_home` is omitted, bare non-code filenames fall back to **`docs/outputs/`** (explicit paths with a directory segment stay as written).
+- `code` outputs and full `https://` URLs are never prefixed by `output_home`.
+
+### Defaults by kind of work
+- **Spike** → `decision-record`: question, options tried, findings, recommendation.
+- **Research** → `report`: findings with sources.
+- **Analysis** → `dataset` (or `report`): the data plus a written finding.
+
+### Per-demo `test_cases[]` (optional)
+Plain outcomes only: each item is `{ "given": "...", "expect": "..." }` ("given X, expect Y"). Do not include a `kind` (unit/integration/e2e/perf) or test-method field; `validate` rejects `kind` and any extra keys.
+
+## Migrating from `epic-map-v3` to `epic-map-v4`
+1. Existing `epic-map-v3` maps keep validating and rendering without changes; `validate` emits one compatibility warning listing demos that have no `output`.
+2. Run `python3 cli/map.py convert my-map.json --to v4 --out my-map.json` to bump `template` to `epic-map-v4` and add starter `output` objects with `"location": "TBD"`.
+3. Set each demo's real `output.kind` and `output.done_test`, optionally add top-level `output_home` and per-demo `test_cases`, and record the final link when marking a demo done with `python3 cli/map.py complete my-map.json --demo d1 --output-location <url-or-path>`.
 
 ## Epic and Initiative Titles (v0.11.0)
 

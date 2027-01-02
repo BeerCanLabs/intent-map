@@ -61,7 +61,7 @@ class TestDecisionsLayoutAndSchema(unittest.TestCase):
         doc = mixed_decisions_map()
         d4 = next(d for d in doc["demos"] if d["id"] == "d4")
         d4["human_steps"][0]["depends_on"] = ["d2", "d3"]
-        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
         errs = list(jsonschema.Draft202012Validator(schema).iter_errors(doc))
         self.assertEqual(errs, [])
         res = check_map(doc)

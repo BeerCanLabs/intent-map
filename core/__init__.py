@@ -12,8 +12,16 @@ from .classify import (
     demo_execution,
     normalize_execution,
 )
-from .convert import load_map_file, normalize_epic_map, parse_simple_yaml, v1_to_v3, v2_to_v3
+from .convert import load_map_file, normalize_epic_map, parse_simple_yaml, v1_to_v3, v2_to_v3, v3_to_v4
 from .derive import derive_epic_schedule, derive_initiative_layers, longest_chain_depths
+from .outputs import (
+    DEFAULT_OUTPUT_HOME,
+    OUTPUT_KIND_LABELS,
+    OUTPUT_KINDS,
+    is_placeholder_location,
+    output_home_of,
+    resolve_output_link,
+)
 from .validate import check_epic_map, check_initiative_map, check_map, outcome_problem
 
 __all__ = [

@@ -90,20 +90,24 @@ def card_tags(root: ET.Element):
     result = []
     for child in group:
         if "map-card" in classes(child):
-            current = (child, [])
+            current = (child, [], [])
             result.append(current)
         elif current is not None:
             current[1].extend(e for e in child.iter() if "decision-tag" in classes(e))
+            current[2].extend(e for e in child.iter() if "demo-done-check-bg" in classes(e) or "demo-progress-bg" in classes(e))
     return result
 class DecisionChipOverflowTests(unittest.TestCase):
     def check_markup(self, markup: str, expected: int | None, state: str | None = None):
         group = ET.fromstring(card_group(markup))
-        for card, tags in card_tags(group):
+        for card, tags, ext_statuses in card_tags(group):
             bg = next(e for e in card if "card-bg" in classes(e))
             cb = rect(bg)
             boxes = []
             statuses = []
             others = []
+            for e in ext_statuses:
+                x, y, r = (float(e.attrib[k]) for k in ("cx", "cy", "r"))
+                statuses.append((x - r, y - r, x + r, y + r))
             for e in card.iter():
                 cls = classes(e)
                 if "demo-done-check-bg" in cls or "demo-progress-bg" in cls:

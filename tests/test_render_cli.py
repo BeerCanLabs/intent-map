@@ -109,7 +109,7 @@ class TestCLI(unittest.TestCase):
             out_conv = Path(tmp) / "conv.json"
             r_conv = self._run_cli("convert", str(ROOT / "examples" / "webhook-delivery.json"), "--out", str(out_conv))
             self.assertEqual(r_conv.returncode, 0, r_conv.stderr)
-            self.assertEqual(json.loads(out_conv.read_text())["template"], "epic-map-v3")
+            self.assertEqual(json.loads(out_conv.read_text())["template"], "epic-map-v4")
 
             out_html = Path(tmp) / "map.html"
             r_ren = self._run_cli(

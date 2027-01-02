@@ -8,7 +8,7 @@ runtime: python3  # Python 3.10 or newer
 dependencies: []
 cli: ../../cli/map.py
 schemas:
-  epic: ../../schemas/epic-map-v3.schema.json
+  epic: ../../schemas/epic-map-v4.schema.json
   initiative: ../../schemas/initiative-map-v1.schema.json
   theme: ../../schemas/map-theme-v1.schema.json
 needs:

@@ -129,7 +129,7 @@ class TestHumanStepsValidation(unittest.TestCase):
 
     @unittest.skipIf(jsonschema is None, "jsonschema not installed")
     def test_json_schema(self):
-        schema = json.loads((ROOT / "schemas" / "epic-map-v3.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas" / "epic-map-v4.schema.json").read_text())
         jsonschema.validate(base_map(), schema)
         jsonschema.validate(with_steps(), schema)
         demo_schema = schema["properties"]["demos"]["items"]
@@ -160,7 +160,7 @@ class TestHumanStepsDoNotClassify(unittest.TestCase):
     def test_human_steps_preserved_by_normalize_and_render(self):
         doc = with_steps()
         norm, tpl = normalize_epic_map(doc)
-        self.assertEqual(tpl, "epic-map-v3")
+        self.assertEqual(tpl, "epic-map-v4")
         self.assertEqual(det_demo(norm)["human_steps"], ALL_STEPS)
         html = render_html(doc)
         m = re.search(r'<script type="application/json" id="map-data">(.*?)<\/script>', html, re.S)
